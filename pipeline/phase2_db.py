@@ -42,6 +42,8 @@ import pandas as pd
 from typing import Optional, Tuple
 from joblib import dump, load
 
+from gtex_common import aggregate_expression, ensg_fingerprint, read_tpm_chunks
+
 df_varicarta = hp.load_vcf(VARICARTA_PATH)
 df_varicarta_expanded = hp.parse_info_column(df_varicarta)
 
@@ -709,36 +711,6 @@ sample_attributes_path = os.environ["SAMPLE_ATTRIBUTES_PATH"]
 subject_attributes_path = os.environ["SUBJECT_ATTRIBUTES_PATH"]
 
 
-def load_expression_matrix():
-    """The GTEx TPM matrix, 59,033 genes x 19,618 samples.
-
-    Deferred deliberately. It is ~9.3 GB as float64 and pandas needs two to three
-    times that while parsing, and it feeds exactly one consumer:
-    build_gtex_expr_by_ensg_fast, which runs only when the joblib cache is absent.
-    Reading it unconditionally allocated 25 GB on every run and discarded it, which
-    on a busy machine turned a four-minute read into six hours of thrashing.
-    """
-    logging.info("Reading the GTEx expression matrix (cache miss) ...")
-    try:
-        df = pd.read_csv(
-            expression_data_path,
-            sep='\t',
-            skiprows=2,
-            compression='gzip',
-            low_memory=False,
-            dtype={'Description': 'string'},
-            engine='c'
-        )
-    except Exception as e:
-        logging.info(f"Fast load failed: {e}")
-        logging.info("Retrying with the python engine (slower, more tolerant) ...")
-        df = pd.read_csv(expression_data_path, sep='\t', skiprows=2,
-                         compression='gzip', engine='python', on_bad_lines='skip')
-    logging.info(f"Loaded expression data: {df.shape[0]:,} genes x {df.shape[1]:,} samples")
-    df.set_index("Name", inplace=True)
-    return df
-
-
 sample_attributes_df = pd.read_csv(sample_attributes_path, sep='\t', low_memory=False)
 sample_attributes_df.set_index("SAMPID", inplace=True)
 
@@ -849,57 +821,73 @@ SOURCE_VEP    = sources["vep"]
 
 
 
-def build_gtex_expr_by_ensg_fast(expression_data_df, sample_attributes_df):
-    sample_ids = [c for c in expression_data_df.columns if c in sample_attributes_df.index]
+def gtex_genes_of_interest():
+    """The ENSGs this variant set can actually ask about.
+
+    The fold is consumed as a lookup keyed by the gene on each VEP-annotated variant, so
+    a gene outside this set would be parsed, averaged and then never read. Of the 59,033
+    genes in the matrix about half are in reach of the cohort, and the rest is work that
+    changes nothing.
+    """
+    r = subprocess.run(
+        ["docker", "exec", POSTGRES_DOCKER_CONTAINER, "psql", "-t", "-A", "-v", "ON_ERROR_STOP=1",
+         "-U", POSTGRES_USER, "-d", POSTGRES_DB,
+         "-c", "SELECT DISTINCT gene FROM public.staging_vep_annotations_raw WHERE gene IS NOT NULL"],
+        capture_output=True, text=True,
+    )
+    if r.returncode != 0:
+        raise RuntimeError(f"could not read the annotated gene set:\n{r.stderr[-2000:]}")
+    return {line.strip() for line in r.stdout.splitlines() if line.strip()}
+
+
+def build_gtex_expr_by_ensg_fast(sample_attributes_df, wanted_ensg):
+    """Fold the GTEx matrix to per-tissue means and medians, reading it a chunk at a time.
+
+    Only samples whose SMTSD maps to a tissue row are averaged in, which is what the
+    whole-matrix version did by building `smtsd_to_tid` first. See pipeline/gtex_common.py
+    for why chunking leaves every stored value untouched.
+    """
+    sample_ids = [s for s in sample_attributes_df.index if isinstance(s, str)]
     smtsd_by_sample = sample_attributes_df.loc[sample_ids, "SMTSD"].astype(str)
 
-    smtsd_to_tid = {}
-    for smtsd in smtsd_by_sample.dropna().unique():
-        tid = tissue_id_from_smtsd(smtsd)
-        if tid is not None:
-            smtsd_to_tid[smtsd] = tid
+    tissue_id_by_sample = {}
+    for sample, smtsd in smtsd_by_sample.items():
+        tissue_id = tissue_id_from_smtsd(smtsd)
+        if tissue_id is not None:
+            tissue_id_by_sample[sample] = tissue_id
 
-    expr_samples = expression_data_df[sample_ids]
-    ensg = expression_data_df.index.astype(str).str.split(".").str[0]
-
-    parts = []
-    for smtsd, tid in smtsd_to_tid.items():
-        cols = smtsd_by_sample[smtsd_by_sample == smtsd].index
-        if len(cols) == 0:
-            continue
-
-        sub = expr_samples.loc[:, cols]
-        mean_tpm = sub.mean(axis=1).to_numpy()
-        median_tpm = sub.median(axis=1).to_numpy()
-
-        parts.append(pd.DataFrame({
-            "ensg": ensg.to_numpy(),
-            "tissue_id": tid,
-            "source_id": SOURCE_GTEX,
-            "mean_tpm": mean_tpm,
-            "median_tpm": median_tpm,
-        }))
-
-    long_df = pd.concat(parts, ignore_index=True).dropna(subset=["mean_tpm", "median_tpm"], how="all")
-
-    # Convert long_df -> dict[ENSG] -> list[dict] (still some Python, but far less)
-    out = {}
-    for ens, grp in long_df.groupby("ensg", sort=False):
-        out[ens] = grp[["source_id", "tissue_id", "mean_tpm", "median_tpm"]].to_dict("records")
-    return out
+    logging.info(
+        f"Folding GTEx: {len(tissue_id_by_sample):,} samples over "
+        f"{len(set(tissue_id_by_sample.values())):,} tissues, "
+        f"{len(wanted_ensg):,} genes of interest"
+    )
+    return aggregate_expression(
+        read_tpm_chunks(expression_data_path),
+        tissue_id_by_sample,
+        source_id=SOURCE_GTEX,
+        wanted_ensg=wanted_ensg,
+    )
 
 
 cache_file = os.path.join(DB_DIR, "gtex_expr_by_ensg_cache.joblib")
 
-# Save to cache
-if not os.path.exists(cache_file):
-    gtex_expr_by_ensg = build_gtex_expr_by_ensg_fast(load_expression_matrix(), sample_attributes_df)
-    dump(gtex_expr_by_ensg, cache_file, compress=3)
-    logging.info(f"✓ Saved cache to {cache_file}")
-else:
-    # Load from cache
-    gtex_expr_by_ensg = load(cache_file)
+# The cache covers exactly the genes the run that built it asked for, so it is stamped
+# with a digest of that gene set. A cache from a different variant set would otherwise
+# return nothing for the genes it happens not to hold, which reads as "not expressed"
+# rather than as a miss.
+wanted_ensg = gtex_genes_of_interest()
+fingerprint = ensg_fingerprint(wanted_ensg)
+
+cached = load(cache_file) if os.path.exists(cache_file) else None
+if isinstance(cached, dict) and cached.get("ensg_fingerprint") == fingerprint:
+    gtex_expr_by_ensg = cached["expr"]
     logging.info(f"✓ Loaded from cache: {len(gtex_expr_by_ensg):,} genes")
+else:
+    if cached is not None:
+        logging.info("GTEx cache was built for a different gene set - rebuilding")
+    gtex_expr_by_ensg = build_gtex_expr_by_ensg_fast(sample_attributes_df, wanted_ensg)
+    dump({"ensg_fingerprint": fingerprint, "expr": gtex_expr_by_ensg}, cache_file, compress=3)
+    logging.info(f"✓ Saved cache to {cache_file}: {len(gtex_expr_by_ensg):,} genes")
 
 
 FETCH_VEP_DATA = """
