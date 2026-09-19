@@ -706,32 +706,38 @@ logging.info(sorted(domain_sources))
 
 expression_data_path = os.environ["EXPRESSION_DATA_PATH"]
 sample_attributes_path = os.environ["SAMPLE_ATTRIBUTES_PATH"]
-subject_attributes_path = os.environ["SUBJECT_ATTRIBUTES_PATH"]    
-# Strategy: Read in chunks with lower memory usage
-try:
-    expression_data_df = pd.read_csv(
-        expression_data_path,
-        sep='\t',
-        skiprows=2,
-        compression='gzip',
-        low_memory=False,
-        dtype={'Description': 'string'},  # Optimize string columns
-        engine='c'  # Faster C engine (default, but explicit)
-    )
-    logging.info(f"✓ Loaded expression data: {expression_data_df.shape[0]:,} genes × {expression_data_df.shape[1]:,} samples")
-except Exception as e:
-    logging.info(f"⚠️  Fast load failed: {e}")
-    logging.info("→ Retrying with python engine (slower but more robust)...")
-    expression_data_df = pd.read_csv(
-        expression_data_path,
-        sep='\t',
-        skiprows=2,
-        compression='gzip',
-        engine='python',
-        on_bad_lines='skip'
-    )
+subject_attributes_path = os.environ["SUBJECT_ATTRIBUTES_PATH"]
 
-expression_data_df.set_index("Name", inplace=True)
+
+def load_expression_matrix():
+    """The GTEx TPM matrix, 59,033 genes x 19,618 samples.
+
+    Deferred deliberately. It is ~9.3 GB as float64 and pandas needs two to three
+    times that while parsing, and it feeds exactly one consumer:
+    build_gtex_expr_by_ensg_fast, which runs only when the joblib cache is absent.
+    Reading it unconditionally allocated 25 GB on every run and discarded it, which
+    on a busy machine turned a four-minute read into six hours of thrashing.
+    """
+    logging.info("Reading the GTEx expression matrix (cache miss) ...")
+    try:
+        df = pd.read_csv(
+            expression_data_path,
+            sep='\t',
+            skiprows=2,
+            compression='gzip',
+            low_memory=False,
+            dtype={'Description': 'string'},
+            engine='c'
+        )
+    except Exception as e:
+        logging.info(f"Fast load failed: {e}")
+        logging.info("Retrying with the python engine (slower, more tolerant) ...")
+        df = pd.read_csv(expression_data_path, sep='\t', skiprows=2,
+                         compression='gzip', engine='python', on_bad_lines='skip')
+    logging.info(f"Loaded expression data: {df.shape[0]:,} genes x {df.shape[1]:,} samples")
+    df.set_index("Name", inplace=True)
+    return df
+
 
 sample_attributes_df = pd.read_csv(sample_attributes_path, sep='\t', low_memory=False)
 sample_attributes_df.set_index("SAMPID", inplace=True)
@@ -887,7 +893,7 @@ cache_file = os.path.join(DB_DIR, "gtex_expr_by_ensg_cache.joblib")
 
 # Save to cache
 if not os.path.exists(cache_file):
-    gtex_expr_by_ensg = build_gtex_expr_by_ensg_fast(expression_data_df, sample_attributes_df)
+    gtex_expr_by_ensg = build_gtex_expr_by_ensg_fast(load_expression_matrix(), sample_attributes_df)
     dump(gtex_expr_by_ensg, cache_file, compress=3)
     logging.info(f"✓ Saved cache to {cache_file}")
 else:
