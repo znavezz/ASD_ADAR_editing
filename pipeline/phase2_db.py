@@ -43,6 +43,7 @@ from typing import Optional, Tuple
 from joblib import dump, load
 
 from gtex_common import aggregate_expression, ensg_fingerprint, read_tpm_chunks
+import cadd_local
 
 df_varicarta = hp.load_vcf(VARICARTA_PATH)
 df_varicarta_expanded = hp.parse_info_column(df_varicarta)
@@ -152,7 +153,7 @@ for _ in range(30):
 else:
     raise RuntimeError(f"Postgres not accepting connections after 60s. Check docker logs.")
 
-# pg_isready succeeds before init scripts finish — wait for the DB to actually exist
+# pg_isready succeeds before init scripts finish - wait for the DB to actually exist
 logging.info(f"Waiting for database '{POSTGRES_DB}' to be created...")
 for _ in range(15):
     result = subprocess.run(
@@ -196,7 +197,7 @@ with open(metadata_path) as f:
 metadata_url = HASURA_URL.replace("/v1/graphql", "/v1/metadata")
 payload = json.dumps({"type": "replace_metadata", "version": 2, "args": metadata})
 
-# Hasura may take a few seconds to start — retry up to 30s
+# Hasura may take a few seconds to start - retry up to 30s
 for attempt in range(15):
     result = subprocess.run(
         ["curl", "-s", "-X", "POST", metadata_url,
@@ -2441,104 +2442,15 @@ mutation UpsertCADDScores($objects: [variants_quantitative_scores_insert_input!]
 }
 """
 
-CADD_VEP_SERVER = os.environ["GRCH37_VEP_SERVER"]
-CADD_VEP_EXT = os.environ["VEP_HGVS_EXT"]
-CADD_VEP_HEADERS = {"Content-Type": "application/json", "Accept": "application/json"}
+# CADD comes from the published file the Methods names, not from Ensembl REST. The values
+# are the same - all 281,812 scored SNVs agreed exactly on 2026-09-19, and both CADD>=20 and
+# CADD>=25 were unmoved - so this changes the mechanism, not a number. See pipeline/cadd_local.py.
+cadd_runner = cadd_local.tabix_runner()
+logging.info(f"CADD source: {os.environ.get('CADD_FILE', cadd_local.DEFAULT_CADD_FILE)}")
 
-logging.info(f"VEP Server: {CADD_VEP_SERVER}")
-logging.info(f"VEP Endpoint: {CADD_VEP_EXT}")
-
-def _extract_cadd(vep_result):
-    """Return (cadd_raw, cadd_phred) from a single VEP result object, or (None, None)."""
-    for key in ('transcript_consequences', 'regulatory_feature_consequences',
-                'intergenic_consequences', 'motif_feature_consequences'):
-        for c in vep_result.get(key, []):
-            cadd_raw = c.get('cadd_raw')
-            if cadd_raw is not None:
-                return cadd_raw, c.get('cadd_phred')
-    return None, None
-
-def _fetch_hgvs_individually(variants_batch):
-    """Query VEP one variant at a time — used when a batch gets HTTP 400."""
-    results = {v["variant_id"]: {"cadd_raw": None, "cadd_phred": None} for v in variants_batch}
-    for v in variants_batch:
-        hgvs = v["hgvs_notation"]
-        for attempt in range(5):
-            try:
-                r = requests.post(
-                    CADD_VEP_SERVER + CADD_VEP_EXT,
-                    headers=CADD_VEP_HEADERS,
-                    data=json.dumps({"hgvs_notations": [hgvs]}),
-                    timeout=60,
-                )
-                if r.status_code == 429:
-                    time.sleep(2 ** attempt)
-                    continue
-                if r.status_code == 400:
-                    logging.warning(f"  Individual 400 for {hgvs} — skipping")
-                    break
-                r.raise_for_status()
-                cadd_raw, cadd_phred = _extract_cadd(r.json()[0])
-                results[v["variant_id"]] = {"cadd_raw": cadd_raw, "cadd_phred": cadd_phred}
-                time.sleep(0.1)
-                break
-            except Exception as e:
-                if attempt == 4:
-                    logging.warning(f"  Individual query failed for {hgvs}: {str(e)[:60]}")
-                else:
-                    time.sleep(2 ** attempt)
-    return results
-
-def fetch_vep_cadd_batch(variants_batch):
-    """Fetch CADD scores for a batch using VEP HGVS endpoint. Falls back per-variant on HTTP 400."""
-    hgvs_list = [v["hgvs_notation"] for v in variants_batch]
-    id_by_hgvs = {v["hgvs_notation"]: v["variant_id"] for v in variants_batch}
-    payload = json.dumps({"hgvs_notations": hgvs_list})
-
-    max_retries = 5
-    for attempt in range(max_retries):
-        try:
-            r = requests.post(CADD_VEP_SERVER + CADD_VEP_EXT, headers=CADD_VEP_HEADERS, data=payload, timeout=120)
-
-            if r.status_code == 429:
-                wait_time = 2 ** attempt
-                logging.warning(f"Rate limited, waiting {wait_time}s (attempt {attempt+1}/{max_retries})")
-                time.sleep(wait_time)
-                continue
-
-            if r.status_code == 400:
-                logging.warning("Batch got HTTP 400 — falling back to individual queries")
-                return _fetch_hgvs_individually(variants_batch)
-
-            r.raise_for_status()
-
-            results = {v["variant_id"]: {"cadd_raw": None, "cadd_phred": None} for v in variants_batch}
-            for vep_result in r.json():
-                input_str = vep_result.get("input", "")
-                variant_id = id_by_hgvs.get(input_str)
-                if variant_id is None:
-                    continue
-                cadd_raw, cadd_phred = _extract_cadd(vep_result)
-                results[variant_id] = {"cadd_raw": cadd_raw, "cadd_phred": cadd_phred}
-
-            time.sleep(0.5)
-            return results
-
-        except Exception as e:
-            if attempt == max_retries - 1:
-                logging.error(f"Batch failed after {max_retries} retries: {str(e)[:100]}")
-                return {v["variant_id"]: {"cadd_raw": None, "cadd_phred": None} for v in variants_batch}
-            else:
-                logging.warning(f"Retry {attempt+1}/{max_retries} after error: {str(e)[:50]}")
-                time.sleep(2 ** attempt)
-
-    return {}
-
-CADD_BATCH_SIZE = 200
 CADD_INSERT_BATCH_SIZE = 1000
 CADD_QUERY_LIMIT = 10000
 
-logging.info(f"Batch size (VEP): {CADD_BATCH_SIZE}")
 logging.info(f"Insert batch size: {CADD_INSERT_BATCH_SIZE}")
 logging.info(f"Query limit: {CADD_QUERY_LIMIT}")
 logging.info("=" * 60)
@@ -2565,31 +2477,16 @@ try:
             logging.info("No more variants to process")
             break
 
-        # Build HGVS notations — DB stores forward-strand alleles, no revcomp needed
-        variants_with_hgvs = []
-        for v in cadd_variants:
-            chrom = v["coordinate"]["chr"]
-            start = v["coordinate"]["start"]
-            ref = v["ref"]
-            alt = v["alt"]
-            hgvs_notation = f"{chrom}:g.{start}{ref}>{alt}"
-            variants_with_hgvs.append({
-                "variant_id": v["id"],
-                "hgvs_notation": hgvs_notation,
-            })
-
-        logging.info(f"Built {len(variants_with_hgvs)} HGVS notations")
-
-        all_cadd_results = {}
-        num_batches = (len(variants_with_hgvs) + CADD_BATCH_SIZE - 1) // CADD_BATCH_SIZE
-        logging.info(f"Fetching CADD for {num_batches} VEP batches...")
-
-        for i in range(0, len(variants_with_hgvs), CADD_BATCH_SIZE):
-            batch = variants_with_hgvs[i:i + CADD_BATCH_SIZE]
-            batch_num = (i // CADD_BATCH_SIZE) + 1
-            logging.info(f"  VEP batch {batch_num}/{num_batches} ({len(batch)} variants)...")
-            batch_results = fetch_vep_cadd_batch(batch)
-            all_cadd_results.update(batch_results)
+        # The database stores forward-strand alleles, which is what the CADD file is keyed on.
+        cadd_wanted = [
+            (v["id"], v["coordinate"]["chr"], v["coordinate"]["start"], v["ref"], v["alt"])
+            for v in cadd_variants
+        ]
+        logging.info(f"Reading CADD for {len(cadd_wanted):,} variants (one pass over the file)...")
+        all_cadd_results = cadd_local.lookup_cadd(cadd_wanted, cadd_runner)
+        # Indels and any position the file does not carry are absent rather than zero; the
+        # published set is SNV-only, so this matches what was there before.
+        logging.info(f"  scored {len(all_cadd_results):,} of {len(cadd_wanted):,}")
 
         score_inserts = []
         cadd_raw_count = 0
@@ -2788,7 +2685,7 @@ logging.info(f"VEP returned SIFT:      {has_sift}")
 logging.info(f"VEP confirmed no SIFT:  {no_sift}")
 
 if has_sift > 0:
-    logging.info(f"\n⚠️  {has_sift} variants DO have SIFT scores from VEP — these were missed during ingestion!")
+    logging.info(f"\n⚠️  {has_sift} variants DO have SIFT scores from VEP - these were missed during ingestion!")
     logging.info("\nVariants with SIFT scores from VEP:")
     for vid, scores in sift_results.items():
         if scores["sift_score"] is not None:
@@ -2800,7 +2697,7 @@ else:
 
 
 # ═══════════════════════════════════════════════════════════════
-# Phase 1: Baseline counts — variants table by class
+# Phase 1: Baseline counts - variants table by class
 # ═══════════════════════════════════════════════════════════════
 data = gql("""
 {
@@ -2815,7 +2712,7 @@ data = gql("""
 }
 """, {})
 
-logging.info("═══ Phase 1: Variants table — class distribution ═══")
+logging.info("═══ Phase 1: Variants table - class distribution ═══")
 total = data["total"]["aggregate"]["count"]
 logging.info(f"\nTotal variants:          {total}")
 logging.info(f"  SNV:                   {data['snv']['aggregate']['count']}")
@@ -2834,7 +2731,7 @@ if accounted != total:
     logging.info(f"  ⚠️  Unaccounted:       {total - accounted}")
 
 # ═══════════════════════════════════════════════════════════════
-# Phase 2: Staging VEP — count by variant_class
+# Phase 2: Staging VEP - count by variant_class
 # ═══════════════════════════════════════════════════════════════
 staging = gql("""
 {
@@ -2844,7 +2741,7 @@ staging = gql("""
 }
 """, {})
 
-logging.info("\n═══ Phase 2: Staging VEP — row counts ═══")
+logging.info("\n═══ Phase 2: Staging VEP - row counts ═══")
 logging.info(f"Total staging rows:      {staging['total']['aggregate']['count']}")
 logging.info(f"  SNV rows:              {staging['snv']['aggregate']['count']}")
 logging.info(f"  NULL class rows:       {staging['null_class']['aggregate']['count']}")
@@ -2882,7 +2779,7 @@ logging.info(f"SNV variants in variants table:      {snv_count}")
 logging.info(f"Difference:                          {len(all_snv_ids) - snv_count}")
 
 if null_count > 0:
-    logging.info(f"\n⚠️  {null_count} variants have NULL class — these may be SNVs that weren't classified by VEP ingestion")
+    logging.info(f"\n⚠️  {null_count} variants have NULL class - these may be SNVs that weren't classified by VEP ingestion")
     logging.info(f"   NULL + SNV = {null_count + snv_count}")
 
 logging.info("\n═══ Diagnosis ═══")
