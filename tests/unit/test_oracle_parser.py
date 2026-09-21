@@ -195,3 +195,81 @@ class TestQueryVerification:
     def test_no_expectation_never_fails(self):
         q = Query(name="Q", text="", line=1, expect={}, has_variables=False)
         assert q.check({"anything": 99}) == []
+
+
+class TestNonCountValues:
+    """Means, standard deviations and lengths are manuscript numbers too.
+
+    The oracle could originally hold only integer counts, so five published quantities -
+    the two bystander means with their SDs, and the CHD8 protein length - sat outside it
+    and were checked by hand. A number verified once by hand is one that can drift
+    silently, which is the whole failure mode the oracle exists to prevent.
+    """
+
+    def test_an_average_is_extracted_from_the_aggregate(self):
+        data = {"Bystanders": {"aggregate": {"avg": {"n_bystanders": 5.0772}}}}
+        assert extract_counts(data) == {"Bystanders.avg.n_bystanders": 5.0772}
+
+    def test_a_standard_deviation_is_extracted(self):
+        data = {"Bystanders": {"aggregate": {"stddev": {"n_bystanders": 2.2990}}}}
+        assert extract_counts(data) == {"Bystanders.stddev.n_bystanders": 2.2990}
+
+    def test_count_and_average_coexist_under_one_aggregate(self):
+        data = {"B": {"aggregate": {"count": 2421, "avg": {"n": 5.08}, "stddev": {"n": 2.3}}}}
+        assert extract_counts(data) == {
+            "B": 2421,
+            "B.avg.n": 5.08,
+            "B.stddev.n": 2.3,
+        }
+
+    def test_max_carries_a_scalar_such_as_a_protein_length(self):
+        data = {"CHD8": {"aggregate": {"max": {"length": 2581}}}}
+        assert extract_counts(data) == {"CHD8.max.length": 2581}
+
+    def test_a_null_aggregate_field_is_not_reported_as_zero(self):
+        """An empty result set gives avg = null. Silently reading that as 0.0 would let an
+        expectation of 0 pass against a query that matched nothing at all."""
+        data = {"B": {"aggregate": {"avg": {"n": None}}}}
+        assert extract_counts(data) == {}
+
+
+class TestDecimalExpectations:
+    """A decimal expectation is checked at the precision it is written to.
+
+    The manuscript reports 5.08 +/- 2.3; the database holds 5.0772 +/- 2.2990. Demanding
+    exact equality would make the annotation unwritable, and a fixed epsilon would be
+    arbitrary. Rounding the actual value to the annotation's own number of decimals says
+    exactly what the manuscript claims: that this is the number to two places.
+    """
+
+    def test_a_decimal_expectation_is_parsed(self):
+        text = """
+query Mean {
+  # expect Mean: 5.08
+  Mean: bystanders_aggregate { aggregate { avg { n } } }
+}
+"""
+        assert parse_queries(text)[0].expect == {"Mean": 5.08}
+
+    def test_the_actual_value_is_rounded_to_the_written_precision(self):
+        q = Query(name="M", text="", line=1, expect={"M": 5.08}, has_variables=False)
+        assert q.check({"M.avg.n": 5.0772}) == []
+
+    def test_one_decimal_place_is_honoured_as_one_decimal_place(self):
+        q = Query(name="S", text="", line=1, expect={"S": 2.3}, has_variables=False)
+        assert q.check({"S.stddev.n": 2.2990}) == []
+
+    def test_a_value_that_does_not_round_to_the_expectation_fails(self):
+        q = Query(name="M", text="", line=1, expect={"M": 5.08}, has_variables=False)
+        problems = q.check({"M.avg.n": 5.11})
+        assert len(problems) == 1 and "5.11" in problems[0]
+
+    def test_an_integer_expectation_still_demands_exact_equality(self):
+        """Rounding must not leak into the counts: 2,420 is not 2,421."""
+        q = Query(name="C", text="", line=1, expect={"C": 2421}, has_variables=False)
+        assert len(q.check({"C": 2420})) == 1
+        assert q.check({"C": 2421}) == []
+
+    def test_an_integer_expectation_rejects_a_near_miss_float(self):
+        q = Query(name="C", text="", line=1, expect={"C": 2421}, has_variables=False)
+        assert len(q.check({"C": 2421.4})) == 1
