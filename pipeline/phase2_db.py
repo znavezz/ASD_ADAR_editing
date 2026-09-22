@@ -1,15 +1,13 @@
 """Stage 2: load the annotated variants into PostgreSQL and attach every external score.
 
-The longest stage - about seven and a half hours for the published run - because each
-variant acquires annotation from several sources, and CADD arrives over the network in
-batches. It creates the schema from `db/schema.sql`, bulk-loads the staging tables, then
-populates the normalised model:
+The longest stage. It creates the schema from `db/schema.sql`, bulk-loads the staging
+tables, then populates the normalised model:
 
   * **Variants and their effects** - consequence terms collapsed to the project's region
     names, codons, CDS and protein positions, NMD status, variant class.
-  * **Scores** - SIFT and PolyPhen from the VEP annotation; CADD from the Ensembl REST
-    API (`?CADD=1`), which is why this stage needs network access; AlphaMissense where
-    available.
+  * **Scores** - SIFT, PolyPhen and AlphaMissense from the offline VEP annotation; CADD
+    from the local, checksummed CADD v1.7 GRCh37 file (`pipeline/cadd_local.py`), which
+    is the source the Methods names.
   * **Allele frequencies** - gnomAD exome per-population values plus VEP's MAX_AF, via
     `allele_freq_common.py`. The GRCh37 cache carries no genome frequencies, so every
     `gnomadg_*` column is NULL by construction.
@@ -18,6 +16,17 @@ populates the normalised model:
 
 Of the 525,687 staged rows, 171 fail preprocessing and are excluded, leaving the
 published 329,279 unique variants.
+
+Timings, from the run of 2026-09-15 (11h36m) and the changes since:
+
+  ingest loop 2, VEP annotations, GraphQL   2h 28m    <- now the dominant cost
+  ingest loop 1, varicarta staging, GraphQL 1h 15m
+  CADD                                         37m    was 1h 39m over Ensembl REST
+  GTEx fold                                      5m    was 6h 10m, memory-bound
+  staging COPY and setup                         4m
+
+This stage still reaches the network for nothing; the only remaining REST caller in the
+pipeline is the bystander and rescue-SIFT work in phase 3.
 
 Run through `scripts/run_pipeline.py`. It writes, so the target database is an explicit
 argument; see `--env-file`.
