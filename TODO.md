@@ -21,6 +21,14 @@ this file is the list of what is not yet done. Each item names what "done" means
       *Done when*: those five values are asserted by a collected test, not only by a
       hand-run `verify_counts.py`.
 
+- [ ] **Em-dashes remain in the figure scripts, `queries/queries.txt` and
+      `scripts/export_tables.py`.** `figures/README.md` is clean. The rest were left because
+      they are not all in comments: Rmd `title:` fields, `cat()` strings and markdown prose
+      carry them too, so `strip-emdashes.sh` across the tree would edit printed and knitted
+      output rather than only comments. It needs its own change, with each string checked.
+      *Done when*: `~/.claude/scripts/strip-emdashes.sh --check` is clean tree-wide and a
+      figure run still produces byte-identical ggplot .rds files.
+
 - [ ] **One root-resolution convention, not three.** `export_tables.py` is fixed, but
       `parent.parent` and `parents[2]` are both still in use and `_resolve()` is defined three times
       (`improve_guides_pipeline.py:69`, `neighbor_edits_pipeline.py:41`, `run_pipeline.py:92`).
