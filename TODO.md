@@ -5,26 +5,24 @@ this file is the list of what is not yet done. Each item names what "done" means
 
 <!-- Structural inventory, 2026-11-09. Evidence and reasoning: docs/decisions/0005-structural-inventory.md -->
 
-- [ ] **`scripts/export_tables.py` cannot run, and it produces three checksummed artifacts.**
-      `PROJECT_ROOT` at line 62 is `scripts/`, not the repository root, so line 70 looks for
-      `scripts/.env` and raises `RuntimeError: Could not find .env file` at import. The script is
-      the sole producer of `TableS1`, `TableS2` and `TableS3`, which `verify_counts.py:54`
-      checksums and decision 0004 derives published statistics from. `--out-dir` at line 562
-      defaults to `scripts/Output` for the same reason.
-      *Done when*: `python scripts/export_tables.py --help` succeeds, a run reproduces the three
-      tables with their recorded checksums, and `tests/unit/test_entry_points.py` invokes every
-      entry point `README.md:16` names rather than two of the three.
+- [ ] **Three branches each hold part of the verification story and none is merged.**
+      `main` has neither decision 0004 nor the verifier code that checks the bystander
+      statistics (both on `feature/verify-bystander-stats`), and neither the restructured
+      phase 2 nor its tests (on `perf/phase2-server-side-transform`). Anyone reading `main`
+      sees an incomplete oracle, and `docs/decisions/0005` has to describe branches rather
+      than a state. This is the coherence problem, more than the figure tree is.
+      *Done when*: the three branches are landed or explicitly abandoned, and
+      `docs/decisions/` describes one tree.
 
-- [ ] **Four test classes have never run.** `pytest.ini` sets `testpaths = tests neighbor_drill`,
-      and there is no `neighbor_drill/` at the repository root; it is `pipeline/neighbor_drill/`.
-      So `pipeline/neighbor_drill/test_neighbor_drill.py` (186 lines, covering
-      `enumerate_neighbor_edits`, `build_edit_hgvs`, `evaluate_options` and `translate`) is
-      silently not collected. It is also the only test outside `tests/` and the only one written
-      against `unittest`.
-      *Done when*: the file is collected, passes, and the suite count rises from 55.
+- [ ] **Pin decision 0004's bystander statistics in the suite once its branch lands.**
+      `tests/golden/test_published_counts.py` deliberately omits them, because both the
+      decision and the code that checks 5.08 +/- 2.30, 1.35 +/- 1.47, 2,421 and 891 live on
+      `feature/verify-bystander-stats`.
+      *Done when*: those five values are asserted by a collected test, not only by a
+      hand-run `verify_counts.py`.
 
-- [ ] **One root-resolution convention, not four.** `parent`, `parent.parent` and `parents[2]`
-      are all in use, and `_resolve()` is defined three times
+- [ ] **One root-resolution convention, not three.** `export_tables.py` is fixed, but
+      `parent.parent` and `parents[2]` are both still in use and `_resolve()` is defined three times
       (`improve_guides_pipeline.py:69`, `neighbor_edits_pipeline.py:41`, `run_pipeline.py:92`).
       Keep the one distinction that is deliberate and already pinned by
       `tests/unit/test_stage_imports.py:51`: `_ROOT` is `pipeline/`, `_REPO` is the repository.

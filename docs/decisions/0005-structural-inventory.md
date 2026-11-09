@@ -32,6 +32,11 @@ SIFT boundary.
 
 ## What this inventory does not cover
 
+Three branches hold parts of this work and none of them is merged, which is itself the
+largest coherence problem the repository has. `main` is the base. `feature/verify-bystander-stats`
+carries decision 0004 and the verifier code that checks the bystander statistics, so references
+to decision 0004 below describe that branch, not this one. And:
+
 `perf/phase2-server-side-transform` is unmerged and carries seven commits, a `TODO.md`, and a
 heavy restructuring of `pipeline/phase2_db.py`. Everything already on that branch's TODO is
 excluded here rather than re-reported: the throwaway backfill script, the `DB_DIR` overloading,
@@ -224,6 +229,32 @@ accounted for rather than a defect to fix one by one.
   because the migration is genuinely incremental, and it says so out loud.
 - `figures/_paths.R:63-71`, `asd_env_file()` trying `.env.local` then `.env` because the repository
   has used both names. The special case goes when the names do.
+
+## What was verified rather than read
+
+Done after the first draft of this inventory, read-only against the live published database.
+
+- All 41 (now 42) `# expect` annotations in `queries/queries.txt` agree with the published
+  database: `scripts/verify_counts.py verify` exits 0.
+- One of those annotations was never being checked. `# expect: 4644` sat three lines above
+  `query DistinctSubjects_AnyEditingClass {` instead of inside it, and the parser binds only
+  annotations found within a query block. The count was correct, so nothing surfaced it. Moved
+  inside the block, and `tests/golden/test_published_counts.py` now fails if any annotation is
+  orphaned again.
+- Problem 1 is confirmed and fixed. With `PROJECT_ROOT` corrected to the repository root,
+  `scripts/export_tables.py` regenerates TableS1, TableS2 and TableS3 **byte-identical** to the
+  published artifacts, matching all three committed checksums. The script was correct in its
+  original location; the two-repo split moved it one level deeper without changing the parent
+  count. The artifacts on disk date from 2026-07-28, six weeks before the script was committed
+  to this layout on 2026-09-06, which is why their checksums kept matching.
+- Problem 2 is confirmed and fixed. The 16 tests in `pipeline/neighbor_drill/test_neighbor_drill.py`
+  all pass; they had simply never been collected. The suite goes from 55 tests to 78.
+- The fork in problem 6 is behaviourally identical on valid input. `find_bystanders` and
+  `_find_bystanders` were compared on 200,000 random cases (lengths 1-40, every strand value,
+  window sizes 0-20, including lowercase and N bases) with zero mismatches. They diverge only on
+  invalid input: for an out-of-range `variant_idx` the phase 3 copy raises, while the Improve
+  copy silently returns a wrong answer, including negative-index results for `variant_idx = -1`.
+  Unifying them would therefore fix a latent bug rather than risk a number.
 
 ## Cost
 
