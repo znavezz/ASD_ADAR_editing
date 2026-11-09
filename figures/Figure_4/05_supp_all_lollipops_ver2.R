@@ -41,8 +41,7 @@ dir.create(INT_DIR,  showWarnings = FALSE, recursive = TRUE)
 dir.create(OUT_MAIN, showWarnings = FALSE, recursive = TRUE)
 dir.create(OUT_COMP, showWarnings = FALSE, recursive = TRUE)
 
-source(asd_code("ver1", "_helpers.R"))
-source(asd_code("_palette.R"))
+source(asd_code("_theme.R"))
 
 # --- Data + classification (once) ------------------------------------------
 df_cds        <- readRDS(asd_db_snapshot("df_cds.rds"))

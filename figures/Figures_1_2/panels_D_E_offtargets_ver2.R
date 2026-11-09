@@ -20,8 +20,7 @@ suppressPackageStartupMessages({
 
 VER1     <- asd_source_v1()
 VER2     <- asd_source()
-PALETTE  <- asd_code("_palette.R")
-HELPERS  <- asd_code("ver1", "_helpers.R")
+THEME    <- asd_code("_theme.R")   # colours, theme_publication, save_panel
 
 VAR_RDS       <- asd_panel("Figure_1D_offtargets_variants.rds",
                            asd_source_v1("Intermediate_tables/Figure_1"))
@@ -31,8 +30,7 @@ PLOTDATA_RDS  <- asd_panel("Figure_1D_offtargets_plotdata.rds",
 OUT_INT <- asd_intermediate_dir()
 OUT_MAIN <- asd_panels_dir()
 
-source(HELPERS)
-source(PALETTE)
+source(THEME)
 
 # -------------------------------------------------------------------------
 # Reload cached plotdata bundle (totals_dna, totals_bys will be recomputed

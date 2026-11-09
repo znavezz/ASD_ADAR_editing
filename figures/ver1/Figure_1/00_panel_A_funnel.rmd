@@ -34,7 +34,7 @@ suppressPackageStartupMessages({
   library(jsonlite)
 })
 
-source(asd_code("ver1", "_helpers.R"))  # theme_publication, fig_colors, save_panel
+source(asd_code("_theme.R"))  # theme_publication, fig_colors, save_panel
 
 panel_id        <- params$panel_id
 intermediate_dir<- asd_param_path(params$intermediate_dir, asd_intermediate_dir())

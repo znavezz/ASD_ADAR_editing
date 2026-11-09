@@ -39,7 +39,7 @@ suppressPackageStartupMessages({
 # figures were not byte-reproducible. Seeded here so they are.
 set.seed(42)
 
-source(asd_code("ver1", "_helpers.R"))  # theme_publication, fig_colors, mismatch_fill, consequence_fill, save_panel
+source(asd_code("_theme.R"))  # theme_publication, fig_colors, mismatch_fill, consequence_fill, save_panel
 
 # Resolve paths (relative to this rmd)
 here_rmd <- function(p) normalizePath(p, mustWork = FALSE)
@@ -142,7 +142,7 @@ edited the helpers, in which case rebuild from `plot_data`.
 have_ggplot <- file.exists(ggplot_rds)
 
 # Always rebuild from plot_data when we just recomputed it; otherwise
-# rebuild anyway so palette edits in _helpers.R land.  Reloading the RDS
+# rebuild anyway so palette edits in _theme.R land.  Reloading the RDS
 # is only useful for the composer, not for in-panel iteration.
 p <- ggplot(plot_data,
             aes(x = Mutation_Type, y = n, fill = Simple_consequence)) +
