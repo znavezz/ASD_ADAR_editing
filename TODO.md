@@ -33,7 +33,11 @@ this file is the list of what is not yet done. Each item names what "done" means
       the database that is already populated. `feature/verify-bystander-stats` and
       `feature/structural-inventory` change no file under `pipeline/`, so neither can alter what
       a run writes and both are safe to land on this evidence alone.
-      `perf/phase2-server-side-transform` changes five, and needs the item below first.
+      `perf/phase2-server-side-transform` changes five, but only one of them can change
+      behaviour: `phase1_preprocess.py` is identical once comments are stripped (its diff
+      repairs a comment `main` carries twice, mis-indented) and `offline_vep.py` differs by one
+      line's indentation with an identical AST. The risk is `phase2_db.py` plus the two new
+      modules it calls, and it needs the item below first.
       Resolutions in `docs/decisions/0005`.
       *Done when*: the three branches are landed or explicitly abandoned, and
       `docs/decisions/` describes one tree.

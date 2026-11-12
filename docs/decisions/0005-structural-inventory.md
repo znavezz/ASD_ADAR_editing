@@ -278,6 +278,15 @@ That gap narrows to exactly one branch. `feature/verify-bystander-stats` and
 what a run writes. `perf/phase2-server-side-transform` changes five, at 411 insertions and 215
 deletions, and is the only branch whose merge carries re-run risk.
 
+Narrowing it further, by comparing parsed code rather than text across the two branches: of
+the five files `perf/` touches under `pipeline/`, only one can change behaviour.
+`phase1_preprocess.py` is byte-identical once comments are stripped, and its diff only repairs
+a comment block that `main` carries twice over, mis-indented. `offline_vep.py` differs by the
+indentation of a single line and parses to an identical AST. `cadd_local.py` and
+`gtex_common.py` are new modules. So the re-run risk on all three branches reduces to
+`pipeline/phase2_db.py`, which goes from 2,357 to 2,263 code lines, together with the two new
+modules it calls.
+
 Nothing in the repository verifies re-run equivalence today. `tests/golden/test_cds_subsample.py`
 asserts intrinsic properties of a committed file and never invokes a stage;
 `tests/unit/test_stage_imports.py` compares import bindings. There is no end-to-end test, which
