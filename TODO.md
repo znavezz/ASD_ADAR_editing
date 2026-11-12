@@ -5,6 +5,22 @@ this file is the list of what is not yet done. Each item names what "done" means
 
 <!-- Structural inventory, 2026-11-09. Evidence and reasoning: docs/decisions/0005-structural-inventory.md -->
 
+- [ ] **Nothing verifies that re-running the pipeline reproduces the published data.**
+      The oracle reads the populated database, `tests/golden/test_cds_subsample.py` asserts
+      properties of a committed file, and `tests/unit/test_stage_imports.py` compares import
+      bindings. None of them invokes a stage, so a refactor that would write different values
+      on the next run passes everything. This is what makes `perf/phase2-server-side-transform`
+      hard to land: its GTEx fold is proved invariant by `test_gtex_common.py`, its CADD switch
+      rests on a one-off off-repository comparison of 281,812 values, and its rewritten phase 2
+      ingest, the largest change, has neither.
+      *Blocked on*: `asd_adar_postgres_test` will not start (`PANIC: could not locate a valid
+      checkpoint record`), so there is no scratch database to rebuild into. The data directory
+      is on shared `/private8`, so sweep every host for a container holding it before moving
+      anything.
+      *Done when*: phases 1-3 run from a clean scratch stack on merged code and the oracle,
+      run against that database rather than the published one, reports all 18 operations and the
+      derived statistics unchanged.
+
 - [ ] **Three branches each hold part of the verification story and none is merged.**
       `main` has neither decision 0004 nor the verifier code that checks the bystander
       statistics (both on `feature/verify-bystander-stats`), and neither the restructured
@@ -12,9 +28,13 @@ this file is the list of what is not yet done. Each item names what "done" means
       sees an incomplete oracle, and `docs/decisions/0005` has to describe branches rather
       than a state. This is the coherence problem, more than the figure tree is.
       Verified 2026-11-12 that they merge cleanly: two conflicts, both in additive files,
-      131 tests pass and all 18 oracle operations plus 17 artifact checksums agree. The
-      resolutions are recorded in `docs/decisions/0005`. Only the landing is left, and that
-      is a merge to `main`.
+      131 tests pass and all 18 oracle operations plus 17 artifact checksums agree. That shows
+      the published state is intact, **not** that a re-run would reproduce it: the oracle reads
+      the database that is already populated. `feature/verify-bystander-stats` and
+      `feature/structural-inventory` change no file under `pipeline/`, so neither can alter what
+      a run writes and both are safe to land on this evidence alone.
+      `perf/phase2-server-side-transform` changes five, and needs the item below first.
+      Resolutions in `docs/decisions/0005`.
       *Done when*: the three branches are landed or explicitly abandoned, and
       `docs/decisions/` describes one tree.
 

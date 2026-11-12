@@ -261,9 +261,27 @@ Done after the first draft of this inventory, read-only against the live publish
 Checked on 2026-11-12 in a throwaway worktree, merging into `main` in the order
 `feature/verify-bystander-stats`, `feature/structural-inventory`, `perf/phase2-server-side-transform`.
 
-A merge changes code, not data. Every published number lives in the populated database and in
-`Output/`, and nothing a merge does can reach either. The risk is only that merged code would
-produce *different* numbers on a future run, and the oracle is the instrument that detects that.
+**Correction, same day.** The first version of this section argued that "a merge changes code,
+not data", so no published number could move. That is true of the artifacts already on disk and
+false as a safety argument. The data is a *product* of the code: the repository exists so that
+phases 1-3 can rebuild the database, so code that would write something different on the next
+run has broken reproducibility even while today's numbers sit untouched. The oracle does not
+detect that, because it reads the database that is already populated. It confirms the published
+state is intact; it says nothing about what a re-run would produce.
+
+What the evidence below therefore covers: the merge is clean, the suite passes, and the
+published artifacts and database are unchanged. What it does not cover: whether merged code
+re-running the pipeline would reproduce them.
+
+That gap narrows to exactly one branch. `feature/verify-bystander-stats` and
+`feature/structural-inventory` change no file under `pipeline/` at all, so neither can alter
+what a run writes. `perf/phase2-server-side-transform` changes five, at 411 insertions and 215
+deletions, and is the only branch whose merge carries re-run risk.
+
+Nothing in the repository verifies re-run equivalence today. `tests/golden/test_cds_subsample.py`
+asserts intrinsic properties of a committed file and never invokes a stage;
+`tests/unit/test_stage_imports.py` compares import bindings. There is no end-to-end test, which
+is why this had to be argued rather than measured.
 
 - Two conflicts, both in files that only ever gain content. `TODO.md` (add/add), resolved by
   taking this branch's version, which was built as a verified superset of the one on `perf/`.
@@ -277,7 +295,25 @@ produce *different* numbers on a future run, and the oracle is the instrument th
   (`TreatableVariants_NoOffTarget` 1,923, `ClinVar_Pathogenic_SFARI1` 606 and 138,
   `CHD8_Breakdown` 156, 35 and 40).
 
-Landing it is a separate decision and is not done here, because it is a merge to `main`.
+Landing it is a separate decision and is not done here, because it is a merge to `main`, and
+because of the re-run gap above the two branches that touch no pipeline file stand on different
+evidence from `perf/`.
+
+`perf/` argues its own equivalence per mechanism, which is the right shape of argument but is
+not an end-to-end reproduction. `tests/unit/test_gtex_common.py` is the strongest of the three:
+mean and median run across the columns of one row, so reading the matrix in chunks of genes
+cannot change them, and the test states the invariant rather than sampling it.
+`tests/unit/test_cadd_local.py` records that all 281,812 CADD values from the local file agreed
+exactly with the previous REST run and that the file's MD5 matches the one the Methods cites,
+but that comparison was made once, off-repository, and cannot be re-derived from the test. The
+rewritten phase 2 ingest, which is the largest change on the branch, carries no equivalence
+evidence of either kind.
+
+Settling it needs phases 1-3 run against the scratch stack and the oracle run against *that*
+database. That is blocked: `asd_adar_postgres_test` will not start, with
+`PANIC: could not locate a valid checkpoint record`, so its data directory is damaged. It is on
+shared storage, so a container on another host may hold the same directory and must be swept
+for before anything is moved.
 
 ## Two defects this exposed in the suite itself
 
