@@ -256,6 +256,41 @@ Done after the first draft of this inventory, read-only against the live publish
   copy silently returns a wrong answer, including negative-index results for `variant_idx = -1`.
   Unifying them would therefore fix a latent bug rather than risk a number.
 
+## The three branches merge cleanly, and no number moves
+
+Checked on 2026-11-12 in a throwaway worktree, merging into `main` in the order
+`feature/verify-bystander-stats`, `feature/structural-inventory`, `perf/phase2-server-side-transform`.
+
+A merge changes code, not data. Every published number lives in the populated database and in
+`Output/`, and nothing a merge does can reach either. The risk is only that merged code would
+produce *different* numbers on a future run, and the oracle is the instrument that detects that.
+
+- Two conflicts, both in files that only ever gain content. `TODO.md` (add/add), resolved by
+  taking this branch's version, which was built as a verified superset of the one on `perf/`.
+  `tests/unit/test_oracle_parser.py` (content), where the bystander tests and the decimal and
+  non-count-aggregate tests collide; the two sides share no name, so both are kept.
+  `scripts/verify_counts.py` and `queries/queries.txt` auto-merged.
+- 131 tests pass on the merged tree, from four separate test files that did not previously
+  coexist. The suite rises from 55 before this branch to 132 collected.
+- All 18 oracle operations agree, and so do all 17 artifact checksums. The merged tree reports
+  exactly the published numbers, including the three queries `perf/` adds
+  (`TreatableVariants_NoOffTarget` 1,923, `ClinVar_Pathogenic_SFARI1` 606 and 138,
+  `CHD8_Breakdown` 156, 35 and 40).
+
+Landing it is a separate decision and is not done here, because it is a merge to `main`.
+
+## Two defects this exposed in the suite itself
+
+Both are fixed on this branch.
+
+- `addopts` carried no marker filter, so the `integration` and `full` markers were opt-in only
+  in their own descriptions. A plain `pytest` ran the oracle against the live database for
+  several minutes. `addopts` now excludes them, and a command-line `-m integration` still
+  overrides it.
+- `.env` is deliberately not committed, so three tests failed in any fresh clone rather than
+  skipping, which breaks the project's own "runs with one command on a fresh clone" standard.
+  They now skip with a reason, and a tree with no `.env` reports three skips and no failures.
+
 ## Cost
 
 The inventory is a point-in-time reading of `main` at 10945f2 plus this branch. Line numbers go

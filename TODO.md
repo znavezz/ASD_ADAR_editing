@@ -11,6 +11,10 @@ this file is the list of what is not yet done. Each item names what "done" means
       phase 2 nor its tests (on `perf/phase2-server-side-transform`). Anyone reading `main`
       sees an incomplete oracle, and `docs/decisions/0005` has to describe branches rather
       than a state. This is the coherence problem, more than the figure tree is.
+      Verified 2026-11-12 that they merge cleanly: two conflicts, both in additive files,
+      131 tests pass and all 18 oracle operations plus 17 artifact checksums agree. The
+      resolutions are recorded in `docs/decisions/0005`. Only the landing is left, and that
+      is a merge to `main`.
       *Done when*: the three branches are landed or explicitly abandoned, and
       `docs/decisions/` describes one tree.
 

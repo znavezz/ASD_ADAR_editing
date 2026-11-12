@@ -105,6 +105,8 @@ def test_every_published_number_is_still_pinned(baseline):
 
 
 @pytest.mark.integration
+@pytest.mark.skipif(not (REPO_ROOT / ".env").exists(),
+                    reason="no .env in this tree (not committed)")
 def test_live_database_reproduces_every_published_count():
     """The oracle, end to end, against the published database. Read-only.
 

@@ -11,7 +11,15 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
+
+# `.env` names the database and is deliberately not committed, so a fresh clone
+# does not have one. The tests that need it skip rather than fail: a missing
+# credential file is not a defect in the code under test.
+needs_env = pytest.mark.skipif(
+    not (ROOT / ".env").exists(), reason="no .env in this tree (not committed)")
 
 
 def _run(*args):
@@ -69,6 +77,7 @@ def test_shell_entry_points_are_executable():
         assert mode & stat.S_IXUSR, f"{rel} is not executable"
 
 
+@needs_env
 def test_reset_refuses_the_published_database():
     """Naming the published database must not be enough to delete it.
 
@@ -90,6 +99,7 @@ def test_destructive_entry_points_default_to_the_scratch_stack():
     assert '"ASD_ENV_FILE", ".env.test"' in (ROOT / "scripts" / "run_pipeline.py").read_text()
 
 
+@needs_env
 def test_pipeline_refuses_to_write_to_the_published_database():
     r = _run("--env-file", ".env")
     assert r.returncode != 0
@@ -106,6 +116,7 @@ def test_reset_wait_loop_survives_set_e():
     assert not offenders, f"post-increment in a set -e script aborts at 0: {offenders}"
 
 
+@needs_env
 def test_table_export_starts():
     """`export_tables.py` is the third script README.md names, and it was broken.
 
