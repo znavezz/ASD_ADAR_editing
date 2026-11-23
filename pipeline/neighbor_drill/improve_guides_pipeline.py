@@ -307,6 +307,7 @@ def populate_improve_guides(limit=None, dry_run=False, forks=8):
     CDS_REFERENCE = _resolve(os.environ["CDS_REFERENCE"])
     MANE_CDS_REFERENCE = _resolve(os.environ["MANE_CDS_REFERENCE"])
     BLAT_PATH = os.environ["BLAT_PATH"]
+    hp.check_pinned_binary(BLAT_PATH, "BLAT")
     BLAT_WORKERS = int(os.environ["BLAT_WORKERS"])
     VEP_SERVER = os.environ["GRCH37_VEP_SERVER"]
     OUTPUT_DIR = _resolve(os.environ["OUTPUT_DIR"])

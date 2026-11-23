@@ -177,6 +177,7 @@ cmd = [
         "-o", f"/data/output/{out_txt.name}",
         "--stats_file", f"/data/output/{stats_html.name}",
         "--warning_file", f"/data/output/{warnings_txt.name}",
+        "--force_overwrite",  # a re-run replaces its own output and stats file
         "--pick",
         "--transcript_version",
         "--everything",

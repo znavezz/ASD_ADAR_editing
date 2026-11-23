@@ -651,6 +651,32 @@ VEP_EXT = "/vep/human/hgvs"
 
 
 
+# ── Pinned binaries ──
+def check_pinned_binary(path, input_name: str) -> None:
+    """Refuse to run with a binary whose checksum differs from Resources/manifest.tsv.
+
+    A different BLAT finds different off-targets, and a broken one can exit 0 with no
+    output, which reads as "no off-targets" rather than as a failure. Set
+    ASD_ALLOW_UNPINNED_<NAME>=yes to proceed with another build deliberately.
+    """
+    import csv
+    import hashlib
+    from pathlib import Path as _P
+
+    manifest = _P(__file__).resolve().parent.parent / "Resources" / "manifest.tsv"
+    with manifest.open(newline="") as handle:
+        rows = {r["input"]: r for r in csv.DictReader(handle, delimiter="\t")}
+    want = rows[input_name]["sha256"]
+    digest = hashlib.sha256(_P(path).read_bytes()).hexdigest()
+    override = f"ASD_ALLOW_UNPINNED_{input_name.upper()}"
+    if digest != want and os.environ.get(override) != "yes":
+        raise SystemExit(
+            f"Refusing: {path} is not the pinned {input_name}.\n"
+            f"  sha256 {digest}\n  pinned {want} (Resources/manifest.tsv)\n"
+            f"  To proceed with this build anyway: {override}=yes"
+        )
+
+
 # ── Consequence term → region mapping ──
 # Single source of truth shared by phase2 (variants_consequences) and
 # phase3 (bystanders_consequences) so the two can't drift. The `consequences`

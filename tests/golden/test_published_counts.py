@@ -6,9 +6,9 @@ ever checked by running `scripts/verify_counts.py verify` by hand against a live
 database, so a count could be edited in one file and not the other and no test
 would notice. Everything here except the last test runs offline.
 
-Decision 0004's bystander statistics are deliberately not asserted here: both
-the decision and the verifier code that checks them live on the unmerged branch
-`feature/verify-bystander-stats`. They belong in this file once that lands.
+Decision 0004's bystander statistics are derived from TableS1 rather than queried,
+so they live in `verify_counts.DERIVED_STATS`; the last two tests pin those values and
+recompute them when the table is present.
 
 The orphan test below exists because `# expect: 4644` sat three lines above
 `query DistinctSubjects_AnyEditingClass {` rather than inside it. The parser binds
@@ -102,6 +102,31 @@ def test_every_published_number_is_still_pinned(baseline):
         for name, want in PUBLISHED.items() if captured[name] != want
     }
     assert not wrong, f"captured baseline disagrees with the manuscript: {wrong}"
+
+
+def test_bystander_statistics_of_decision_0004_are_pinned():
+    """The published values, exactly as the text quotes them. Editing DERIVED_STATS to
+    agree with a changed table must fail here (see the report-disagreeing-numbers rule
+    in docs/decisions/0004)."""
+    from verify_counts import DERIVED_STATS
+    assert {k: v[0] for k, v in DERIVED_STATS.items()} == {
+        "variants": 2421,
+        "adenosines_per_variant_mean": 5.08,
+        "adenosines_per_variant_sd": 2.30,
+        "deleterious_per_variant_mean": 1.35,
+        "deleterious_per_variant_sd": 1.47,
+        "variants_without_deleterious_bystander": 891,
+    }
+
+
+@pytest.mark.skipif(not (REPO_ROOT / "Output" / "TableS1_Fixable_variants.csv").exists(),
+                    reason="Output/ is not committed; needs a tree that has TableS1")
+def test_tables1_reproduces_the_bystander_statistics():
+    from verify_counts import DERIVED_STATS, bystander_stats
+    got = bystander_stats(REPO_ROOT / "Output" / "TableS1_Fixable_variants.csv")
+    off = {k: (want, round(got[k], 4)) for k, (want, tol) in DERIVED_STATS.items()
+           if abs(got[k] - want) > tol}
+    assert not off, f"TableS1 no longer gives the published statistics: {off}"
 
 
 @pytest.mark.integration
