@@ -49,9 +49,8 @@ from datetime import datetime
 import requests
 import pandas as pd
 from typing import Optional, Tuple
-from joblib import dump, load
 
-from gtex_common import aggregate_expression, ensg_fingerprint, read_tpm_chunks
+from gtex_common import aggregate_expression, read_tpm_chunks
 import cadd_local
 
 df_varicarta = hp.load_vcf(VARICARTA_PATH)
@@ -879,25 +878,12 @@ def build_gtex_expr_by_ensg_fast(sample_attributes_df, wanted_ensg):
     )
 
 
-cache_file = os.path.join(DB_DIR, "gtex_expr_by_ensg_cache.joblib")
-
-# The cache covers exactly the genes the run that built it asked for, so it is stamped
-# with a digest of that gene set. A cache from a different variant set would otherwise
-# return nothing for the genes it happens not to hold, which reads as "not expressed"
-# rather than as a miss.
-wanted_ensg = gtex_genes_of_interest()
-fingerprint = ensg_fingerprint(wanted_ensg)
-
-cached = load(cache_file) if os.path.exists(cache_file) else None
-if isinstance(cached, dict) and cached.get("ensg_fingerprint") == fingerprint:
-    gtex_expr_by_ensg = cached["expr"]
-    logging.info(f"✓ Loaded from cache: {len(gtex_expr_by_ensg):,} genes")
-else:
-    if cached is not None:
-        logging.info("GTEx cache was built for a different gene set - rebuilding")
-    gtex_expr_by_ensg = build_gtex_expr_by_ensg_fast(sample_attributes_df, wanted_ensg)
-    dump({"ensg_fingerprint": fingerprint, "expr": gtex_expr_by_ensg}, cache_file, compress=3)
-    logging.info(f"✓ Saved cache to {cache_file}: {len(gtex_expr_by_ensg):,} genes")
+# Computed on every run. There used to be a joblib cache in DB_DIR, from when this read
+# cost six hours; the chunked fold takes about five minutes, so the cache saved under 2%
+# of the stage while needing a gene-set fingerprint to stop a cache built for another
+# variant set from reading as "not expressed" (docs/decisions/0005).
+gtex_expr_by_ensg = build_gtex_expr_by_ensg_fast(sample_attributes_df, gtex_genes_of_interest())
+logging.info(f"✓ GTEx expression folded: {len(gtex_expr_by_ensg):,} genes")
 
 
 FETCH_VEP_DATA = """
@@ -1926,8 +1912,6 @@ mutation UpsertClinSigScores($objects: [variants_qualitative_scores_insert_input
 }
 """
 
-BATCH_READ = 5000
-BATCH_INSERT = 500
 
 # 🔄 RESUMABILITY: Change this to resume from a specific ID if interrupted
 START_FROM_ID = 0  # Set to last processed ID to resume
@@ -2094,19 +2078,6 @@ if total_clinvar_scores > 0:
 
 
 
-UPSERT_SOURCE = """
-mutation UpsertSource($obj: sources_insert_input!) {
-  insert_sources(
-    objects: [$obj],
-    on_conflict: {
-    constraint: sources_name_release_key, 
-    update_columns: [name]
-    }
-  ) {
-    returning { id name url description release}
-  }
-}
-"""
 
 # 1) source: Ensembl
 sfari = gql(UPSERT_SOURCE, {"obj": {"name": "SFARI Gene", "url": "https://gene.sfari.org/", "description": "SFARI Gene utilizes a systems biology approach, linking information on autism candidate genes within its original “Human Gene” module to corresponding data from a diverse array of supplementary data modules. ASD risk genes are then scored using a set of annotation rules developed in consultation with an external advisory board and classified into specific categories based on the evidence supporting their link to autism."}})["insert_sources"]["returning"][0]
@@ -2615,7 +2586,7 @@ logging.info(f"Found {len(missing_sift_variants)} SNV missense variants without 
 
 # ── Step 2: Query VEP API for SIFT scores ──
 
-VEP_SERVER = "https://grch37.rest.ensembl.org"
+VEP_SERVER = os.environ["GRCH37_VEP_SERVER"]   # same variable phase 3 reads
 VEP_HGVS_EXT = "/vep/human/hgvs"
 VEP_SIFT_PARAMS = "?SIFT=b&pick=1"  # b = both prediction and score
 VEP_HEADERS = {"Content-Type": "application/json", "Accept": "application/json"}

@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from pipeline.gtex_common import aggregate_expression, ensg_fingerprint
+from pipeline.gtex_common import aggregate_expression
 
 SAMPLES = ["S1", "S2", "S3", "S4"]
 TISSUE_BY_SAMPLE = pd.Series({"S1": 10, "S2": 10, "S3": 20, "S4": 20})
@@ -85,8 +85,3 @@ def test_a_sample_with_no_tissue_mapping_is_not_averaged_in():
     out = aggregate_expression([_matrix()], partial, source_id=7)
     assert set(_by_tissue(out, "ENSG00000001")) == {10}
     assert _by_tissue(out, "ENSG00000001")[10]["mean_tpm"] == pytest.approx(2.0)
-
-
-def test_the_fingerprint_tracks_the_gene_set_and_not_its_order():
-    assert ensg_fingerprint({"B", "A"}) == ensg_fingerprint(["A", "B"])
-    assert ensg_fingerprint({"A"}) != ensg_fingerprint({"A", "B"})
