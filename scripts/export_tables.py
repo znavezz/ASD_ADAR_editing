@@ -59,7 +59,7 @@ from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 
 # ── Setup ──
-PROJECT_ROOT = Path(__file__).resolve().parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 logging.basicConfig(
     level=logging.INFO,

@@ -24,7 +24,7 @@ OUT_DIR <- asd_figure_dir(2)
 OUT_MAIN <- asd_panels_dir()
 dir.create(OUT_DIR,  showWarnings = FALSE, recursive = TRUE)
 dir.create(OUT_MAIN, showWarnings = FALSE, recursive = TRUE)
-source(asd_code("ver1", "_helpers.R"))   # theme_publication
+source(asd_code("_theme.R"))   # theme_publication
 
 # --- reload the FULL missense set (no SIFT<0.05 / improves filters) --------
 paneldata <- readRDS(file.path(INT_DIR, "MissenseOptimization_full_flat.rds")) %>%

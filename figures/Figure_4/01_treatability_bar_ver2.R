@@ -22,8 +22,7 @@ suppressPackageStartupMessages({
 
 VER1     <- asd_source_v1()
 VER2     <- asd_source()
-source(asd_code("ver1", "_helpers.R"))
-source(asd_code("_palette.R"))
+source(asd_code("_theme.R"))
 
 IN_INT        <- file.path(VER2, "Intermediate_tables", "Figure_3")  # recovered: read only
 INT_DIR       <- asd_intermediate_dir()                              # ours: written to

@@ -34,7 +34,7 @@ suppressPackageStartupMessages({
   library(ggforce)     # geom_circle — donut holes that scale with the pie
 })
 
-source(asd_code("ver1", "_helpers.R"))  # theme_publication, save_panel
+source(asd_code("_theme.R"))  # theme_publication, save_panel
 
 panel_id        <- params$panel_id
 db_cache_path   <- asd_param_path(params$cache_db,         asd_db_snapshot("df_cds.rds"))
