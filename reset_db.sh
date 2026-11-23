@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# reset_db.sh — Revert the workspace to the state it was in before a given pipeline phase.
+# reset_db.sh - Revert the workspace to the state it was in before a given pipeline phase.
 #
 # Usage:
 #   ./reset_db.sh [--before <1|2|3>] [--env-file <path>]
@@ -76,7 +76,7 @@ fi
 usage() {
   echo "Usage: $0 [--before <1|2|3>] [--env-file <path>]"
   echo ""
-  echo "  --before 1  Full reset — remove all pipeline output (default)"
+  echo "  --before 1  Full reset - remove all pipeline output (default)"
   echo "  --before 2  Remove DB, staging CSVs, and guide output (keep VCF/VEP)"
   echo "  --before 3  Remove only guide/bystander data from DB and related files"
   exit 1
@@ -156,7 +156,7 @@ ensure_db_running() {
 }
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Phase 3 cleanup — guide/bystander rows and BLAT/plot files
+# Phase 3 cleanup - guide/bystander rows and BLAT/plot files
 # (always runs, since phase 3 is the last phase)
 # ═══════════════════════════════════════════════════════════════════════════════
 echo "=== Reverting Phase 3 outputs ==="
@@ -194,7 +194,7 @@ if [[ "${BEFORE}" == "3" ]]; then
 fi
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Phase 2 cleanup — Docker containers, Postgres data, staging CSVs
+# Phase 2 cleanup - Docker containers, Postgres data, staging CSVs
 # ═══════════════════════════════════════════════════════════════════════════════
 echo ""
 echo "=== Reverting Phase 2 outputs ==="
@@ -219,7 +219,7 @@ if [[ "${BEFORE}" == "2" ]]; then
 fi
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Phase 1 cleanup — preprocessed VCF and VEP output
+# Phase 1 cleanup - preprocessed VCF and VEP output
 # ═══════════════════════════════════════════════════════════════════════════════
 echo ""
 echo "=== Reverting Phase 1 outputs ==="

@@ -1,10 +1,10 @@
 """
 Unit tests for the pure neighbor_drill module (no DB / no network).
 
-Standard-library `unittest` — no third-party dependency needed. Also collected by pytest
+Standard-library `unittest` - no third-party dependency needed. Also collected by pytest
 (see pytest.ini), so `pytest` from the repository root runs these alongside tests/.
 
-Run **from the repository root** — this file imports the `neighbor_drill` package, so the
+Run **from the repository root** - this file imports the `neighbor_drill` package, so the
 package's parent must be on sys.path:
 
     python -m unittest neighbor_drill.test_neighbor_drill -v

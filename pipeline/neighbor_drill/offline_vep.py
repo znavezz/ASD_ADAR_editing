@@ -1,7 +1,7 @@
 """
 Offline VEP scoring + GRCh37 CDS→genomic mapping.
 
-No DB and no project imports — reusable given: a VEP offline cache (release 113), the frozen
+No DB and no project imports - reusable given: a VEP offline cache (release 113), the frozen
 release-87 GRCh37 GTF (for CDS→genomic), and the genome FASTA. Offline VEP cannot take HGVS
 input, so codon/base edits are expressed as **genomic** VCF records (mapped here), then scored
 with `--sift b` from the cache.

@@ -6,12 +6,12 @@ Captured 2026-08-01 from the artifacts of the run itself, not from memory or doc
 The frozen tree that produced these results is tagged **`paper-2026.0`**.
 
 Most of this was recoverable only because VEP writes its own version block into its output.
-Nothing in the pipeline recorded it deliberately — which is the gap the run manifest and the
+Nothing in the pipeline recorded it deliberately - which is the gap the run manifest and the
 generated Methods section are meant to close.
 
 ---
 
-## Annotation — Ensembl VEP
+## Annotation - Ensembl VEP
 
 Authoritative source: the `##` header of `Output/VEP/varicarta_vepped.txt`, written by the run.
 
@@ -37,11 +37,11 @@ is conventional; the column on the right notes where the *release* is also worth
 
 | Source | Version | In the manuscript |
 |---|---|---|
-| **ClinVar** | **202306** (June 2023) | cited (ref 30, Landrum 2018); release **not stated — worth adding** |
+| **ClinVar** | **202306** (June 2023) | cited (ref 30, Landrum 2018); release **not stated - worth adding** |
 | SIFT | 5.2.2 | cited (ref 32, Ng & Henikoff 2003); version not stated (conventional) |
 | PolyPhen | 2.2.2 | not used in the reported analyses |
-| dbSNP | 156 | cited (ref 47); build not stated (conventional). **Genuinely used** — see below |
-| 1000 Genomes | phase3 | — |
+| dbSNP | 156 | cited (ref 47); build not stated (conventional). **Genuinely used** - see below |
+| 1000 Genomes | phase3 | - |
 | COSMIC | 98 | not used |
 | HGMD-PUBLIC | 20204 | not used |
 | regbuild | 1.0 | not used |
@@ -52,14 +52,14 @@ variants (Figure 2B, and item 5 of the audit). Those counts are pinned to the Ju
 snapshot frozen into the Ensembl 113 cache, not to ClinVar at the time of writing. Tool
 versions for SIFT and dbSNP are cited by method paper in the normal way and need no change.
 
-Ensembl 113 itself **is** stated in the Methods and cited (ref 44, Dyer 2025) — correct as
+Ensembl 113 itself **is** stated in the Methods and cited (ref 44, Dyer 2025) - correct as
 written.
 
 ### Container
 
 | Item | Value |
 |---|---|
-| Image | `ensemblorg/ensembl-vep` — **invoked untagged** (`phase1_preprocess.py:138`), i.e. `:latest` |
+| Image | `ensemblorg/ensembl-vep` - **invoked untagged** (`phase1_preprocess.py:138`), i.e. `:latest` |
 | Digest as cached locally | `sha256:f864f0a9ea30d77ea50f1a570fbf7ed7bd037bdd7da8637e0ba6228027639ecf` |
 | Image created | 2024-11-25 |
 | Local image id | `sha256:1d2b74402bf762db911b537c16df1307fd7fc70dcb5935090e54f582b6e65ef7` |
@@ -75,7 +75,7 @@ ensemblorg/ensembl-vep@sha256:f864f0a9ea30d77ea50f1a570fbf7ed7bd037bdd7da8637e0b
 **The CADD version is properly cited, and now independently verified.** The manuscript states
 "CADD v1.7" and cites the CADD v1.7 paper (ref 31, Schubach 2024). What was missing was the
 *evidence trail*: CADD came from the Ensembl REST API (`?CADD=1`, `phase2_db.py:2400`), which
-returns no version string, and nothing stored one — so the pipeline could not confirm which
+returns no version string, and nothing stored one - so the pipeline could not confirm which
 build was served.
 
 **Closed by direct comparison (2026-08-09).** Every stored CADD PHRED value was looked up in
@@ -85,7 +85,7 @@ the local `whole_genome_SNVs.tsv.gz` (CADD v1.7 GRCh37) and compared:
 |---|---|
 | stored `CADD_phred` values compared | **281,812** |
 | found in the local v1.7 file | 281,812 (none missing) |
-| identical to 3 decimal places | **281,812 — 100.0000%** |
+| identical to 3 decimal places | **281,812 - 100.0000%** |
 | differing | **0** |
 
 So the REST endpoint was serving CADD v1.7 GRCh37. The published claim is correct, and the
@@ -105,36 +105,36 @@ The local file that was compared against is identified exactly:
 
 Both digests were cross-checked against a second mirror (`kircherlab.bihealth.org`), which
 agrees on these two files. It does **not** agree on the gnomAD indel tables in the same
-directory — irrelevant here, since this analysis is SNV-only and never reads them.
+directory - irrelevant here, since this analysis is SNV-only and never reads them.
 
 > ⚠️ **A truncated decoy sits one directory up.**
-> `~aluguest/.vep/Plugins/whole_genome_SNVs.tsv.gz` — same filename, 1.37 GB, no `.tbi`, no
+> `~aluguest/.vep/Plugins/whole_genome_SNVs.tsv.gz` - same filename, 1.37 GB, no `.tbi`, no
 > BGZF end-of-file marker. It stops mid-record at chr1:46,933,893, about 1.5% of the genome.
 > Nothing in this repository reads it, and the VEP invocation loads AlphaMissense, Blosum62,
-> LoFtool, MaveDB, NMD and pLI but **not** CADD — so no published number is affected.
+> LoFtool, MaveDB, NMD and pLI but **not** CADD - so no published number is affected.
 > It matters for the rewrite: a tabix query against a truncated file returns *no rows* rather
 > than failing, so pointing at it yields a complete-looking run whose scores are silently
 > absent past that point, biased by genomic position. Pin the path *and* the checksum.
 
 **Allele frequencies do not come from CADD or from gnomAD directly.** They arrive in VEP's
 `Extra` column via `--af_gnomade`/`--af_gnomadg`/`--max_af` (`allele_freq_common.py:13`). On
-the GRCh37 cache the gnomAD side is **exomes r2.1 only** — every `gnomadg_*` (genomes) column
-is structurally NULL — and `MAX_AF` is a **VEP-computed** maximum across 1000G/ESP/gnomAD,
+the GRCh37 cache the gnomAD side is **exomes r2.1 only** - every `gnomadg_*` (genomes) column
+is structurally NULL - and `MAX_AF` is a **VEP-computed** maximum across 1000G/ESP/gnomAD,
 not a gnomAD-provided value.
 
 ### The rescue SIFT is the only score that needed the network
 
 Two different SIFT numbers appear in this analysis, and only one of them came from REST:
 
-* **the variant's own SIFT** — read from the offline VEP run's `Extra` column, like every
+* **the variant's own SIFT** - read from the offline VEP run's `Extra` column, like every
   other score. Never queried over the network.
-* **the rescue SIFT** — the score of the read-through substitution (reference codon → `TGG`),
+* **the rescue SIFT** - the score of the read-through substitution (reference codon → `TGG`),
   which is a variant that does not exist in the input and therefore has no row in the VEP
   output. `_build_rescue_sift_query` (`phase3_guides.py:324`) builds a coding-HGVS string and
   queries `/vep/human/hgvs`.
 
-**Why REST, and not the local cache.** Offline VEP refuses HGVS input outright — `ERROR:
-Cannot use HGVS format in offline mode` — because resolving a transcript-relative coordinate
+**Why REST, and not the local cache.** Offline VEP refuses HGVS input outright - `ERROR:
+Cannot use HGVS format in offline mode` - because resolving a transcript-relative coordinate
 needs the database. So this was not a preference; the offline path could not answer the
 question as asked. Doing it locally would mean converting the codon to genomic
 coordinates first and submitting a VCF; that conversion is exactly what the comparison
@@ -146,22 +146,22 @@ base-for-base against hg19, and re-scored with the same offline VEP 113 GRCh37 c
 | | |
 |---|---|
 | rescue-SIFT variants compared | **4,864** of 4,897 |
-| identical | **4,863 — 99.98%** |
+| identical | **4,863 - 99.98%** |
 | differing | **1** |
-| not comparable | 33 (0.7%) — codon split across an exon boundary, so it has no contiguous genomic span |
+| not comparable | 33 (0.7%) - codon split across an exon boundary, so it has no contiguous genomic span |
 
 The single disagreement is variant 297884 (`chr20:35,740,753`, *MROH8*, `ENST00000343811.4`):
-REST 0.26, local 0.01 — which straddles the 0.05 cutoff. **It is outside every published
+REST 0.26, local 0.01 - which straddles the 0.05 cutoff. **It is outside every published
 count**: *MROH8* carries no SFARI gene score, and `rescue_sift` is used in exactly two queries
 (`queries.txt:281`, `:337`), both of which require SFARI membership.
 
 So moving the rescue SIFT to the local cache changes no published number either. The 33 split
-codons are the real implementation cost, and they need genuine exon structure — the `exons`
+codons are the real implementation cost, and they need genuine exon structure - the `exons`
 table in this database is empty.
 
 ---
 
-## Alignment — BLAT
+## Alignment - BLAT
 
 | Item | Value |
 |---|---|
@@ -172,8 +172,8 @@ table in this database is empty.
 
 `-minIdentity=0` means BLAT applies no identity filter itself; the 85/90/95/100 % cuts are
 applied afterwards in pandas (`phase3_guides.py:918`). Identity is measured **over the aligned
-block** — `pslCalcMilliBad` normalises by `matches + repMatches + misMatches`, not by guide
-length — so a 20-nt perfectly-matching stretch of a 41-nt guide registers as a 100 %-identity
+block** - `pslCalcMilliBad` normalises by `matches + repMatches + misMatches`, not by guide
+length - so a 20-nt perfectly-matching stretch of a 41-nt guide registers as a 100 %-identity
 hit. This makes the off-target screen more permissive than a whole-guide identity cut would
 be, and therefore conservative with respect to the "no off-target" counts.
 
@@ -191,13 +191,13 @@ declared, checksummed dependency is an open reproducibility item.
 | Reference genome | `all.fa` (hg19) | 3,157.6 MB |
 | CDS reference | `Homo_sapiens.GRCh37.cds.all.fa` | 138.7 MB |
 | MANE RNA | `MANE.GRCh38.v1.5.ensembl_rna.fna` | 78.1 MB |
-| Gene annotation | `Homo_sapiens.GRCh37.87.gtf.gz` (release 87) | — |
-| Gene scores | `SFARI-Gene_genes_07-08-2025release_07-17-2025export.csv` | — |
-| Expression | GTEx v10 (`GTEx_Analysis_v10_RNASeQCv2.4.2_gene_tpm.gct.gz`) | — |
+| Gene annotation | `Homo_sapiens.GRCh37.87.gtf.gz` (release 87) | - |
+| Gene scores | `SFARI-Gene_genes_07-08-2025release_07-17-2025export.csv` | - |
+| Expression | GTEx v10 (`GTEx_Analysis_v10_RNASeQCv2.4.2_gene_tpm.gct.gz`) | - |
 
 Versions are encoded in filenames only; no checksums were recorded at the time of the run.
 Checksums recovered since are collected in `Resources/checksums/`, alongside the URL each was
-published at — a digest without a source proves a file is unchanged, not which release it is.
+published at - a digest without a source proves a file is unchanged, not which release it is.
 
 ### Published checksums for every pinned input
 
@@ -207,14 +207,14 @@ is now in `Resources/checksums/`, fetched verbatim.
 
 | resource | upstream digest | verified |
 |---|---|---|
-| `Homo_sapiens.GRCh37.87.gtf.gz` | `Ensembl_GRCh37_release-87_gtf.CHECKSUMS` | ✅ `25146 41407` — matches |
+| `Homo_sapiens.GRCh37.87.gtf.gz` | `Ensembl_GRCh37_release-87_gtf.CHECKSUMS` | ✅ `25146 41407` - matches |
 | CADD v1.7 GRCh37 `whole_genome_SNVs.tsv.gz` + `.tbi` | `CADD_v1.7_GRCh37.MD5SUMs` | ✅ matched previously, two mirrors |
 | VEP cache 113 GRCh37 | `Ensembl_release-113_vep_cache.CHECKSUMS` | ⚠️ published for the `.tar.gz`; the cache here is unpacked |
 | `Homo_sapiens.GRCh37.cds.all.fa` | `Ensembl_GRCh37_release-87_fasta_cds.CHECKSUMS` | ⚠️ published for the `.gz`; the copy here is uncompressed |
 | UCSC hg19 genome | `UCSC_hg19_bigZips.md5sum.txt` | ⚠️ published per archive; the copy here is a concatenated `all.fa` |
-| `MANE.GRCh38.v1.5.ensembl_rna.fna` | — | ❌ NCBI publishes no digest for this release |
-| SFARI gene export | — | ❌ per-query export, no published digest |
-| VariCarta VCF | — | ❌ per-query export, no published digest |
+| `MANE.GRCh38.v1.5.ensembl_rna.fna` | - | ❌ NCBI publishes no digest for this release |
+| SFARI gene export | - | ❌ per-query export, no published digest |
+| VariCarta VCF | - | ❌ per-query export, no published digest |
 
 Ensembl's `CHECKSUMS` files use BSD `sum`, not MD5: `sum <file>` reproduces both numbers.
 
@@ -233,12 +233,12 @@ Both guide types are **extracted from GRCh37**. They are searched against differ
 | `mature_mRNA` | `Homo_sapiens.GRCh37.cds.all.fa` (GRCh37) | `MANE.GRCh38.v1.5.ensembl_rna.fna` (**GRCh38**) | ❌ |
 
 **The mismatch does not reach any published number.** Every query in `queries.txt` filters
-`guide: {type: {_eq: "pre_mRNA"}}` — ten occurrences, and `mature_mRNA` appears in none of
+`guide: {type: {_eq: "pre_mRNA"}}` - ten occurrences, and `mature_mRNA` appears in none of
 them. The only figure code reading `mature_mRNA` hits is
 `figures/prep/Figure_1/03_panel_D_offtargets.rmd`, the **v1** panel, superseded by
 `panels_D_E_offtargets.R`, which bins `dna_hits_85` (pre-mRNA).
 
-So the affected quantity — `mature_mRNA` `hits_*` — is computed, stored, and never used in a
+So the affected quantity - `mature_mRNA` `hits_*` - is computed, stored, and never used in a
 published count or figure. It is a defect in a dead branch, not in a result.
 
 > An earlier version of this file said the mismatch was "carried into the published numbers".
@@ -253,7 +253,7 @@ published count or figure. It is a defect in a dead branch, not in a result.
 |---|---|---|
 | VariCarta source file | 525,687 | 35,581 |
 | After preprocessing (staging table as loaded) | 525,516 | 35,492 |
-| `subjects` table | — | 35,492 |
+| `subjects` table | - | 35,492 |
 
 Preprocessing removed 171 records failing reference-allele validation, and 89 individuals with
 them, before the staging load. The manuscript correctly reports the VariCarta figures.

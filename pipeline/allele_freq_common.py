@@ -1,18 +1,18 @@
 """
-Shared allele-frequency helpers — the single source of truth for turning VEP
+Shared allele-frequency helpers - the single source of truth for turning VEP
 `Extra` columns into rows of `public.allele_frequencies` (one row per variant that
 carries any population frequency).
 
 Used by both:
-  * phase2_db.py            — populates the table during a normal pipeline run
+  * phase2_db.py            - populates the table during a normal pipeline run
 
 Keeping the column map, the value coercion, the variant lookup and the upsert
 mutation here guarantees the pipeline and the backfill write byte-identical rows.
 
 Frequencies reach VEP via `--everything` (gnomAD `--af_gnomade`/`--af_gnomadg` +
-1000G + `--max_af`) — see phase1_preprocess.py. This table stores the gnomAD
+1000G + `--max_af`) - see phase1_preprocess.py. This table stores the gnomAD
 per-population AFs (`gnomade_*` exomes, `gnomadg_*` genomes) plus VEP's `MAX_AF`
-(cross-database max over 1000G/ESP/gnomAD — a VEP-computed field, NOT gnomAD-provided)
+(cross-database max over 1000G/ESP/gnomAD - a VEP-computed field, NOT gnomAD-provided)
 and `MAX_AF_POPS`. On the GRCh37 cache the gnomAD side is exomes r2.1 only; genome
 and MID/REMAINING columns come through NULL until a run provides them.
 """
@@ -51,7 +51,7 @@ FREQ_TEXT_COLUMNS = {
     "max_af_pops": "MAX_AF_POPS",
 }
 
-# every non-key column, in table order — also the upsert `update_columns` set.
+# every non-key column, in table order - also the upsert `update_columns` set.
 FREQ_VALUE_COLUMNS = list(FREQ_FLOAT_COLUMNS) + list(FREQ_TEXT_COLUMNS)
 
 _NULL_TOKENS = {"", "-", ".", "nan", "none", "null", "na"}

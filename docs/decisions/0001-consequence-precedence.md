@@ -1,4 +1,4 @@
-# Decision 0001 — StopGained outranks Splice for dual-annotated variants
+# Decision 0001 - StopGained outranks Splice for dual-annotated variants
 
 **Date:** 2026-08-02 · **Status:** accepted · **Decided by:** the authors
 
@@ -16,7 +16,7 @@ Rationale: the therapeutic claim attached to these variants is stop-codon read-t
 depends on there being a premature stop to recode. Classifying such a variant as "splice"
 hides the property the analysis acts on.
 
-## This ratifies existing behaviour — no published number changes
+## This ratifies existing behaviour - no published number changes
 
 The analysis **already applies this rule, consistently, everywhere**. It is implemented once,
 in the R prep, and every figure inherits it
@@ -35,8 +35,8 @@ Verified across the whole snapshot: all **36** `StopGained,Splice` variants carr
 
 | Location | Value | Follows this rule? |
 |---|---|---|
-| Figure 2C — the 2,650 split | 1,994 / 333 / 228 / **94** / 1 | ✅ reproduces exactly |
-| *CHD8* — "35 G>A, an additional 40 nonsense" | 35 + 40 + 81 = 156 | ✅ see below |
+| Figure 2C - the 2,650 split | 1,994 / 333 / 228 / **94** / 1 | ✅ reproduces exactly |
+| *CHD8* - "35 G>A, an additional 40 nonsense" | 35 + 40 + 81 = 156 | ✅ see below |
 | Figure 4B / S1 gene bars | per-gene splits | ✅ same `New_Consequence` |
 
 **The CHD8 numbers are correct.** *CHD8* has **43** variants bucketed as nonsense, of which
@@ -52,10 +52,10 @@ first, then nonsense:
 
 The word "additional" in the sentence is doing real work: the 40 is the remainder after the
 35, not a subset of the 43. Coincidentally *CHD8* also has exactly 3 `StopGained,Splice`
-variants, but they are **different variants** — a numerical coincidence that made this look
+variants, but they are **different variants** - a numerical coincidence that made this look
 like an inconsistency during review. It is not one.
 
-## Two constants in the Python were out of step — now fixed
+## Two constants in the Python were out of step - now fixed
 
 They turned out to be different situations, not two copies of one problem:
 
@@ -67,7 +67,7 @@ They turned out to be different situations, not two copies of one problem:
 `variants_rank` was dead: the only other mention in the repository was a comment in
 `scripts/export_tables.py` saying it mirrored it. Removed rather than corrected.
 
-`CONSEQUENCE_RANK` is live, but collapses **bystander** consequences, not variant ones — and
+`CONSEQUENCE_RANK` is live, but collapses **bystander** consequences, not variant ones - and
 **no bystander in the dataset carries both Splice and StopGained** (0 of 359,291). So
 reordering it is provably inert on this data while making the code state the rule the analysis
 actually applies.
@@ -82,7 +82,7 @@ copies) and the four `gql` variants (three different retry policies).
 
 A difference attributable to this rule must satisfy **all** of:
 
-1. It is a *bucketed* count — variants shown in exactly one consequence category. Membership
+1. It is a *bucketed* count - variants shown in exactly one consequence category. Membership
    counts are unaffected, because `variants_consequences` matches if **any** consequence is
    StopGained. Verified: the 1,092 read-through pool contains 35 dual-annotated variants under
    either rule.
@@ -93,7 +93,7 @@ A difference attributable to this rule must satisfy **all** of:
 Anything outside those bounds is a different problem.
 
 **Unchanged by this decision:** 329,279 · 281,812 · 190,709 · 34,292 · 9,962 · 2,650 · 2,421 ·
-1,092 · 894 · 681 · 404 · 4,879 · 1,963 · 360 · 158 · 891 · 1,923 — and the *CHD8* 35 / 40 / 81.
+1,092 · 894 · 681 · 404 · 4,879 · 1,963 · 360 · 158 · 891 · 1,923 - and the *CHD8* 35 / 40 / 81.
 
 ## Verification
 

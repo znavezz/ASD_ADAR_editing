@@ -13,9 +13,9 @@ the queries that define each one, and the R code that draws every figure.
 | | |
 |---|---|
 | `pipeline/` | the analysis: three stages, plus `helpers.py` and the `neighbor_drill/` missense-optimization class |
-| `scripts/` | the things you run — `run_pipeline.py`, `export_tables.py`, `verify_counts.py` |
+| `scripts/` | the things you run - `run_pipeline.py`, `export_tables.py`, `verify_counts.py` |
 | `queries/queries.txt` | **every published count, as a runnable query annotated with its verified value** |
-| `figures/` | R sources for all figures — see `figures/README.md` |
+| `figures/` | R sources for all figures - see `figures/README.md` |
 | `db/schema.sql` | the database schema |
 | `tests/` | the oracle baseline, a value-level subsample, and the query-parser tests |
 | `Resources/manifest.tsv` | **every external input: release, size, checksum, source URL, and what attests it** |
@@ -152,7 +152,7 @@ the VEP output; `--before 3` removes only guides and bystanders.
 
 `environment.yml` declares the conda environment; `environment.lock.txt` records the exact
 versions of all 287 conda and 14 pip packages used for the published run. Database credentials
-are read from a local `.env` — see `.env.example`. No credential is committed.
+are read from a local `.env` - see `.env.example`. No credential is committed.
 
 ## A note on transcript choice
 

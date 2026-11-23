@@ -1,5 +1,5 @@
 """
-Build guides + bystanders for the "Improve" editing class — SFARI protein-coding non-G>A missense
+Build guides + bystanders for the "Improve" editing class - SFARI protein-coding non-G>A missense
 variants that have a scored best neighbor-drill edit (is_best).
 
 Scope + scoring (locked spec):
@@ -8,16 +8,16 @@ Scope + scoring (locked spec):
   * Bystanders: ±10 nt editable A's, EXCLUDING the best edit's intended edit positions (those are
     the therapy, not bystander events).
   * Bystander scoring is ONLINE (Ensembl GRCh37 VEP REST, ?CADD=1&pick=1), exactly like Fix/Rescue:
-      - CADD (cadd_raw/cadd_phred): the lone A→G SNV — nucleotide level.
-      - SIFT (sift_score/sift_prediction): the amino-acid consequence of the lone A→G — EXCEPT for
+      - CADD (cadd_raw/cadd_phred): the lone A→G SNV - nucleotide level.
+      - SIFT (sift_score/sift_prediction): the amino-acid consequence of the lone A→G - EXCEPT for
         the ≤1 bystander that sits in the variant's own codon, whose SIFT is computed codon-aware
         via a coding delins on the therapy codon (post_codon) + the bystander edit (e.g. GAA→CGG).
       - AlphaMissense is not requested/stored (am_* left null).
-  * Marginal/net SIFT is left to the analyst — derivable from the already-stored variant SIFT and
+  * Marginal/net SIFT is left to the analyst - derivable from the already-stored variant SIFT and
     the intended-edit SIFT (neighbor_edit_scores); no extra columns.
 
 The guide-extraction / bystander-finding / BLAT helpers are copied from phase3 (self-contained).
-`populate_improve_guides()` is called by phase3 (reproducible) and by populate_now (backfill).
+`populate_improve_guides()` is called by phase3.
 """
 
 import os
@@ -63,12 +63,9 @@ col_names = ['matches', 'misMatches', 'repMatches', 'nCount', 'qNumInsert', 'qBa
 # _ROOT is pipeline/ - right for the sys.path insert above, since helpers.py lives there.
 # Data paths are relative to the REPOSITORY, one level further up. Conflating the two
 # resolved Resources/... to pipeline/Resources/... once neighbor_drill moved a level deeper.
-_REPO = Path(__file__).resolve().parents[2]
+from ._repo import REPO as _REPO, resolve as _resolve
 
 
-def _resolve(p):
-    p = Path(p).expanduser()
-    return p if p.is_absolute() else (_REPO / p).resolve()
 
 
 # ── guide extraction + bystander finding (verbatim from phase3) ──
