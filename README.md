@@ -111,6 +111,23 @@ stages, and a run interrupted in phase 3 does not cost the phase 2 hours again.
 each loads the 3.0 GB genome into its own memory. The default of 64 needs ~190 GB and will be
 killed on a smaller or busier machine; lower it to suit what is free.
 
+## Where the database runs
+
+Both stacks, production and scratch, run on **one host only**, named by `ASD_DB_HOST` in the
+env files (currently `alu17`). `/private8` is shared storage, so every machine sees the same
+data directory, and Postgres cannot detect a second server on another machine. Bringing the
+stack up on two hosts runs two servers on one database; that happened for three weeks in
+November 2026 (`docs/decisions/0006`).
+
+- **Reading** (the oracle, the figures, `export_tables.py`) works from any host. On a host other
+  than `ASD_DB_HOST`, run `scripts/db_tunnel.sh` once; it forwards the stack ports to
+  `127.0.0.1`, so the env files need no change.
+- **Writing** (`run_pipeline.py`, `reset_db.sh`) must run on `ASD_DB_HOST`, because both reach
+  Postgres through `docker exec`. Elsewhere they refuse, and say how to run them there:
+  `ssh alu17 'cd /private8/Projects/Nave/ASD_ADAR_editing && ...'`.
+- **`docker compose up`** on any other host starts a Postgres container that refuses to open the
+  data directory and exits, so a stray `up` cannot create a second server.
+
 ## Choosing which database a run writes to
 
 `scripts/run_pipeline.py` and `reset_db.sh` both write, and both take `--env-file`

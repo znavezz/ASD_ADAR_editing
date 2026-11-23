@@ -63,6 +63,15 @@ if [[ -n "${ASD_PUBLISHED_CONTAINER}" \
   exit 1
 fi
 
+# Resets run `docker compose` and `docker exec`, which act on this machine's daemon.
+# On any host but ASD_DB_HOST they would start a second copy of the stack on the same
+# shared data directory. See docs/decisions/0006.
+if [[ -n "${ASD_DB_HOST:-}" && "$(hostname -s)" != "${ASD_DB_HOST}" ]]; then
+  echo "Refusing: the database runs on ${ASD_DB_HOST}, not $(hostname -s)." >&2
+  echo "  Run it there:  ssh ${ASD_DB_HOST} 'cd $(pwd) && $0 $* --env-file ${ENV_FILE}'" >&2
+  exit 1
+fi
+
 # ── Argument parsing ──────────────────────────────────────────────────────────
 usage() {
   echo "Usage: $0 [--before <1|2|3>] [--env-file <path>]"
@@ -114,7 +123,9 @@ compose_down() {
   if (( ${#stale[@]} )); then
     echo "  Containers created from a different directory: ${stale[*]}" >&2
     echo "  (compose would not match them; stopping and removing by name)" >&2
-    docker stop "${stale[@]}" >/dev/null 2>&1 || true
+    # kill, not stop: a clean shutdown flushes that instance's buffers and writes a
+    # checkpoint, which corrupts a directory another live server is using.
+    docker kill "${stale[@]}" >/dev/null 2>&1 || true
     docker rm   "${stale[@]}" >/dev/null 2>&1 || true
   fi
 
