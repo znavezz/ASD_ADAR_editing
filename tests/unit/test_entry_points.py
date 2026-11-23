@@ -164,3 +164,50 @@ def test_every_script_the_readme_names_is_covered_here():
     named = set(re.findall(r"(\w+\.py)", row[0]))
     covered = set(re.findall(r'"(\w+\.py)"', Path(__file__).read_text()))
     assert named <= covered, f"documented but never started here: {named - covered}"
+
+
+def _off_host_env(tmp_path, **extra):
+    """A minimal env file naming the scratch stack and a database host that is not this one."""
+    lines = {"POSTGRES_DOCKER_CONTAINER": "asd_adar_postgres_test", "POSTGRES_DB": "scratch",
+             "HASURA_DOCKER_CONTAINER": "asd_adar_hasura_test", "ASD_DB_HOST": "not-this-host", **extra}
+    f = tmp_path / "off_host.env"
+    f.write_text("".join(f"{k}={v}\n" for k, v in lines.items()))
+    return f
+
+
+def test_pipeline_refuses_off_the_database_host(tmp_path):
+    """Phase 2 writes through `docker exec`, which only sees this machine's containers.
+
+    Run on the wrong host it would fail, or find a second copy of the stack. The guard
+    fires before any stage runs, so the minimal env file is enough to reach it.
+    """
+    r = _run("--env-file", str(_off_host_env(tmp_path)))
+    assert r.returncode != 0
+    assert "database runs on not-this-host" in (r.stderr + r.stdout)
+
+
+def test_reset_refuses_off_the_database_host(tmp_path):
+    """A reset runs `docker compose`; on the wrong host that starts a second stack."""
+    r = subprocess.run(
+        ["bash", str(ROOT / "reset_db.sh"), "--before", "3", "--env-file", str(_off_host_env(tmp_path))],
+        capture_output=True, text=True, cwd=ROOT, timeout=120)
+    assert r.returncode != 0
+    assert "database runs on not-this-host" in r.stderr
+
+
+def test_compose_refuses_to_start_postgres_off_the_database_host():
+    """The compose file itself must carry the guard, so a stray `docker compose up` on
+    another host cannot open the shared data directory. Its behaviour was checked on
+    both hosts with a throwaway stack (docs/decisions/0006); this pins that it is still
+    there."""
+    text = (ROOT / "docker-compose.yml").read_text()
+    assert "/etc/hostname:/run/host_hostname:ro" in text
+    assert "${ASD_DB_HOST:?" in text
+    assert "exec docker-entrypoint.sh postgres" in text
+
+
+def test_reset_kills_rather_than_stops_stale_containers():
+    """A clean stop writes a checkpoint, which corrupts a directory another live server
+    is using. SIGKILL discards that instance's buffers unwritten."""
+    code = [l for l in (ROOT / "reset_db.sh").read_text().splitlines() if not l.lstrip().startswith("#")]
+    assert not [l for l in code if "docker stop" in l], "reset_db.sh stops containers; it must kill them"
