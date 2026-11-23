@@ -3,7 +3,7 @@ if (!nzchar(root)) stop("ASD_PAPER_ROOT is unset -- see figures/README.md")
 source(file.path(root, "figures", "_paths.R"))
 
 # =============================================================================
-# Figure 1B (ver-2) — ClinVar × SFARI donut grid with the project Spectral palette.
+# Figure 1B (ver-2) - ClinVar × SFARI donut grid with the project Spectral palette.
 #
 # Reads the cached plotdata RDS from ver-1 (no DB hit), swaps the two slice
 # colours, and re-renders.
@@ -66,7 +66,7 @@ p <- ggplot() +
     cols = slice_cols,
     color = "black", linewidth = 0.7, alpha = 0.95
   ) +
-  # Fraction labels — all above their own pie, uniform style
+  # Fraction labels - all above their own pie, uniform style
   geom_text(
     data = pie_plot_data,
     aes(x = x_pos, y = label_y, label = label_frac),

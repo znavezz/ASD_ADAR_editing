@@ -4,7 +4,7 @@ source(file.path(root, "figures", "_paths.R"))
 
 # =============================================================================
 # All 20 SFARI-1 gene lollipops as INDIVIDUAL panels (not the supp grid).
-# Same visual style as the Fig 3C CHD8 / ANK2 panels — full-size fonts,
+# Same visual style as the Fig 3C CHD8 / ANK2 panels - full-size fonts,
 # 14 × 6 in canvas, one PDF + PNG + RDS per gene.
 #
 # Reuses the UniProt cache written by 05_supp_all_lollipops.R.

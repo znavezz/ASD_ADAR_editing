@@ -1,5 +1,5 @@
 # =============================================================================
-# run_all_figures.R — rebuild every manuscript figure, end to end.
+# run_all_figures.R - rebuild every manuscript figure, end to end.
 #
 #   Rscript figures/run_all_figures.R
 #

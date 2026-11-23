@@ -3,7 +3,7 @@ if (!nzchar(root)) stop("ASD_PAPER_ROOT is unset -- see figures/README.md")
 source(file.path(root, "figures", "_paths.R"))
 
 # =============================================================================
-# Ver-2 Figure 2 composite — vertical: A illustration on top, B scatter below.
+# Ver-2 Figure 2 composite - vertical: A illustration on top, B scatter below.
 #
 # A = Figure2A_illustration.png (Nonsense rescue vs Missense optimization diagram)
 # B = Ver-2 missense-optimization scatter (variant SIFT × post-edit SIFT), v7
@@ -14,7 +14,7 @@ suppressPackageStartupMessages({
 })
 
 VER2    <- asd_source()
-OUT_DIR <- asd_figure_dir(3)
+OUT_DIR <- asd_manuscript_dir()
 ILL_PNG <- asd_code("Figure2A_illustration.png")
 dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)
 

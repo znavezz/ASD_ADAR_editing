@@ -1,24 +1,25 @@
 root <- Sys.getenv("ASD_PAPER_ROOT")
 if (!nzchar(root)) stop("ASD_PAPER_ROOT is unset -- see figures/README.md")
 source(file.path(root, "figures", "_paths.R"))
+source(asd_code("_theme.R"))   # SIFT_CUT
 
 # =============================================================================
-# Build the "Correctable" universe — the full ADAR-treatable variant set for
+# Build the "Correctable" universe - the full ADAR-treatable variant set for
 # downstream lit-search and treatment-proposal analysis.
 #
 #   CDS group (Direct Repair) : 2,421 gene-sense G>A SFARI SNVs in
 #                                {Missense, Nonsense, Splice} with a Fix guide
-#                                — same scope as Figure 1D/1E
+#                                - same scope as Figure 1D/1E
 #   Rescue group              :   81 NonG2A StopGained SFARI SNVs passing
 #                                CADD ≥ 25 AND rescue_sift ≥ 0.05
-#                                — pass quadrant of Figure 2
+#                                - pass quadrant of Figure 2
 #
 # Total Correctable = 2,502 (no overlap by definition: 94 G>A nonsense are in
 # the CDS group as Direct Repair; the 81 Rescue are non-G>A stop-gained).
 #
 # Output schema matches the existing 644-variant lit-search CSV so the
 # triage/lit-search pipeline can plug into the larger universe with no code
-# changes — only a new input filename.
+# changes - only a new input filename.
 # =============================================================================
 
 suppressPackageStartupMessages({
@@ -29,11 +30,8 @@ suppressPackageStartupMessages({
 # Output/source/ is an input and is never written to.
 OUT_DIR <- asd_supp_tables_dir("Correctable")
 
-env_lines <- readLines(asd_env_file(), warn = FALSE)
-secret <- sub("^HASURA_ADMIN_SECRET=\"?([^\"]+)\"?", "\\1",
-              grep("^HASURA_ADMIN_SECRET=", env_lines, value = TRUE))
-stopifnot(nchar(secret) > 0)
-HASURA <- Sys.getenv("ASD_HASURA_URL", "http://localhost:8789/v1/graphql")
+secret <- asd_hasura_secret()
+HASURA <- asd_hasura_url()
 gql <- function(q) {
   r <- POST(HASURA, add_headers(`x-hasura-admin-secret` = secret),
             content_type_json(),
@@ -94,7 +92,7 @@ rescue_quality <- bind_rows(lapply(chunks, function(chunk) {
 }))
 rescue_ids <- rescue_quality %>%
   filter(!is.na(cadd_phred), !is.na(rescue_sift),
-         cadd_phred >= 25, rescue_sift >= 0.05) %>%
+         cadd_phred >= 25, rescue_sift >= SIFT_CUT) %>%
   pull(variant_id)
 cat("Rescue group (pass quadrant):", length(rescue_ids), "\n")
 
@@ -112,7 +110,7 @@ cat("CDS rows matched in df_cds:   ", nrow(cds_df), "\n")
 cat("Rescue rows matched in df_cds:", nrow(rescue_df), "\n")
 
 # Sanity: should be 2421 + 81 = 2502 (any rows missing from df_cds means
-# they didn't pass the 00_prep_data CDS+Splice filter — should be zero)
+# they didn't pass the 00_prep_data CDS+Splice filter - should be zero)
 correctable <- bind_rows(cds_df, rescue_df)
 cat("Total Correctable:", nrow(correctable),
     if (nrow(correctable) == 2502) "  ✓" else "  ⚠ expected 2502", "\n\n")

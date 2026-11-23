@@ -3,7 +3,7 @@ if (!nzchar(root)) stop("ASD_PAPER_ROOT is unset -- see figures/README.md")
 source(file.path(root, "figures", "_paths.R"))
 
 # =============================================================================
-# Combined Figure — Panel B  (missense optimization scatter).
+# Combined Figure - Panel B  (missense optimization scatter).
 #
 # x = variant SIFT (pre-edit, deleterious < 0.05)
 # y = post-edit SIFT via best neighbor-edit  (tolerated >= 0.05)
@@ -20,7 +20,7 @@ suppressPackageStartupMessages({
 VER1     <- asd_source_v1()
 VER2     <- asd_source()
 INT_DIR <- asd_intermediate_dir()
-OUT_DIR <- asd_figure_dir(2)
+OUT_DIR <- asd_manuscript_dir()
 OUT_MAIN <- asd_panels_dir()
 dir.create(OUT_DIR,  showWarnings = FALSE, recursive = TRUE)
 dir.create(OUT_MAIN, showWarnings = FALSE, recursive = TRUE)
@@ -66,14 +66,14 @@ get_lbl <- function(qx, qy) {
 # Anchor positions in original (non-transformed) coords.  Because pseudo-log
 # is symmetric around 0, we can place labels close to 0 on the variant side.
 x_lo <- 0.005     # inside deleterious column (variant_sift < 0.05)
-x_hi <- 0.30      # inside "tolerated" column (unused — all variants < 0.05)
-y_lo <- 0.005     # below post_sift = 0.05  (unused — all >= 0.05)
+x_hi <- 0.30      # inside "tolerated" column (unused - all variants < 0.05)
+y_lo <- 0.005     # below post_sift = 0.05  (unused - all >= 0.05)
 y_hi <- 0.30      # above 0.05
 
 # --- Main scatter -----------------------------------------------------------
 p_main <- ggplot(paneldata,
                  aes(x = variant_sift, y = post_sift, colour = hl)) +
-  # y = x (no-change) diagonal — above the line the rescue lifts SIFT,
+  # y = x (no-change) diagonal - above the line the rescue lifts SIFT,
   # below the line the neighbor edit lowers it.
   geom_abline(intercept = 0, slope = 1,
               linetype = "dotted", colour = "grey35", linewidth = 0.5) +

@@ -19,8 +19,8 @@ v1_triage  <- read.csv(file.path(VER1,
                                  "top20_triage_summary_table.csv"),
                        stringsAsFactors = FALSE)
 
-# Build a coord_key for the ver-1 triage table — it uses `chr_pos` in
-# "chr:pos" form.  Combine with ref/alt from ref_codon/alt_codon? No —
+# Build a coord_key for the ver-1 triage table - it uses `chr_pos` in
+# "chr:pos" form.  Combine with ref/alt from ref_codon/alt_codon? No -
 # simpler: use chr_pos + ref_codon + alt_codon to disambiguate.
 # But we have ref_aa/alt_aa/protein_change; the safest cross-key is chr:pos + REF + ALT.
 # Ver-1 triage doesn't carry REF/ALT columns, so join on chr_pos alone
@@ -28,7 +28,7 @@ v1_triage  <- read.csv(file.path(VER1,
 v1_triage <- v1_triage %>%
   mutate(coord_pos = chr_pos)   # already in "chr:pos" form
 
-# Ver-2 queue coord_pos — prepend "chr" so it matches ver-1's format
+# Ver-2 queue coord_pos - prepend "chr" so it matches ver-1's format
 queue_v2 <- queue_v2 %>%
   mutate(coord_pos = paste0("chr", chr, ":", start))
 

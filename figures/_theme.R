@@ -180,6 +180,15 @@ sift_tolerated <- function(x, strict = sift_strict_default()) {
   if (isTRUE(strict)) x > SIFT_CUT else x >= SIFT_CUT
 }
 
+#' The GraphQL filter for a deleterious SIFT score, under the active convention.
+#' The R figures honour SIFT_TOLERATED_STRICT through this and `sift_tolerated()`.
+#' The Python side (export_tables.py, neighbor_drill) and queries/queries.txt keep the
+#' published convention as literals; tests/unit/test_sift_boundary.py fails if any of
+#' those literals stops matching SIFT_CUT.
+sift_gql_deleterious <- function(strict = sift_strict_default()) {
+  sprintf("value: {%s: %s}", if (isTRUE(strict)) "_lte" else "_lt", SIFT_CUT)
+}
+
 #' Axis/bin labels that must agree with `sift_tolerated()`, since panels print
 #' the threshold rather than merely using it.
 sift_labels <- function(strict = sift_strict_default()) {

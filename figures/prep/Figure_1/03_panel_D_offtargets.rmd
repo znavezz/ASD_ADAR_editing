@@ -1,5 +1,5 @@
 ---
-title: "Figure 1D — CDS+Splice G>A Variants by Off-Target Hits & Consequence"
+title: "Figure 1D - CDS+Splice G>A Variants by Off-Target Hits & Consequence"
 date: "`r Sys.Date()`"
 output:
   html_document:
@@ -59,8 +59,8 @@ ones, in SFARI 1–3 genes), binned by **off-target hit count** (0, 1, 2, 3,
 4+) and stacked by **consequence** (Missense / Nonsense / Splice).  Two
 plots from the same variant table:
 
-- **D — DNA off-targets**: `variants_guides{guide.type="pre_mRNA"}.hits_95`
-- **D' — RNA off-targets**: `variants_guides{guide.type="mature_mRNA"}.hits_95`
+- **D - DNA off-targets**: `variants_guides{guide.type="pre_mRNA"}.hits_95`
+- **D' - RNA off-targets**: `variants_guides{guide.type="mature_mRNA"}.hits_95`
 
 Adapted from `plots.ipynb` cells 11-14 (April 2026).  Schema diff:
 the python notebook used a 1:1 `editing_context` field; this DB exposes a
@@ -70,17 +70,8 @@ mature_mRNA}.
 # Read-only GraphQL wrapper
 
 ```{r gql_wrapper}
-.load_hasura_secret <- function(env_file) {
-  if (Sys.getenv("HASURA_ADMIN_SECRET") != "") return(invisible(NULL))
-  if (!file.exists(env_file)) return(invisible(NULL))
-  for (l in readLines(env_file, warn = FALSE)) {
-    l <- trimws(l)
-    m <- regmatches(l, regexec("^HASURA_ADMIN_SECRET=\"?([^\"]*)\"?$", l))[[1]]
-    if (length(m) == 2) { Sys.setenv(HASURA_ADMIN_SECRET = m[2]); break }
-  }
-}
 
-.load_hasura_secret(asd_param_path(params$env_file, asd_env_file()))
+asd_hasura_secret(asd_param_path(params$env_file, asd_env_file()))
 
 HASURA_URL    <- params$hasura_url
 HASURA_SECRET <- Sys.getenv("HASURA_ADMIN_SECRET")
@@ -267,7 +258,7 @@ cat("DNA totals:\n"); print(totals_dna)
 cat("\nRNA totals:\n"); print(totals_rna)
 ```
 
-# Build panel D — DNA off-targets
+# Build panel D - DNA off-targets
 
 ```{r panel_dna, fig.width=params$width, fig.height=params$height}
 n_dna <- sum(totals_dna$Total)
@@ -306,7 +297,7 @@ save_panel(p_dna, paste0(panel_id, "_dna"),
            height = params$height)
 ```
 
-# Build panel D' — RNA off-targets
+# Build panel D' - RNA off-targets
 
 ```{r panel_rna, fig.width=params$width, fig.height=params$height}
 n_rna <- sum(totals_rna$Total)
@@ -345,11 +336,11 @@ save_panel(p_rna, paste0(panel_id, "_rna"),
            height = params$height)
 ```
 
-# Build panel E — bystander burden across all editable G>A variants
+# Build panel E - bystander burden across all editable G>A variants
 
 X-axis: number of bystanders with CADD-phred ≥ 25 (deleterious-
 threshold bystanders).  Bins 0..5+, stacked by consequence.  No off-target
-hits filter — variants_long includes every G>A SFARI variant for which
+hits filter - variants_long includes every G>A SFARI variant for which
 guides are defined.
 
 ```{r panel_bystander, fig.width=params$width, fig.height=params$height}
@@ -416,7 +407,7 @@ print(wide_bys)
 # Alternate "gradient" versions (no fill legend)
 
 Bars coloured by bin using `bin_gradient` (green = safe → red = dangerous).
-No consequence stacking, no fill legend — the x-axis labels are the legend.
+No consequence stacking, no fill legend - the x-axis labels are the legend.
 Patterns for consequence will be layered on later.
 
 ```{r panel_dna_gradient, fig.width=params$width, fig.height=params$height}

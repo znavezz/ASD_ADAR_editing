@@ -3,7 +3,7 @@ if (!nzchar(root)) stop("ASD_PAPER_ROOT is unset -- see figures/README.md")
 source(file.path(root, "figures", "_paths.R"))
 
 # =============================================================================
-# Figure 1D + 1E (ver-2) — off-target and bystander bin gradients with
+# Figure 1D + 1E (ver-2) - off-target and bystander bin gradients with
 # the project Spectral palette.
 #
 # Reads the cached plotdata + variants RDS from ver-1 (no DB hit), rebuilds
@@ -61,7 +61,7 @@ totals_bys <- clean_subset %>%
   arrange(bystander_bin)
 
 # -------------------------------------------------------------------------
-# Gradient panel builder — matches ver-1's make_gradient_panel exactly
+# Gradient panel builder - matches ver-1's make_gradient_panel exactly
 # except for the fill palette (bin_gradient → bin_gradient_spectral).
 # -------------------------------------------------------------------------
 make_gradient_panel <- function(totals, x_var, x_lab, tag_label) {

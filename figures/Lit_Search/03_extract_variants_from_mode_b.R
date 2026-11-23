@@ -55,7 +55,7 @@ to_one <- function(x) {
 
 build_patterns <- function(row) {
   ref1 <- to_one(row$ref_aa_name)
-  # Detect nonsense variant — alt_aa_name is NA in data for StopGained
+  # Detect nonsense variant - alt_aa_name is NA in data for StopGained
   is_stop <- row$treat_class == "Nonsense Rescue" ||
              (!is.na(row$alt_aa_name) && row$alt_aa_name %in% c("Stop", "Ter", "*"))
   alt1 <- if (is_stop) "*" else to_one(row$alt_aa_name)

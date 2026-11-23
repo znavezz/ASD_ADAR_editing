@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Ver-2 Mode B — generate per-(gene, PMID) Sonnet audit prompts.
+Ver-2 Mode B - generate per-(gene, PMID) Sonnet audit prompts.
 
 Diffs from ver-1:
   - Reads the ver-2 candidate list (2,904 (gene, PMID) rows)
-  - Reads the ver-2 631-variant top-20 treatable queue (RDS via rpy2? No —
+  - Reads the ver-2 631-variant top-20 treatable queue (RDS via rpy2? No -
     we use the CSV export written by 01_build_lit_queue_top20.R)
   - Caches PMC full-text at Intermediate_tables/Lit_Search/text_cache/<pmid>.txt
     so a re-run doesn't re-fetch (fetch is the slow step, ~30-45 min)
@@ -213,7 +213,7 @@ print(f"\nGot text for {len(paper_texts)} / {len(distinct_pmids)} PMIDs")
 print(f"  pmc full-text: {n_pmc}   abstract-only: {n_abs}   no text: {n_none}")
 
 # --- Prompt template --------------------------------------------------------
-PROMPT_TEMPLATE = """TASK: Identify which of the listed variants (if any) are named in the paper text below. Be thorough — scan tables, prose, figure captions, and supplementary descriptions.
+PROMPT_TEMPLATE = """TASK: Identify which of the listed variants (if any) are named in the paper text below. Be thorough - scan tables, prose, figure captions, and supplementary descriptions.
 
 GENE: {gene}
 

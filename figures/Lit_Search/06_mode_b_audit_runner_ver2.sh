@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Ver-2 Mode B audit runner — Sonnet extract "which of the 631 variants are
+# Ver-2 Mode B audit runner - Sonnet extract "which of the 631 variants are
 # named in this paper" per (gene, PMID) prompt.  Concurrency 5, resumable.
 #
 # Launch inside `screen -dmS mode_b_v2 bash /path/to/this.sh` so it survives.
@@ -37,7 +37,7 @@ process_one() {
   if [[ $rc -eq 0 && -s "$out" ]]; then
     echo "[done] $name (${dur}s)"; rm -f "$err"
   else
-    echo "[FAIL] $name (rc=$rc, ${dur}s) — see $err"
+    echo "[FAIL] $name (rc=$rc, ${dur}s) - see $err"
     [[ -f "$out" ]] && mv "$out" "$out.failed.$(date +%s)"
     return 1
   fi
@@ -49,4 +49,4 @@ echo "$NAMES" | xargs -P "$CONCURRENCY" -I {} bash -c 'process_one "$@"' _ {} | 
 
 DONE=$(find "$OUT_DIR" -maxdepth 1 -type f -name '*.txt' ! -name '*.failed.*' 2>/dev/null | wc -l)
 FAIL=$(find "$OUT_DIR" -maxdepth 1 -type f -name '*.failed.*' 2>/dev/null | wc -l)
-echo "=== finished $(date) — done $DONE/$TOTAL  failed $FAIL ===" | tee -a "$RUN_LOG"
+echo "=== finished $(date) - done $DONE/$TOTAL  failed $FAIL ===" | tee -a "$RUN_LOG"

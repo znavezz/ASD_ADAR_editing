@@ -1,5 +1,5 @@
 ---
-title: "ASD ADAR Paper — 00 Prep Data (DB pull + cache)"
+title: "ASD ADAR Paper - 00 Prep Data (DB pull + cache)"
 date: "`r Sys.Date()`"
 output:
   html_document:
@@ -42,35 +42,21 @@ manifest_path <- file.path(cache_dir, "manifest.json")
 
 # Read-only safety
 
-The Hasura admin secret has full RW power.  We never use it for writes —
+The Hasura admin secret has full RW power.  We never use it for writes -
 this notebook only ever issues read queries.  Two belts:
 
 1. `gql_read()` refuses anything that doesn't start with `query` or `{`,
    and rejects any query body containing `mutation`, `insert_`, `update_`,
    or `delete_` tokens.
-2. Every call site uses `gql_read()` — never raw `POST`.
+2. Every call site uses `gql_read()` - never raw `POST`.
 
 ```{r gql_read_wrapper}
 # Load HASURA_ADMIN_SECRET from the .env file if not already in env.
-# We deliberately do NOT load HASURA_URL from .env — that file uses shell-style
+# We deliberately do NOT load HASURA_URL from .env - that file uses shell-style
 # `${GRAPHQL_PORT}` substitution which R doesn't expand.  The URL always comes
 # from the rmd's `params$hasura_url`.
-.load_hasura_secret <- function(env_file) {
-  if (Sys.getenv("HASURA_ADMIN_SECRET") != "") return(invisible(NULL))
-  if (!file.exists(env_file)) return(invisible(NULL))
-  lines <- readLines(env_file, warn = FALSE)
-  for (l in lines) {
-    l <- trimws(l)
-    if (l == "" || startsWith(l, "#")) next
-    m <- regmatches(l, regexec("^HASURA_ADMIN_SECRET=\"?([^\"]*)\"?$", l))[[1]]
-    if (length(m) == 2) {
-      Sys.setenv(HASURA_ADMIN_SECRET = m[2])
-      return(invisible(NULL))
-    }
-  }
-}
 
-.load_hasura_secret(asd_param_path(params$env_file, asd_env_file()))
+asd_hasura_secret(asd_param_path(params$env_file, asd_env_file()))
 
 HASURA_URL    <- params$hasura_url                 # always from params
 HASURA_SECRET <- Sys.getenv("HASURA_ADMIN_SECRET")
@@ -86,7 +72,7 @@ gql_read <- function(query, variables = NULL, max_retries = 5) {
   for (tok in c("\nmutation ", " mutation ", "mutation{", "mutation \\{",
                 "insert_", "update_", "delete_")) {
     if (grepl(tok, q_lower, fixed = !grepl("\\\\", tok))) {
-      stop("gql_read: forbidden token '", trimws(tok), "' detected — refusing.")
+      stop("gql_read: forbidden token '", trimws(tok), "' detected - refusing.")
     }
   }
 
@@ -102,7 +88,7 @@ gql_read <- function(query, variables = NULL, max_retries = 5) {
         body = toJSON(body, auto_unbox = TRUE),
         timeout(300)
       ),
-      # cat() not message() — chunks default to message=FALSE so message()
+      # cat() not message() - chunks default to message=FALSE so message()
       # silently swallows retry errors, which makes debugging impossible.
       error = function(e) { cat("[gql_read] attempt ", attempt, " POST error: ",
                                 conditionMessage(e), "\n", sep=""); NULL }
@@ -139,7 +125,7 @@ if (!params$regenerate && have_cache) {
   message("  Genes:      ", length(unique(df_cds$gene_symbol)))
 } else if (!params$regenerate && !have_cache) {
   stop("No cache found at ", rds_path,
-       " — re-knit with params=list(regenerate=TRUE) to pull from DB.")
+       " - re-knit with params=list(regenerate=TRUE) to pull from DB.")
 }
 ```
 

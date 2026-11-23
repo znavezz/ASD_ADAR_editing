@@ -3,7 +3,7 @@ if (!nzchar(root)) stop("ASD_PAPER_ROOT is unset -- see figures/README.md")
 source(file.path(root, "figures", "_paths.R"))
 
 # =============================================================================
-# Ver-2 Fig 3 Panel B — Treatability bar (top-20 SFARI-1 genes)
+# Ver-2 Fig 3 Panel B - Treatability bar (top-20 SFARI-1 genes)
 #
 # CHANGES from ver-1 (figures/ver1/Figure_3/01_panel_B_treatability.rmd):
 #   1. FOUR categories instead of three:
@@ -48,10 +48,8 @@ if (file.exists(nonsense_ids_rds)) {
   ids_nonsense <- readRDS(nonsense_ids_rds)
   cat("reused cached Nonsense-Rescue IDs:", length(ids_nonsense), "\n")
 } else {
-  env_lines <- readLines(asd_env_file())
-  secret    <- sub("^HASURA_ADMIN_SECRET=\"?([^\"]+)\"?", "\\1",
-                   grep("^HASURA_ADMIN_SECRET=", env_lines, value = TRUE))
-  HASURA    <- "http://localhost:8789/v1/graphql"
+  secret    <- asd_hasura_secret()
+  HASURA    <- asd_hasura_url()
 
   q <- '{
     variants(
@@ -127,7 +125,7 @@ write.csv(gene_data,
           file.path(INT_DIR, "Source_data_Figure_3_treatability_bar_ver2.csv"),
           row.names = FALSE)
 
-# --- Render — bars only; one number above each bar = total treatable ------
+# --- Render - bars only; one number above each bar = total treatable ------
 BAR_WIDTH <- 0.35
 
 gene_data$gene_f <- with(gene_data,

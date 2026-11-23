@@ -83,7 +83,7 @@ ver1_txt_files <- list.files(LIT_V1_DIR, pattern = "\\.txt$", full.names = FALSE
 cat("\n--- Overlap check with ver-1 lit-search outputs ---\n")
 cat("Ver-1 .txt files at", LIT_V1_DIR, ":", length(ver1_txt_files), "\n")
 
-# Filename usually contains the coord_key or a similar id — sample a few
+# Filename usually contains the coord_key or a similar id - sample a few
 if (length(ver1_txt_files) > 0) {
   cat("first 5 ver-1 filenames:\n"); print(head(ver1_txt_files, 5))
 }

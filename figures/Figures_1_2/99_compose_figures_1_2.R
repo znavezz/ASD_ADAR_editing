@@ -3,7 +3,7 @@ if (!nzchar(root)) stop("ASD_PAPER_ROOT is unset -- see figures/README.md")
 source(file.path(root, "figures", "_paths.R"))
 
 # =============================================================================
-# Figure 1 (ver-2) — composite v2, now with A illustration on top.
+# Figure 1 (ver-2) - composite v2, now with A illustration on top.
 #
 # Layout:
 #   ┌─────────────────────────────┐
@@ -15,12 +15,12 @@ source(file.path(root, "figures", "_paths.R"))
 #   └─────┴─────┴─────┘
 #
 # Sources:
-#   A — Results_Plots_Tables/Figure1A_illustration.png   (external PNG)
-#   B — ver-1 funnel
-#   C — ver-2 ClinVar donut (project palette)
-#   D — ver-1 G>A-only bar
-#   E — ver-2 DNA off-targets gradient (project palette)
-#   F — ver-2 bystander CADD25 gradient (project palette)
+#   A - Results_Plots_Tables/Figure1A_illustration.png   (external PNG)
+#   B - ver-1 funnel
+#   C - ver-2 ClinVar donut (project palette)
+#   D - ver-1 G>A-only bar
+#   E - ver-2 DNA off-targets gradient (project palette)
+#   F - ver-2 bystander CADD25 gradient (project palette)
 # =============================================================================
 
 suppressPackageStartupMessages({
@@ -32,7 +32,7 @@ suppressPackageStartupMessages({
 
 VER1_INT <- asd_source_v1("Intermediate_tables/Figure_1")
 VER2_INT <- asd_source("Intermediate_tables/Figure_1")
-OUT_DIR  <- asd_figure_dir(1)
+OUT_DIR  <- asd_manuscript_dir()
 ILL_PNG  <- asd_code("Figure1A_illustration.png")
 dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)
 
@@ -48,7 +48,7 @@ cat(sprintf("illustration: %d × %d px, aspect %.3f\n",
             img_w_px, img_h_px, img_asp))
 img_grob <- rasterGrob(img, interpolate = TRUE)   # aspect-preserving default
 
-# Placeholders that get resolved in the "compose" block below — we need the
+# Placeholders that get resolved in the "compose" block below - we need the
 # container aspect (H_A/W) to know how to inset the image.
 build_p_A <- function(W_container, H_container) {
   container_asp <- H_container / W_container
@@ -100,7 +100,7 @@ p_B <- p_B + theme(plot.margin = margin(5, 0, 5, 8))
 p_C <- p_C + theme(plot.margin = margin(5, 8, 0, 0))
 
 bottom_block <- (p_B | cd_col | ef_col) +
-  plot_layout(widths = c(1.4, 3.0, 3.0))   # was 2.0 — B closer to C
+  plot_layout(widths = c(1.4, 3.0, 3.0))   # was 2.0 - B closer to C
 
 # Full composite: illustration on top, panels below.
 # 2026-07-08 update: shrink A row to ~2/3 of native height (was W*img_asp).
@@ -109,7 +109,7 @@ bottom_block <- (p_B | cd_col | ef_col) +
 W          <- 18                   # composite width, inches
 H_BOTTOM   <- 9                    # B-F row height (v1 shape preserved)
 H_A_NATIVE <- W * img_asp          # A spans full width at native aspect
-# 2026-07-08 (revert): the collaborators asked for A back at full size — image spans the full
+# 2026-07-08 (revert): the collaborators asked for A back at full size - image spans the full
 # 18-in width at native aspect (12 in tall).
 H_A        <- H_A_NATIVE
 H          <- H_A + H_BOTTOM
@@ -124,7 +124,7 @@ cat(sprintf("Figure 1: %.1f x %.1f in\nFigure 2: %.1f x %.1f in, panels A-E\n",
 
 save_figure <- function(plot, n, width, height) {
   stem <- paste0("Figure_", n)
-  dir  <- asd_figure_dir(n)
+  dir  <- asd_manuscript_dir()
   pdf  <- file.path(dir, paste0(stem, ".pdf"))
   png  <- file.path(dir, paste0(stem, ".png"))
   rds  <- file.path(dir, paste0(stem, ".rds"))

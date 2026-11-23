@@ -1,5 +1,5 @@
 # =============================================================================
-# _paths.R — the one place the figure tree learns where anything lives.
+# _paths.R - the one place the figure tree learns where anything lives.
 #
 # Every figure script used to carry absolute paths into one machine's home
 # directory, so the tree ran on exactly one host and leaked that layout into
@@ -70,6 +70,36 @@ asd_env_file <- function() {
   file.path(ASD_ROOT, ".env.local")
 }
 
+#' The Hasura GraphQL endpoint the figure scripts read from.
+#'
+#' One definition, because the port has moved before (it was rotated to 8789 on
+#' 2026-05-11) and four spellings of it had to be chased by hand. $ASD_HASURA_URL
+#' overrides it. The default is the published stack; from a host other than the
+#' database host, run scripts/db_tunnel.sh first so that localhost reaches it.
+asd_hasura_url <- function() {
+  u <- Sys.getenv("ASD_HASURA_URL")
+  if (nzchar(u)) u else "http://localhost:8789/v1/graphql"
+}
+
+#' HASURA_ADMIN_SECRET, read from the credentials file without echoing it.
+#'
+#' An existing HASURA_ADMIN_SECRET in the environment wins. Otherwise the first
+#' `HASURA_ADMIN_SECRET=` line of `env_file` is loaded into the environment, so
+#' later code can keep reading Sys.getenv(). Stops if neither has one.
+asd_hasura_secret <- function(env_file = asd_env_file()) {
+  if (!nzchar(Sys.getenv("HASURA_ADMIN_SECRET")) && file.exists(env_file)) {
+    for (l in readLines(env_file, warn = FALSE)) {
+      l <- trimws(l)
+      if (l == "" || startsWith(l, "#")) next
+      m <- regmatches(l, regexec("^HASURA_ADMIN_SECRET=\"?([^\"]*)\"?$", l))[[1]]
+      if (length(m) == 2) { Sys.setenv(HASURA_ADMIN_SECRET = m[2]); break }
+    }
+  }
+  s <- Sys.getenv("HASURA_ADMIN_SECRET")
+  if (!nzchar(s)) stop("HASURA_ADMIN_SECRET is not set and not in ", env_file, call. = FALSE)
+  invisible(s)
+}
+
 # --- Output layout ----------------------------------------------------------
 # One scheme for the whole tree, so a reader can find a figure without knowing
 # which script wrote it. Composed figures are numbered as the manuscript numbers
@@ -81,9 +111,6 @@ asd_env_file <- function() {
 #   Figures/panels/         individual panels, for review
 #   Intermediate_tables/    cached .rds and Source_data_*.csv per panel
 #   Supp_Tables/            per-figure supplementary tables
-
-#' Directory for a composed manuscript figure, e.g. `asd_figure_dir(2)`.
-asd_figure_dir <- function(n) asd_out_dir("Figures")
 
 #' Where individual panel PDFs/PNGs go.
 asd_panels_dir <- function() asd_out_dir("Figures", "_build", "panels")
