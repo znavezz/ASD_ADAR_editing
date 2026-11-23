@@ -66,10 +66,16 @@ merged. Merging them is the remaining work for every item below that says "on br
 - [ ] **Bystander CADD still comes from the REST API, while variant CADD comes from the local
       file.** `phase3_guides.py` takes each bystander's CADD, SIFT, AlphaMissense, consequence
       and codons from one Ensembl REST response, so switching only CADD keeps the network call.
-      A read-only comparison of every published bystander with a genomic position against the
-      local file is recorded in the 2026-11-24 summary.
-      *Done when*: phase 3 reads CADD from the same checksummed file, and a phase 3 run confirms
-      the bystander values unchanged.
+      Compared read-only on 2026-11-24, all 272,876 published bystanders with a genomic position
+      against the local file: 272,866 identical, none whose CADD >= 25 call would flip, and 10
+      that REST left without a score but the file scores (variants 128353, 237586 and 260090,
+      all Direct Repair; highest local phred 13.93). So switching moves no published statistic,
+      but it fills 10 blank CADD cells in TableS1, which makes it a change to a published table
+      rather than a refactor. The 86,415 bystanders stored by CDS position could not be checked
+      this way.
+      *Decide*: accept filling those 10 cells. *Done when*: phase 3 reads CADD from the same
+      checksummed file, a phase 3 run shows only those cells changed, and TableS1's checksum is
+      re-captured with the reason recorded.
 
 - [ ] **Gene constraint (gnomAD LOEUF and pLI)**, the omission the Molecular Autism decision letter
       names alongside allele frequency. pLI and LoFtool are present but come from ExAC r0.3 (March
