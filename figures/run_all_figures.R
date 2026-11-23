@@ -63,7 +63,7 @@ run_rmd <- function(rel) {
 # --- bootstrap --------------------------------------------------------------
 # Pulls the master variant table from the database. Everything below reads it,
 # so a fresh clone must run this first -- there is no snapshot in the repository.
-run_rmd("ver1/00_prep_data.rmd")
+run_rmd("prep/00_prep_data.rmd")
 
 # The missense-optimization set: the input to Figure 3B, and to the SIFT
 # Optimization class that Figure 4 and Figure S1 colour by.
@@ -73,20 +73,20 @@ run_r("Figure_3/00b_test_missense_full.R") # writes MissenseOptimization_full_fl
 # --- panels ----------------------------------------------------------------
 # Figures 1 and 2 (the split composite): two panels come from the earlier tree,
 # which has no later replacement for them; three from the later one.
-run_rmd("ver1/Figure_1/00_panel_A_funnel.rmd")          # Fig 2A - filtering funnel
-run_rmd("ver1/Figure_1/01_panel_B_mismatch.rmd")        # Fig 2C - G>A consequence bar
-run_rmd("ver1/Figure_1/02_panel_C_clinvar_donut.rmd")   # plotdata for Fig 2B
-run_rmd("ver1/Figure_1/03_panel_D_offtargets.rmd")      # plotdata for Fig 2D, 2E
-run_r("Figures_1_2/panel_B_clinvar_donut_ver2.R")       # Fig 2B - ClinVar x SFARI donut
-run_r("Figures_1_2/panels_D_E_offtargets_ver2.R")       # Fig 2D, 2E - off-targets, bystanders
+run_rmd("prep/Figure_1/00_panel_A_funnel.rmd")          # Fig 2A - filtering funnel
+run_rmd("prep/Figure_1/01_panel_B_mismatch.rmd")        # Fig 2C - G>A consequence bar
+run_rmd("prep/Figure_1/02_panel_C_clinvar_donut.rmd")   # plotdata for Fig 2B
+run_rmd("prep/Figure_1/03_panel_D_offtargets.rmd")      # plotdata for Fig 2D, 2E
+run_r("Figures_1_2/panel_B_clinvar_donut.R")       # Fig 2B - ClinVar x SFARI donut
+run_r("Figures_1_2/panels_D_E_offtargets.R")       # Fig 2D, 2E - off-targets, bystanders
 
 # Figure 3: the missense-optimization scatter.
 run_r("Figure_3/03_panel_B_missense_scatter.R")         # Fig 3B
 
 # Figure 4: heatmap from the earlier tree, bars and lollipop from the later one.
-run_rmd("ver1/Figure_3/00_panel_brain_heatmap.rmd")     # Fig 4A, left
-run_r("Figure_4/01_treatability_bar_ver2.R")            # Fig 4A, right
-run_r("Figure_4/04_CHD8_lollipop_ver2.R")               # Fig 4B
+run_rmd("prep/Figure_3/00_panel_brain_heatmap.rmd")     # Fig 4A, left
+run_r("Figure_4/01_treatability_bar.R")            # Fig 4A, right
+run_r("Figure_4/04_CHD8_lollipop.R")               # Fig 4B
 
 # --- composites ------------------------------------------------------------
 run_r("Figures_1_2/99_compose_figures_1_2.R")
@@ -94,7 +94,7 @@ run_r("Figure_3/99_compose_figure_3.R")
 run_r("Figure_4/99_compose_figure_4.R")
 
 # --- supplementary ---------------------------------------------------------
-run_r("Figure_4/05_supp_all_lollipops_ver2.R")          # Figure S1
+run_r("Figure_4/05_supp_all_lollipops.R")          # Figure S1
 
 message("\nDone. Figures under: ", asd_out("Figures"))
 message("Compare against the published renders with:")

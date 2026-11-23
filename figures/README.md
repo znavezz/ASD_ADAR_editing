@@ -36,7 +36,7 @@ cached intermediate. Read this table, not the filenames.
 | `Figures_1_2/` | **Figure 1** (mechanism illustration) and **Figure 2** (five data panels, A–E) |
 | `Figure_3/` | **Figure 3** - nonsense rescue and missense optimization |
 | `Figure_4/` | **Figure 4** - brain expression, treatability, CHD8 domains - and **Figure S1** |
-| `ver1/` | The data-preparation layer, and still required. `00_prep_data.rmd` is the bootstrap that pulls the master variant table every other script reads, and four panels here have no later replacement: the filtering funnel, the G>A consequence bar, the ClinVar donut plotdata and the brain-expression heatmap. Despite the name it is not an archive; see `docs/decisions/0005` |
+| `prep/` | The data-preparation layer, and required. `00_prep_data.rmd` is the bootstrap that pulls the master variant table every other script reads, and four panels here have no later replacement: the filtering funnel, the G>A consequence bar, the ClinVar donut plotdata and the brain-expression heatmap. Named `ver1/` until 2026-11-23, which made it look like an archive; see `docs/decisions/0005` |
 | `Lit_Search/` | The literature-audit pipeline behind Table 1 |
 
 Two files are shared by everything. `_paths.R` resolves where things live; `_theme.R` holds the

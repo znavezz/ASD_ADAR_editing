@@ -235,8 +235,8 @@ Both guide types are **extracted from GRCh37**. They are searched against differ
 **The mismatch does not reach any published number.** Every query in `queries.txt` filters
 `guide: {type: {_eq: "pre_mRNA"}}` — ten occurrences, and `mature_mRNA` appears in none of
 them. The only figure code reading `mature_mRNA` hits is
-`figures/ver1/Figure_1/03_panel_D_offtargets.rmd`, the **v1** panel, superseded by
-`panels_D_E_offtargets_ver2.R`, which bins `dna_hits_85` (pre-mRNA).
+`figures/prep/Figure_1/03_panel_D_offtargets.rmd`, the **v1** panel, superseded by
+`panels_D_E_offtargets.R`, which bins `dna_hits_85` (pre-mRNA).
 
 So the affected quantity — `mature_mRNA` `hits_*` — is computed, stored, and never used in a
 published count or figure. It is a defect in a dead branch, not in a result.

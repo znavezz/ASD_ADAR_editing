@@ -47,6 +47,8 @@ the missing `renv.lock`. No fix below restructures `phase2_db.py`, because that 
 see problem 5. Nothing here proposes changing it, but its status needs recording before anyone
 acts on the archive assumption.
 
+**Paths below are as of 2026-11-09.** On 2026-11-23 `figures/ver1/` was renamed `figures/prep/`, `ver1/_helpers.R` and `_palette.R` had already been merged into `figures/_theme.R`, and the six figure scripts lost their `_ver2` suffix. The record is left as written.
+
 ## The fixes, each above the problems it solves
 
 ### Fix 1. Cover every entry point the README names, and resolve the root one way

@@ -212,7 +212,7 @@ __WHERE__
 
 # Consequence severity ranking, most-severe first. StopGained outranks Splice, matching the
 # rule the analysis actually applies (`New_Consequence` in
-# figures/ver1/00_prep_data.rmd, which tests StopGained first and is inherited
+# figures/prep/00_prep_data.rmd, which tests StopGained first and is inherited
 # by every figure). See docs/decisions/0001-consequence-precedence.md.
 #
 # This previously listed Splice first, mirroring a `variants_rank` constant in pipeline/phase2_db.py
