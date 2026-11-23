@@ -66,19 +66,19 @@ this file is the list of what is not yet done. Each item names what "done" means
       that pins the `_ROOT`/`_REPO` split still passes.
 
 - [ ] **The SIFT boundary is defined once in R and hardcoded in five other places.**
-      `figures/ver1/_helpers.R:126-141` has `SIFT_CUT`, `sift_tolerated()` and the
+      `figures/_theme.R (SIFT block)` has `SIFT_CUT`, `sift_tolerated()` and the
       `SIFT_TOLERATED_STRICT` override; only
       `figures/Figure_3/03_panel_B_missense_scatter.R` reads them. Bare `0.05` lives in
       `figures/Figure_3/00_test_queries.R:89`, `00b_test_missense_full.R:145-146`,
       `scripts/export_tables.py:140`, `pipeline/neighbor_drill/core.py:88` and
-      `figures/ver1/Figure_3/03_build_correctable_universe.R:97`. Setting the override today
+      `figures/prep/Figure_3/03_build_correctable_universe.R:97`. Setting the override today
       moves one panel's quadrants and nothing else, which is how a figure comes to disagree with
       the tables. **Can move published numbers**, so the first step is a test, not a refactor.
       *Done when*: a test asserts every threshold literal equals `SIFT_CUT`, and the override is
       either honoured everywhere or documented as applying to that one panel.
 
 - [ ] **Two colour systems are in scope at once in six figure scripts.** `figures/_palette.R`
-      (`fig_palette`, `b_fill`, `bin_gradient_spectral`) and `figures/ver1/_helpers.R:9-63`
+      (`fig_palette`, `b_fill`, `bin_gradient_spectral`) and `figures/_theme.R`
       (`fig_colors`, `mismatch_fill`, `bin_gradient`, `bin_red_pink`, `consequence_fill`) are
       both sourced by `Figure_4/01,04,05,06` and `Figures_1_2/panel_B,panels_D_E`, so two bin
       gradients differing only by variable name are simultaneously bound. The unresolved note at
@@ -86,18 +86,8 @@ this file is the list of what is not yet done. Each item names what "done" means
       *Done when*: one file defines the palette, the gradient question is decided in
       `docs/decisions/`, and the rendered figures are compared before and after.
 
-- [ ] **Record that `figures/ver1/` is a live dependency, not an archive.**
-      `run_all_figures.R:66` runs `ver1/00_prep_data.rmd` as the bootstrap that pulls the master
-      variant table; lines 76-79 and 87 run five more `ver1/` files as published panels; and
-      `ver1/_helpers.R` is sourced by fourteen files, eight outside `ver1/`, supplying
-      `theme_publication` and `save_panel` to every current figure. Moving the directory to the
-      archive repository would break the figure build. Only
-      `ver1/Figure_3/03_build_correctable_universe.R` is unreferenced.
-      *Done when*: `figures/README.md` states what the directory is, and either the shared theme
-      moves out of it or the directory is renamed for what it holds.
-
 - [ ] **The Hasura endpoint has four conventions and the secret parser is copied eight times.**
-      Hardcoded in three current scripts, an Rmd `params$hasura_url` default in four `ver1`
+      Hardcoded in three current scripts, an Rmd `params$hasura_url` default in four `prep`
       files, `Sys.getenv("ASD_HASURA_URL", ...)` in one, and `HASURA_URL`/`GRAPHQL_PORT` on the
       Python side. `.load_hasura_secret` is duplicated identically in six files with two further
       ad-hoc `sub()`/`grep()` implementations. `00_test_queries.R:26` records a port rotation
@@ -105,7 +95,7 @@ this file is the list of what is not yet done. Each item names what "done" means
       `asd_env_file()` but neither reads a secret nor names the endpoint.
       *Done when*: `_paths.R` gains `asd_hasura_url()` and a secret reader, the current-tree
       scripts use them, the default endpoint is unchanged, and a figure run still agrees with the
-      oracle. The `ver1` Rmd params stay as they are; `00_prep_data.rmd:55-57` records why.
+      oracle. The `prep` Rmd params stay as they are; `00_prep_data.rmd:55-57` records why.
 
 - [ ] **Decide whether guide building is one implementation or two.** The Improve path was forked
       out of phase 3, so eight function pairs reimplement guide extraction, bystander finding,

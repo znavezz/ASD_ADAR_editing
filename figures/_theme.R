@@ -12,9 +12,9 @@
 # happened to reference. They are side by side here instead, with the rule below.
 #
 # WHICH BIN GRADIENT: `bin_gradient` is the ver-1 palette and is read only by
-# figures/ver1/Figure_1/03_panel_D_offtargets.rmd, which prepares the plot data.
+# figures/prep/Figure_1/03_panel_D_offtargets.rmd, which prepares the plot data.
 # `bin_gradient_spectral` is the ver-2 replacement and is what the rendered
-# panels use (figures/Figures_1_2/panels_D_E_offtargets_ver2.R). Both are kept
+# panels use (figures/Figures_1_2/panels_D_E_offtargets.R). Both are kept
 # because both are still run; neither is dead. A panel that renders for the
 # manuscript uses the Spectral one.
 #

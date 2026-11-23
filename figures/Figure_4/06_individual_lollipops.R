@@ -7,7 +7,7 @@ source(file.path(root, "figures", "_paths.R"))
 # Same visual style as the Fig 3C CHD8 / ANK2 panels — full-size fonts,
 # 14 × 6 in canvas, one PDF + PNG + RDS per gene.
 #
-# Reuses the UniProt cache written by 05_supp_all_lollipops_ver2.R.
+# Reuses the UniProt cache written by 05_supp_all_lollipops.R.
 # =============================================================================
 
 suppressPackageStartupMessages({
