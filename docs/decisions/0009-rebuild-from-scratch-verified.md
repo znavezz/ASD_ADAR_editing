@@ -32,6 +32,8 @@ gave the same result: oracle and derived statistics agree, TableS3 byte-identica
 identical including ids, TableS1-S2 reordered in 8 and 21 rows, and the same two differences below
 (8,627 AlphaMissense values; 68 bystanders moved between variants sharing a guide). So `main`'s own
 pipeline reproduces the published numbers too.
+`chore/reproducibility-pins`, with the BLAT checksum check active on every search, gave the same
+result again (16 and 17 rows reordered, 50 bystanders moved).
 
 ## What differs, and why
 

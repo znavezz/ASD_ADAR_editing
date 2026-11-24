@@ -32,7 +32,8 @@ merged. Merging them is the remaining work for every item below that says "on br
       `figures/lock_r_packages.R write|check|restore`, `--force_overwrite` on phase 1's VEP call,
       decision 0004's statistics asserted by the suite. *Verified*: the BLAT check accepts the
       pinned binary and refuses another; with the pinned VEP image a second run fails without the
-      flag and succeeds with it, output identical.
+      flag and succeeds with it, output identical; a full rebuild with the BLAT check active
+      reproduces every published number (docs/decisions/0009; 16 and 17 rows reordered).
       *Done when*: merged.
 
 - [ ] **`feature/land-perf`** (`main` + `perf/phase2-server-side-transform`): *Verifying*: a full
