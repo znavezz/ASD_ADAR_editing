@@ -57,6 +57,8 @@ merged. Merging them is the remaining work for every item below that says "on br
       panel as a supporting analysis and drafts the ClinVar release sentence.
       *Done when*: merged.
 
+## Still open
+
 - [ ] **Bystanders of variants that share a guide sequence are attached to only one of them,
       and which one varies between runs.** Guides are stored once per sequence; where two
       variants share an identical guide (repeat elements, e.g. variants 10129 and 361011), each
@@ -90,8 +92,6 @@ merged. Merging them is the remaining work for every item below that says "on br
       workers sized to free memory (BLAT is CPU-bound; 16 workers left 80% of alu17 idle).
       *Done when*: they live under `scripts/`, take paths from an env file, and `make
       verify-rebuild BRANCH=...` runs one end to end.
-
-## Still open
 
 - [ ] **Add the ClinVar release to the Methods.** The manuscript is outside this repository. The
       sentence is drafted in docs/decisions/0008.
