@@ -35,16 +35,16 @@ merged. Merging them is the remaining work for every item below that says "on br
       *Done when*: merged.
 
 - [ ] **`feature/land-perf`** (`main` + `perf/phase2-server-side-transform`): *Verifying*: a full
-      run from an empty throwaway database is in progress (`/private8/Projects/Nave/ASD_ADAR_verify/perf`).
-      Phase 1 already reproduces the published VEP annotation byte for byte.
-      *Done when*: the run finishes and the oracle, pointed at that database, agrees on all 18
-      operations and the derived statistics; then merged.
+      run from an empty throwaway database reproduces every published number (docs/decisions/0009):
+      the oracle's 18 operations and the derived statistics agree, TableS3 is byte-identical,
+      TableS1-S2 differ only in bystander order, 42 of 48 tables are identical including ids.
+      *Done when*: merged.
 
 - [ ] **`feature/perf-followups`** (on top of `feature/land-perf`): GTEx joblib cache, its
       fingerprint and the joblib import removed; `UPSERT_SOURCE` and `BATCH_READ`/`BATCH_INSERT`
       defined once; the SIFT backfill reads `GRCH37_VEP_SERVER` like every other caller.
-      *Done when*: a phase 2 run on it still writes 1,506,006 `gene_expressions` rows and the
-      oracle agrees; then merged after `feature/land-perf`.
+      *Verified* (docs/decisions/0009): 1,506,006 `gene_expressions` rows, the oracle agrees.
+      *Done when*: merged after `feature/land-perf`.
 
 - [ ] **`decision/guide-fork`**: docs/decisions/0007 proposes keeping the two copies of guide
       building, because the Improve copy scores a bystander with another transcript's annotation
@@ -56,6 +56,40 @@ merged. Merging them is the remaining work for every item below that says "on br
 - [ ] **`docs/manuscript-decisions`** (this file's branch): docs/decisions/0008 keeps the gnomAD
       panel as a supporting analysis and drafts the ClinVar release sentence.
       *Done when*: merged.
+
+- [ ] **Bystanders of variants that share a guide sequence are attached to only one of them,
+      and which one varies between runs.** Guides are stored once per sequence; where two
+      variants share an identical guide (repeat elements, e.g. variants 10129 and 361011), each
+      has its own bystanders, but only one set survives the insert. 191 and 73 bystanders moved in
+      two rebuilds (docs/decisions/0009). No published number changed in either, by luck. The
+      published database has the same defect, so fixing it adds bystanders to some variants and
+      can move published values: a decision for the authors, then a code change and a rebuild.
+      *Done when*: every variant keeps its own bystanders, a test covers two variants on one
+      guide, and the moved values are reported.
+
+- [ ] **Bystander annotation drifts with the Ensembl REST service.** A rebuild today gives 8,627
+      bystanders an AlphaMissense score that was NULL in May (identically in two runs); CADD and
+      SIFT from the same calls are unchanged. Annotating bystanders with the offline, pinned VEP
+      image and cache, as phase 1 already does for variants, would make them reproducible, but
+      the result would differ from the published values in those 8,627 cells (none of which feeds
+      a published number). Includes the CADD-source item below.
+      *Done when*: phase 3 has no network dependency, or the authors decide REST stays and its
+      drift is documented in `docs/provenance.md`.
+
+- [ ] **Make the TableS1-S2 bystander order deterministic.** `export_tables.py` lists bystanders
+      in database order, which follows ids, which parallel inserts do not fix, so a rebuild
+      reproduces the tables' content but not their bytes (13 and 17 rows reordered). Sorting by
+      position fixes it and reorders those rows in the published files once.
+      *Done when*: the export sorts, the checksums are re-captured with the reason recorded, and a
+      rebuild reproduces them byte for byte.
+
+- [ ] **Bring the rebuild-verification scripts into the repository.** `new_run.sh`,
+      `compare_run.sh`, `restart_phase3.sh`, `natural_diff.py` and the probes live in
+      `/private8/Projects/Nave/ASD_ADAR_verify/` with machine-specific paths. Lessons built in:
+      throwaway databases on local disk (four on shared storage more than doubled phase 2), BLAT
+      workers sized to free memory (BLAT is CPU-bound; 16 workers left 80% of alu17 idle).
+      *Done when*: they live under `scripts/`, take paths from an env file, and `make
+      verify-rebuild BRANCH=...` runs one end to end.
 
 ## Still open
 
