@@ -23,7 +23,8 @@ merged. Merging them is the remaining work for every item below that says "on br
       of `run_pipeline.py`, `populate_now.py` deleted, em-dashes removed outside `figures/` and
       `phase2_db.py`. *Verified*: parsed-code comparison shows code changes only there; the
       removed identity function and the shared one agree on 200,000 random inputs; TableS1-S3
-      regenerate byte-identical. *Not yet run*: a phase 3 run on this branch.
+      regenerate byte-identical; a full rebuild from an empty database reproduces every published
+      number, with only the differences docs/decisions/0009 explains (8 and 21 rows reordered).
       *Done when*: merged.
 
 - [ ] **`chore/reproducibility-pins`**: BLAT pinned in `Resources/manifest.tsv` and enforced

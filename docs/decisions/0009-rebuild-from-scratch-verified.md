@@ -27,6 +27,12 @@ So the server-side-transform branch and its follow-ups reproduce the manuscript'
 inputs. The two done-when conditions in TODO.md (`feature/land-perf`: all 18 operations and the
 derived statistics; `feature/perf-followups`: 1,506,006 `gene_expressions` rows) are met.
 
+Later the same day, `refactor/python-cleanup`, which runs `main`'s phase 2 rather than `perf/`'s,
+gave the same result: oracle and derived statistics agree, TableS3 byte-identical, 43 of 48 tables
+identical including ids, TableS1-S2 reordered in 8 and 21 rows, and the same two differences below
+(8,627 AlphaMissense values; 68 bystanders moved between variants sharing a guide). So `main`'s own
+pipeline reproduces the published numbers too.
+
 ## What differs, and why
 
 Matched on content rather than on serial ids, three things differ. None reaches a published value.
