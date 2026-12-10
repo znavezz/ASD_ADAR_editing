@@ -55,3 +55,18 @@ def test_a_row_without_a_transcript_or_codons_is_handled():
     tc = rest_shaped_entries(["1:g.5A>G"], [("1", 5, "A", "G")], rows)[0]["transcript_consequences"][0]
     assert tc == {"transcript_id": "ENST7", "consequence_terms": ["intron_variant"], "codons": None,
                   "sift_prediction": None, "sift_score": None}
+
+
+def test_a_bystander_in_the_stop_codon_maps_once_the_stop_codon_is_loaded(tmp_path):
+    """Ensembl's GTF keeps the stop codon out of CDS; coding numbering counts it."""
+    import gzip
+    from neighbor_drill.offline_vep import load_cds_intervals
+    gtf = tmp_path / "t.gtf.gz"
+    with gzip.open(gtf, "wt") as fh:
+        fh.write('7\tensembl\tCDS\t100\t108\t.\t-\t0\ttranscript_id "ENST3";\n')
+        fh.write('7\tensembl\tstop_codon\t97\t99\t.\t-\t0\ttranscript_id "ENST3";\n')
+    plain = load_cds_intervals(gtf, {"ENST3"})
+    with_stop = load_cds_intervals(gtf, {"ENST3"}, with_stop_codon=True)
+    assert hgvs_to_vcf_record("ENST3:c.10A>G", plain) is None            # first base of the stop codon
+    assert hgvs_to_vcf_record("ENST3:c.10A>G", with_stop) == ("7", 99, "T", "C")
+    assert hgvs_to_vcf_record("ENST3:c.1A>G", plain) == hgvs_to_vcf_record("ENST3:c.1A>G", with_stop)

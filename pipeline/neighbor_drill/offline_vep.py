@@ -1,7 +1,7 @@
 """
 Offline VEP scoring + GRCh37 CDS→genomic mapping.
 
-No DB and no project imports — reusable given: a VEP offline cache (release 113), the frozen
+No DB and no project imports - reusable given: a VEP offline cache (release 113), the frozen
 release-87 GRCh37 GTF (for CDS→genomic), and the genome FASTA. Offline VEP cannot take HGVS
 input, so codon/base edits are expressed as **genomic** VCF records (mapped here), then scored
 with `--sift b` from the cache.
@@ -26,9 +26,15 @@ def to_dna(codon):
 
 
 # ── GRCh37 CDS → genomic mapper (parse CDS features from the release-87 GTF) ──
-def load_cds_intervals(gtf_path, wanted):
+def load_cds_intervals(gtf_path, wanted, with_stop_codon: bool = False):
     """{transcript_id: {'strand': '+/-', 'chrom': name, 'cds': [(start, end), ...] genomic-ascending}}
-    for `wanted`."""
+    for `wanted`.
+
+    Ensembl's GTF keeps the stop codon out of the CDS features, as a separate `stop_codon`
+    feature, while coding HGVS numbering counts it: CHD8's CDS features sum to 7,743 bases,
+    its 2,581 codons, and c.7744-7746 is the stop. `with_stop_codon` adds it so those positions
+    map. The neighbor-edit scorer, which never edits a stop, keeps the default.
+    """
     pid = re.compile(r'transcript_id "([^"]+)"')
     tx = {}
     with gzip.open(gtf_path, "rt") as fh:
@@ -36,7 +42,7 @@ def load_cds_intervals(gtf_path, wanted):
             if line[0] == "#":
                 continue
             c = line.split("\t")
-            if c[2] != "CDS":
+            if c[2] != "CDS" and not (with_stop_codon and c[2] == "stop_codon"):
                 continue
             m = pid.search(c[8])
             if not m or m.group(1) not in wanted:
@@ -220,7 +226,7 @@ def vep_hgvs_offline(hgvs_list: list[str], *, gtf_path: Path, vep_cache: Path, g
     AlphaMissense values appeared between May and November 2026; docs/decisions/0009, 0014).
     """
     tids = {m.group(1) for h in hgvs_list if (m := _CODING_HGVS.match(h))}
-    cds = load_cds_intervals(gtf_path, tids)
+    cds = load_cds_intervals(gtf_path, tids, with_stop_codon=True)
     records = [hgvs_to_vcf_record(h, cds) for h in hgvs_list]
     work_dir = Path(work_dir)
     work_dir.mkdir(parents=True, exist_ok=True)
