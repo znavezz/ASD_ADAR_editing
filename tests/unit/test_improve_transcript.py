@@ -40,3 +40,14 @@ def test_without_a_transcript_the_first_answer_is_used():
     tc = {"transcript_id": "ENST1"}
     assert ns["_pick_tc"]({"transcript_consequences": [tc]}) == tc
     assert ns["_pick_tc"](None, "ENST1") == {}
+
+
+def test_neighbor_edits_are_never_scored_with_another_transcript():
+    """The neighbor-edit scorer used to fall back to any row with a SIFT score."""
+    from neighbor_drill import offline_vep as ov
+    rows = [{"Feature": "ENST5.1", "Extra": "SIFT=tolerated(0.5)"}, {"Feature": "ENST6.1", "Extra": ""}]
+    before = ov.TRANSCRIPT_MISSES
+    assert ov.row_for_transcript(rows, "ENST9.2") == {}
+    assert ov.TRANSCRIPT_MISSES == before + 1
+    assert ov.row_for_transcript(rows, "ENST5.3") == rows[0]      # version ignored
+    assert ov.row_for_transcript([], "ENST5") == {}

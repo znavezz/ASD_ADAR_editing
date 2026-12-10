@@ -115,16 +115,25 @@ def parse_vep(path):
     return res
 
 
-def row_for_transcript(rows, enst):
-    """Pick the VEP output row for the variant's own transcript (falls back to any SIFT row)."""
+#: How often the variant's transcript was missing from VEP's rows, per run.
+TRANSCRIPT_MISSES = 0
+
+
+def row_for_transcript(rows: list[dict], enst: str | None) -> dict:
+    """The VEP output row for the variant's own transcript, or {} when it is absent.
+
+    This used to fall back to any row carrying a SIFT score, then to the first row, so an
+    edit could be scored with another transcript's SIFT. The Improve bystanders and phase 3
+    leave such cases blank, and so does this now (docs/decisions/0013).
+    """
+    global TRANSCRIPT_MISSES
     base = (enst or "").split(".")[0]
     for r in rows:
         if r.get("Feature", "").split(".")[0] == base:
             return r
-    for r in rows:
-        if "SIFT=" in r.get("Extra", ""):
-            return r
-    return rows[0] if rows else {}
+    if rows:
+        TRANSCRIPT_MISSES += 1
+    return {}
 
 
 def parse_sift(extra):
