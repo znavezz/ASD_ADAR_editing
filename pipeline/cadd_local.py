@@ -43,6 +43,12 @@ import os
 import shutil
 import subprocess
 import tempfile
+from typing import Any, Callable, Iterable, Mapping, MutableMapping, Sequence
+
+#: (chromosome, position, reference base, alternate base): the key of a row in the file.
+Allele = tuple[str, int, str, str]
+#: Takes tabix regions, returns the file's matching lines (`tabix_runner`, or a fake).
+Runner = Callable[[list[tuple[str, int, int]]], Iterable[str]]
 
 #: Where the file sits relative to a clone. CADD_FILE overrides it; on the analysis host it
 #: points into the VEP plugin directory, which is why it is configuration and not a constant.
@@ -190,3 +196,40 @@ def tabix_runner(cadd_file=None, tabix_binary=None):
             os.unlink(bed_path)
 
     return run
+
+
+def vep_snv(entry: Mapping[str, Any] | None) -> Allele | None:
+    """The genomic single-base substitution an Ensembl VEP response describes.
+
+    Bystanders are annotated by HGVS: genomic notation for pre-mRNA guides, coding notation
+    for mature-mRNA ones. Either way the response names the genomic allele in
+    `seq_region_name`, `start` and `allele_string`, which is what the CADD file is keyed on,
+    so one rule covers both. Anything that is not a single-base substitution has no row in
+    the SNV file and gets None, which leaves the score blank rather than zero.
+    """
+    if not entry:
+        return None
+    ref, sep, alt = str(entry.get("allele_string") or "").partition("/")
+    chrom, start = entry.get("seq_region_name"), entry.get("start")
+    if not (sep and chrom and start and len(ref) == 1 and len(alt) == 1
+            and ref in "ACGT" and alt in "ACGT"):
+        return None
+    return normalise_chromosome(chrom), int(start), ref, alt
+
+
+def score_from_file(records: Sequence[MutableMapping[str, Any]],
+                    alleles: Sequence[Allele | None], runner: Runner) -> int:
+    """Set every record's `cadd_raw` and `cadd_phred` from the file, in one scan.
+
+    `alleles[i]` belongs to `records[i]`. A record with no allele, or whose allele has no row,
+    gets None for both, never a zero: a zero would read as "not deleterious" and fall below
+    every CADD threshold. Returns how many records were scored.
+    """
+    if len(records) != len(alleles):
+        raise ValueError(f"{len(records)} records but {len(alleles)} alleles")
+    found = lookup_cadd([(i, *a) for i, a in enumerate(alleles) if a is not None], runner)
+    for i, record in enumerate(records):
+        scores = found.get(i)
+        record["cadd_raw"] = scores["cadd_raw"] if scores else None
+        record["cadd_phred"] = scores["cadd_phred"] if scores else None
+    return len(found)

@@ -43,6 +43,8 @@ from pyfaidx import Fasta
 from Bio.Seq import Seq
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 
+import cadd_local
+
 BLAT_PATH = os.environ["BLAT_PATH"]
 CDS_REFERENCE = os.environ["CDS_REFERENCE"]
 MANE_CDS_REFERENCE = os.environ["MANE_CDS_REFERENCE"]
@@ -770,6 +772,10 @@ if VERBOSE:
     logging.info("Phase 3: Building guide objects...")
 
 assembly_iter = zip(valid_results, bookkeeping)
+# Every assembled bystander, with the genomic allele its Ensembl response names, for the
+# CADD lookup after the loop.
+bystander_records: list[dict] = []
+bystander_alleles: list[cadd_local.Allele | None] = []
 if VERBOSE:
     assembly_iter = tqdm(assembly_iter, total=len(valid_results), desc="Assembling guides")
 
@@ -783,6 +789,8 @@ for res, (start, n_pre, n_rna) in assembly_iter:
             _build_bystander_obj(b, _pick_tc(entry), in_cds=False)
             for b, entry in zip(res["pre_bystanders"], pre_vep)
         ]
+        bystander_records.extend(res["dna_guide_obj"]["bystanders"])
+        bystander_alleles.extend(cadd_local.vep_snv(e) for _, e in zip(res["pre_bystanders"], pre_vep))
     except Exception as e:
         failed_variants.append((vid, "pre_mRNA_bystanders", str(e)))
 
@@ -793,6 +801,8 @@ for res, (start, n_pre, n_rna) in assembly_iter:
                 _build_bystander_obj(b, _pick_tc(entry, res["transcript_id"]), in_cds=True)
                 for b, entry in zip(res["rna_bystanders"], rna_vep)
             ]
+            bystander_records.extend(res["rna_guide_obj"]["bystanders"])
+            bystander_alleles.extend(cadd_local.vep_snv(e) for _, e in zip(res["rna_bystanders"], rna_vep))
         except Exception as e:
             failed_variants.append((vid, "mature_mRNA_bystanders", str(e)))
 
@@ -811,6 +821,15 @@ for res, (start, n_pre, n_rna) in assembly_iter:
     all_guide_objects.append(res["dna_guide_obj"])
     if res["rna_guide_obj"] is not None:
         all_guide_objects.append(res["rna_guide_obj"])
+
+# Bystander CADD comes from the checksummed local file, as variant CADD does in phase 2,
+# keyed on the genomic allele each Ensembl response names. The REST call stays for SIFT,
+# AlphaMissense, consequence and codons. Compared on every published bystander with a
+# genomic position: 272,866 identical, 10 that REST left blank now scored, none crossing
+# CADD 25 (docs/decisions/0011).
+n_scored = cadd_local.score_from_file(bystander_records, bystander_alleles, cadd_local.tabix_runner())
+logging.info(f"Bystander CADD from {os.environ.get('CADD_FILE', cadd_local.DEFAULT_CADD_FILE)}: "
+             f"{n_scored:,} of {len(bystander_records):,} scored")
 
 if VERBOSE:
     logging.info(f"✅ Done! {len([g for g in all_guide_objects if g['sequence'] is not None])} guide objects, {len(failed_variants)} failures")
