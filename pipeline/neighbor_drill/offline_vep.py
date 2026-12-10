@@ -27,7 +27,8 @@ def to_dna(codon):
 
 # ── GRCh37 CDS → genomic mapper (parse CDS features from the release-87 GTF) ──
 def load_cds_intervals(gtf_path, wanted):
-    """{transcript_id: {'strand': '+/-', 'cds': [(start, end), ...] genomic-ascending}} for `wanted`."""
+    """{transcript_id: {'strand': '+/-', 'chrom': name, 'cds': [(start, end), ...] genomic-ascending}}
+    for `wanted`."""
     pid = re.compile(r'transcript_id "([^"]+)"')
     tx = {}
     with gzip.open(gtf_path, "rt") as fh:
@@ -40,7 +41,7 @@ def load_cds_intervals(gtf_path, wanted):
             m = pid.search(c[8])
             if not m or m.group(1) not in wanted:
                 continue
-            tx.setdefault(m.group(1), {"strand": c[6], "cds": []})["cds"].append((int(c[3]), int(c[4])))
+            tx.setdefault(m.group(1), {"strand": c[6], "chrom": c[0], "cds": []})["cds"].append((int(c[3]), int(c[4])))
     for t in tx.values():
         t["cds"].sort()
     return tx
@@ -66,7 +67,8 @@ def cds_to_genomic(t, pos):
 
 
 # ── offline VEP (SIFT) ──
-def run_offline_vep(vcf_path, out_path, *, vep_cache, genome_fasta, work_dir, forks=8, assembly="GRCh37"):
+def run_offline_vep(vcf_path, out_path, *, vep_cache, genome_fasta, work_dir, forks=8, assembly="GRCh37",
+                    extra_args=()):
     """Run VEP `--offline --cache --sift b` on a genomic VCF. `work_dir` must contain the VCF and
     is where the output is written (both are mounted into the container)."""
     vcf_path, out_path = Path(vcf_path), Path(out_path)
@@ -94,6 +96,7 @@ def run_offline_vep(vcf_path, out_path, *, vep_cache, genome_fasta, work_dir, fo
         "--fork", str(forks),
         "-i", f"/data/io/{vcf_path.name}", "-o", f"/data/io/{out_path.name}",
         "--sift", "b", "--transcript_version", "--force_overwrite", "--no_stats",
+        *extra_args,
     ]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
@@ -136,3 +139,98 @@ def parse_sift(extra):
             if m:
                 return m.group(1), float(m.group(2))
     return None, None
+
+
+# ── Offline stand-in for the Ensembl REST HGVS call (phase 3 bystanders) ──
+#: An HGVS string as phase 3 builds it for a bystander: genomic for pre-mRNA guides,
+#: coding for mature-mRNA ones.
+_GENOMIC_HGVS = re.compile(r"^(\w+):g\.(\d+)([ACGT])>([ACGT])$")
+_CODING_HGVS = re.compile(r"^(ENST\d+)(?:\.\d+)?:c\.(\d+)([ACGT])>([ACGT])$")
+_AM_PLUGIN = "AlphaMissense,file=/data/vep/Plugins/AlphaMissense_hg19.tsv.gz,cols=all"
+
+
+def hgvs_to_vcf_record(hgvs: str, cds: dict) -> tuple[str, int, str, str] | None:
+    """(chrom, position, ref, alt) on the genome for one bystander HGVS, or None.
+
+    `cds` is `load_cds_intervals` output for the transcripts the coding HGVS name. A coding
+    A>G on a minus-strand transcript is T>C on the genome.
+    """
+    m = _GENOMIC_HGVS.match(hgvs)
+    if m:
+        return m.group(1), int(m.group(2)), m.group(3), m.group(4)
+    m = _CODING_HGVS.match(hgvs)
+    if not m or m.group(1) not in cds:
+        return None
+    t = cds[m.group(1)]
+    pos = cds_to_genomic(t, int(m.group(2)))
+    if pos is None:
+        return None
+    ref, alt = m.group(3), m.group(4)
+    if t["strand"] == "-":
+        ref, alt = ref.translate(REVCOMP), alt.translate(REVCOMP)
+    return _bare_chrom(t.get("chrom")), pos, ref, alt
+
+
+def _bare_chrom(chrom: str | None) -> str:
+    """Bare chromosome name, as the cache and the CADD file use."""
+    chrom = str(chrom or "")
+    return chrom[3:] if chrom.lower().startswith("chr") else chrom
+
+
+def rest_shaped_entries(hgvs_list: list[str], records: list[tuple[str, int, str, str] | None],
+                        vep_rows: dict[str, list[dict]]) -> list[dict | None]:
+    """Turn offline VEP rows into what the Ensembl REST HGVS call returned, one per HGVS.
+
+    REST was called with pick=1, so each answer carries a single transcript: the one VEP's pick
+    algorithm chooses. `--flag_pick` marks the same row offline (PICK=1), and only that row is
+    returned, so the code that reads the answers behaves exactly as before.
+    """
+    out: list[dict | None] = []
+    for hgvs, rec in zip(hgvs_list, records):
+        if rec is None:
+            out.append(None)
+            continue
+        chrom, pos, ref, alt = rec
+        rows = vep_rows.get(f"{chrom}_{pos}_{ref}/{alt}") or []
+        picked = [r for r in rows if "PICK=1" in r.get("Extra", "").split(";")]
+        tcs = []
+        for r in picked:
+            if not r.get("Feature", "").startswith("ENST"):
+                continue
+            extra = dict(kv.split("=", 1) for kv in r.get("Extra", "").split(";") if "=" in kv)
+            pred, score = parse_sift(r.get("Extra", ""))
+            tc = {"transcript_id": r["Feature"].split(".")[0],
+                  "consequence_terms": [c for c in r.get("Consequence", "").split(",") if c],
+                  "codons": None if r.get("Codons", "-") == "-" else r["Codons"],
+                  "sift_prediction": pred, "sift_score": score}
+            if "am_pathogenicity" in extra:
+                tc["alphamissense"] = {"am_pathogenicity": float(extra["am_pathogenicity"]),
+                                       "am_class": extra.get("am_class")}
+            tcs.append(tc)
+        out.append({"input": hgvs, "seq_region_name": chrom, "start": pos,
+                    "allele_string": f"{ref}/{alt}", "transcript_consequences": tcs})
+    return out
+
+
+def vep_hgvs_offline(hgvs_list: list[str], *, gtf_path: Path, vep_cache: Path, genome_fasta: Path,
+                     work_dir: Path, forks: int = 32) -> list[dict | None]:
+    """Annotate bystander HGVS offline, with the pinned image and cache, shaped like REST answers.
+
+    Replaces the Ensembl GRCh37 REST call, whose answers drifted between builds (8,627 bystander
+    AlphaMissense values appeared between May and November 2026; docs/decisions/0009, 0014).
+    """
+    tids = {m.group(1) for h in hgvs_list if (m := _CODING_HGVS.match(h))}
+    cds = load_cds_intervals(gtf_path, tids)
+    records = [hgvs_to_vcf_record(h, cds) for h in hgvs_list]
+    work_dir = Path(work_dir)
+    work_dir.mkdir(parents=True, exist_ok=True)
+    vcf, out = work_dir / "bystanders.vcf", work_dir / "bystanders_vep.txt"
+    unique = sorted({r for r in records if r is not None}, key=lambda r: (r[0], r[1], r[3]))
+    with open(vcf, "w") as fh:
+        fh.write("##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n")
+        for chrom, pos, ref, alt in unique:
+            fh.write(f"{chrom}\t{pos}\t{chrom}_{pos}_{ref}/{alt}\t{ref}\t{alt}\t.\t.\t.\n")
+    run_offline_vep(vcf, out, vep_cache=vep_cache, genome_fasta=genome_fasta, work_dir=work_dir,
+                    forks=forks, extra_args=["--flag_pick", "--plugin", _AM_PLUGIN])
+    return rest_shaped_entries(hgvs_list, records, parse_vep(out))
+

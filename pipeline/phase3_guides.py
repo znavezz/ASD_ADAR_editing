@@ -44,6 +44,8 @@ from Bio.Seq import Seq
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 
 import cadd_local
+from pathlib import Path
+from neighbor_drill import offline_vep as ov
 
 BLAT_PATH = os.environ["BLAT_PATH"]
 CDS_REFERENCE = os.environ["CDS_REFERENCE"]
@@ -718,13 +720,19 @@ for res in valid_results:
 if VERBOSE:
     logging.info(f"  Total HGVS queries: {len(global_hgvs)}")
 
+# Annotated offline, with the pinned VEP image and the release-113 cache phase 1 uses, rather
+# than by the Ensembl GRCh37 REST service, whose answers changed between builds (8,627
+# bystander AlphaMissense values appeared between May and November 2026). The answers are
+# shaped like the REST ones, VEP's picked transcript included, so nothing below changes
+# (docs/decisions/0014). CADD still comes from the local file further down.
 if global_hgvs:
-    try:
-        global_vep_results = _vep_batch(global_hgvs, batch_size=200, verbose=VERBOSE)
-    except Exception as e:
-        if VERBOSE:
-            logging.info(f"  ❌ VEP batch failed: {e}")
-        global_vep_results = [None] * len(global_hgvs)
+    global_vep_results = ov.vep_hgvs_offline(
+        global_hgvs,
+        gtf_path=resolve(os.environ.get("NEIGHBOR_DRILL_GTF", "Resources/Homo_sapiens.GRCh37.87.gtf.gz")),
+        vep_cache=VEP_CACHE, genome_fasta=Path(GENOME_REFERENCE_HG19),
+        work_dir=Path(OUTPUT_DIR) / "bystander_vep", forks=int(os.environ.get("MAX_FORKS", 32)))
+    n_answered = sum(1 for e in global_vep_results if e and e["transcript_consequences"])
+    logging.info(f"  Offline VEP: {n_answered:,} of {len(global_hgvs):,} bystanders annotated")
 else:
     global_vep_results = []
 
