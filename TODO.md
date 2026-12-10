@@ -29,10 +29,10 @@ published database (docs/decisions/0009 describes the comparison).
       *Done when*: merged; then `decision/guide-fork`'s test of the old fallback is updated.
 
 - [ ] **`feature/offline-bystander-vep`** (on `feature/bystander-cadd-local`): bystanders annotated
-      with the pinned offline VEP instead of Ensembl REST. First rebuild: every count agrees, no
-      table row changes, and the 8,627 drifting AlphaMissense values match the published ones;
-      differences only in mature-mRNA bystanders. *Verifying*: a rebuild with stop-codon
-      bystanders mapped. *Done when*: that rebuild is recorded in docs/decisions/0014 and merged.
+      with the pinned offline VEP instead of Ensembl REST (docs/decisions/0014). Every count
+      agrees, no table row changes, AlphaMissense identical to published (drift gone); the only
+      differences are 62 codons, 30 SIFT and 30 CADD values filled where REST gave nothing.
+      *Done when*: merged after `feature/bystander-cadd-local`.
 
 - [ ] **`docs/project-rules`**: `CLAUDE.md` with the alu17 and read-only rules; private paths out
       of the README and comments. *Done when*: merged; until then sessions do not see it.
