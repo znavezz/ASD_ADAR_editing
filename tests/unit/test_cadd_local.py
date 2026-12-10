@@ -162,8 +162,16 @@ from pipeline.cadd_local import score_from_file, vep_snv  # noqa: E402
 def test_the_allele_comes_from_the_ensembl_response_for_either_notation():
     # a pre-mRNA bystander, queried as genomic HGVS
     assert vep_snv({"seq_region_name": "13", "start": 32308666, "allele_string": "A/G"}) == ("13", 32308666, "A", "G")
-    # a mature-mRNA bystander, queried as coding HGVS on a minus-strand gene: genomic T>C
     assert vep_snv({"seq_region_name": "chrX", "start": 1500, "allele_string": "T/C"}) == ("X", 1500, "T", "C")
+
+
+def test_a_minus_strand_coding_answer_is_turned_onto_the_forward_strand():
+    """Ensembl answers coding HGVS on a minus-strand transcript in transcript orientation.
+    Checked on 2026-12-10: ENST00000399982:c.1A>G (CHD8) returns strand -1, allele_string
+    "A/G", start 21899802; the genome there reads T, and the CADD file is keyed T>C."""
+    answer = {"seq_region_name": "14", "start": 21899802, "strand": -1, "allele_string": "A/G"}
+    assert vep_snv(answer) == ("14", 21899802, "T", "C")
+    assert vep_snv({**answer, "strand": 1}) == ("14", 21899802, "A", "G")
 
 
 def test_anything_but_a_single_base_substitution_has_no_allele():

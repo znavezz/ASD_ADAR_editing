@@ -214,7 +214,15 @@ def vep_snv(entry: Mapping[str, Any] | None) -> Allele | None:
     if not (sep and chrom and start and len(ref) == 1 and len(alt) == 1
             and ref in "ACGT" and alt in "ACGT"):
         return None
+    # A coding HGVS on a minus-strand transcript comes back with `strand: -1` and the allele
+    # in transcript orientation ("A/G"), while `start` is genomic. The file is keyed on the
+    # genome's forward strand ("T/C"), so complement it, or every such bystander finds no row.
+    if entry.get("strand") == -1:
+        ref, alt = ref.translate(_COMPLEMENT), alt.translate(_COMPLEMENT)
     return normalise_chromosome(chrom), int(start), ref, alt
+
+
+_COMPLEMENT = str.maketrans("ACGT", "TGCA")
 
 
 def score_from_file(records: Sequence[MutableMapping[str, Any]],
