@@ -3,6 +3,47 @@
 Open work only, newest first. Reasoning lives in `docs/decisions/` and `docs/provenance.md`;
 this file is the list of what is not yet done. Each item names what "done" means.
 
+## Branches from 2026-12-10, waiting for review
+
+Each was tested by a phase 3 rebuild into a throwaway database and compared read-only with the
+published database (docs/decisions/0009 describes the comparison).
+
+- [ ] **`fix/shared-guide-bystanders`**: variants that share a guide sequence each keep their own
+      bystanders (docs/decisions/0010). **Moves published numbers:** 891 -> 889, 404 -> 403,
+      315 -> 314, SDs 2.30 -> 2.29 and 1.47 -> 1.46; ten rows of TableS1-S3.
+      *Blocked on*: the authors accepting the corrected values. *Done when*: accepted, the
+      manuscript text, `queries.txt`, `counts.json`, `DERIVED_STATS` and the checksums change
+      together with 0010 as the reason, and the branch is merged.
+
+- [ ] **`fix/deterministic-export`**: supplementary tables list bystanders 5' to 3' along the
+      transcript (docs/decisions/0012). Same content; 6 rows of TableS1 and 11 of TableS2 reorder;
+      the published database and two rebuilds now export byte-identical TableS1-S3.
+      *Done when*: merged and `Output/TableS1-S3` regenerated with `scripts/export_tables.py`.
+
+- [ ] **`feature/bystander-cadd-local`** (on `feature/land-perf`): bystander CADD from the local
+      file (docs/decisions/0011). No published number or table row changes; 30 bystanders Ensembl
+      left blank now have a score. *Done when*: merged after `feature/land-perf`.
+
+- [ ] **`fix/improve-transcript-fallback`**: nothing is annotated from another transcript
+      (docs/decisions/0013). Both fallbacks fired 0 times; TableS3 byte-identical.
+      *Done when*: merged; then `decision/guide-fork`'s test of the old fallback is updated.
+
+- [ ] **`feature/offline-bystander-vep`** (on `feature/bystander-cadd-local`): bystanders annotated
+      with the pinned offline VEP instead of Ensembl REST. First rebuild: every count agrees, no
+      table row changes, and the 8,627 drifting AlphaMissense values match the published ones;
+      differences only in mature-mRNA bystanders. *Verifying*: a rebuild with stop-codon
+      bystanders mapped. *Done when*: that rebuild is recorded in docs/decisions/0014 and merged.
+
+- [ ] **`docs/project-rules`**: `CLAUDE.md` with the alu17 and read-only rules; private paths out
+      of the README and comments. *Done when*: merged; until then sessions do not see it.
+
+- [ ] **`refactor/phase2-direct-sql`** (on `feature/perf-followups`, nothing committed yet): keep all
+      of phase 2's Python, replace the Hasura transport with direct SQL: plain SELECTs instead of
+      ~660 paged reads, and one generic writer that does what Hasura's nested inserts do (rows per
+      table, inserted in dependency order with each relationship's upsert rule).
+      *Blocked on*: whether to add `psycopg2-binary` to the pinned environment or use `psql`.
+      *Done when*: a rebuild matches the `feature/land-perf` database table by table on content.
+
 ## Branches waiting for review (2026-11-24)
 
 Each branch starts from `main` at `d723436` unless noted, and closes the items listed. None is
@@ -61,31 +102,15 @@ merged. Merging them is the remaining work for every item below that says "on br
 
 ## Still open
 
-- [ ] **Bystanders of variants that share a guide sequence are attached to only one of them,
-      and which one varies between runs.** Guides are stored once per sequence; where two
-      variants share an identical guide (repeat elements, e.g. variants 10129 and 361011), each
-      has its own bystanders, but only one set survives the insert. 191 and 73 bystanders moved in
-      two rebuilds (docs/decisions/0009). No published number changed in either, by luck. The
-      published database has the same defect, so fixing it adds bystanders to some variants and
-      can move published values: a decision for the authors, then a code change and a rebuild.
-      *Done when*: every variant keeps its own bystanders, a test covers two variants on one
-      guide, and the moved values are reported.
+- [ ] **Merge the two copies of guide building** into one, used by phase 3 and the Improve
+      pipeline. After `fix/improve-transcript-fallback` they no longer differ in a way that can
+      change a value. *Done when*: one implementation, and a phase 3 rebuild gives byte-identical
+      TableS1-S3 and the same table contents.
 
-- [ ] **Bystander annotation drifts with the Ensembl REST service.** A rebuild today gives 8,627
-      bystanders an AlphaMissense score that was NULL in May (identically in two runs); CADD and
-      SIFT from the same calls are unchanged. Annotating bystanders with the offline, pinned VEP
-      image and cache, as phase 1 already does for variants, would make them reproducible, but
-      the result would differ from the published values in those 8,627 cells (none of which feeds
-      a published number). Includes the CADD-source item below.
-      *Done when*: phase 3 has no network dependency, or the authors decide REST stays and its
-      drift is documented in `docs/provenance.md`.
-
-- [ ] **Make the TableS1-S2 bystander order deterministic.** `export_tables.py` lists bystanders
-      in database order, which follows ids, which parallel inserts do not fix, so a rebuild
-      reproduces the tables' content but not their bytes (13 and 17 rows reordered). Sorting by
-      position fixes it and reorders those rows in the published files once.
-      *Done when*: the export sorts, the checksums are re-captured with the reason recorded, and a
-      rebuild reproduces them byte for byte.
+- [ ] **Two Ensembl REST calls remain in phase 3**: the rescue SIFT query (ref -> Trp for Nonsense
+      Rescue variants, which feeds the 894 count) and the Improve pipeline's bystanders. Both drift
+      the same way the bystander call did. *Done when*: both are annotated offline and a rebuild
+      shows what moves.
 
 - [ ] **Bring the rebuild-verification scripts into the repository.** `new_run.sh`,
       `compare_run.sh`, `restart_phase3.sh`, `natural_diff.py` and the probes live in
@@ -99,20 +124,6 @@ merged. Merging them is the remaining work for every item below that says "on br
       sentence is drafted in docs/decisions/0008.
       *Done when*: the manuscript states release 202306.
 
-- [ ] **Bystander CADD still comes from the REST API, while variant CADD comes from the local
-      file.** `phase3_guides.py` takes each bystander's CADD, SIFT, AlphaMissense, consequence
-      and codons from one Ensembl REST response, so switching only CADD keeps the network call.
-      Compared read-only on 2026-11-24, all 272,876 published bystanders with a genomic position
-      against the local file: 272,866 identical, none whose CADD >= 25 call would flip, and 10
-      that REST left without a score but the file scores (variants 128353, 237586 and 260090,
-      all Direct Repair; highest local phred 13.93). So switching moves no published statistic,
-      but it fills 10 blank CADD cells in TableS1, which makes it a change to a published table
-      rather than a refactor. The 86,415 bystanders stored by CDS position could not be checked
-      this way.
-      *Decide*: accept filling those 10 cells. *Done when*: phase 3 reads CADD from the same
-      checksummed file, a phase 3 run shows only those cells changed, and TableS1's checksum is
-      re-captured with the reason recorded.
-
 - [ ] **Gene constraint (gnomAD LOEUF and pLI)**, the omission the Molecular Autism decision letter
       names alongside allele frequency. pLI and LoFtool are present but come from ExAC r0.3 (March
       2016) through a VEP plugin, keyed by gene symbol and attached to *variants* (221,269 and
@@ -123,15 +134,6 @@ merged. Merging them is the remaining work for every item below that says "on br
       database, which is read-only; it belongs to a new build.
       *Done when*: the file is in `Resources/manifest.tsv` with a checksum, the scores link to
       `genes`, and the existing ExAC pLI is untouched so no published number moves.
-
-- [ ] **Rewrite the two phase 2 ingest loops as server-side SQL.** They are 3h 43m of a ~4h 29m
-      stage. Both read staging through Hasura, fan each variant out into ~21.4 million nested
-      Python dicts, and POST them back 500 at a time. About 1,100 lines of Python transformation
-      feeding some 15 tables would have to be re-expressed in SQL row for row, including the order
-      in which ids are assigned, because TableS1 carries them. Speed only. Build on
-      `feature/land-perf` once it is merged, since that branch rewrites the same file.
-      *Done when*: phases 1-3 run from a clean scratch DB on it, and both the oracle and a
-      table-by-table comparison with the `feature/land-perf` verification database agree.
 
 - [ ] **Restructure `Output/` so a clone shows only publication deliverables.** It is 889 MB and
       entirely gitignored, mixing the figures and Supp Tables S1-S3 with 450 MB of working
