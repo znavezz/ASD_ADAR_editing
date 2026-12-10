@@ -450,27 +450,28 @@ def populate_improve_guides(limit=None, dry_run=False, forks=8):
         log.info("[improve_guides] --dry-run: not writing.")
         return
 
-    guide_lookup = {(g["sequence"], g["type"]): g for g in all_guides}
-    bystander_objs = []
+    guide_ids: dict[tuple[str, str], int] = {}
     for i in tqdm(range(0, len(all_guides), 100), desc="Insert guides"):
         res = gql(INSERT_GUIDES, {"objects": [_prepare_guide(g) for g in all_guides[i:i + 100]]})
         for ret in res["insert_guides"]["returning"]:
-            g = guide_lookup.get((ret["sequence"], ret["type"]))
-            if not g:
-                continue
-            for b in g["bystanders"]:
-                obj = {"guide_id": ret["id"], "variant_id": g["variant_id"], "in_cds": b["in_cds"],
-                       "genomic_position": b["genomic_position"], "cds_position": b["cds_position"],
-                       "has_u_before": b["has_u_before"], "has_u_after": b["has_u_after"],
-                       "cadd_raw": b["cadd_raw"], "cadd_phred": b["cadd_phred"],
-                       "sift_score": b["sift_score"], "sift_prediction": b["sift_prediction"],
-                       "ref_codon_id": b["ref_codon_id"], "alt_codon_id": b["alt_codon_id"]}
-                if b["consequence_names"]:
-                    obj["bystanders_consequences"] = {"data": [
-                        {"consequence": {"data": {"name": n}, "on_conflict": {"constraint": "consequences_name_key", "update_columns": ["name"]}}}
-                        for n in b["consequence_names"]],
-                        "on_conflict": {"constraint": "bystanders_consequences_pkey", "update_columns": []}}
-                bystander_objs.append(obj)
+            guide_ids[(ret["sequence"], ret["type"])] = ret["id"]
+    # Linked from every guide object, so variants sharing a guide each keep their own
+    # bystanders (hp.guide_links, docs/decisions/0010).
+    bystander_objs = []
+    for guide_id, g in hp.guide_links(all_guides, guide_ids):
+        for b in g["bystanders"]:
+            obj = {"guide_id": guide_id, "variant_id": g["variant_id"], "in_cds": b["in_cds"],
+                   "genomic_position": b["genomic_position"], "cds_position": b["cds_position"],
+                   "has_u_before": b["has_u_before"], "has_u_after": b["has_u_after"],
+                   "cadd_raw": b["cadd_raw"], "cadd_phred": b["cadd_phred"],
+                   "sift_score": b["sift_score"], "sift_prediction": b["sift_prediction"],
+                   "ref_codon_id": b["ref_codon_id"], "alt_codon_id": b["alt_codon_id"]}
+            if b["consequence_names"]:
+                obj["bystanders_consequences"] = {"data": [
+                    {"consequence": {"data": {"name": n}, "on_conflict": {"constraint": "consequences_name_key", "update_columns": ["name"]}}}
+                    for n in b["consequence_names"]],
+                    "on_conflict": {"constraint": "bystanders_consequences_pkey", "update_columns": []}}
+            bystander_objs.append(obj)
 
     tot_by = 0
     for i in tqdm(range(0, len(bystander_objs), 500), desc="Insert bystanders"):
