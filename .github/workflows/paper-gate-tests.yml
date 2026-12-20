@@ -1,0 +1,42 @@
+# The paper gate, part 2: the offline suite, in the pinned environment.
+#
+# Everything that needs no database, Docker or network: the published counts and their two
+# committed records agree, the oracle parser, the entry points, the export order, the gate's own
+# rules. The full rebuild cannot run here (6 GB of inputs, VEP, BLAT, about twelve hours); it runs
+# on the lab server and reports as the commit status `paper-gate/rebuild` (docs/decisions/0015).
+name: paper-gate-tests
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paper-gate-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39  # v3.2.1
+        with:
+          environment-name: adar_asd_project
+          create-args: >-
+            --override-channels -c conda-forge -c bioconda
+            --file environment.lock.txt
+          cache-environment: true
+          cache-environment-key: lock-${{ hashFiles('environment.lock.txt') }}
+      - name: Install the pip-only packages the lock file lists
+        shell: micromamba-shell {0}
+        run: grep '^# pip: ' environment.lock.txt | sed 's/^# pip: //' | xargs python -m pip install --no-deps
+      - name: Offline suite
+        shell: micromamba-shell {0}
+        run: python -m pytest -rs
