@@ -3,12 +3,31 @@
 Open work only, newest first. Reasoning lives in `docs/decisions/` and `docs/provenance.md`;
 this file is the list of what is not yet done. Each item names what "done" means.
 
-## Branches from 2026-12-10, waiting for review
+<!-- Paper gate, 2026-12-20. Reasoning: docs/decisions/0015-paper-gate.md -->
+
+- [ ] **Rebuild the figures inside `compare_run.sh`.** The figure scripts name the published
+      database's port, so a rebuilt database cannot be drawn from. Until then
+      `post_status.sh` refuses a commit that changes `figures/` unless told how they were
+      verified.
+      *Blocked on*: `fix/figures-cleanup` (one endpoint in `figures/_paths.R`).
+      *Done when*: the compare step builds the figures from the run's database and checks the
+      figure source-data checksums in `tests/golden/oracle/artifacts.sha256`.
+
+- [ ] **Remove the verification folder outside the repository** once nothing needs it. Its
+      scripts are now in `scripts/verify/`; it still holds the run directories that
+      decisions 0009 to 0014 cite, and three throwaway stacks are running from it.
+      *Blocked on*: the author deciding whether those run directories are kept as evidence.
+      *Done when*: the stacks are stopped, the folder is gone or archived, and no document
+      points into it.
+
+<!-- Structural inventory, 2026-11-09. Evidence and reasoning: docs/decisions/0005-structural-inventory.md -->
+
+## Branches waiting for review, with their pull requests
 
 Each was tested by a phase 3 rebuild into a throwaway database and compared read-only with the
 published database (docs/decisions/0009 describes the comparison).
 
-- [ ] **`fix/shared-guide-bystanders`**: variants that share a guide sequence each keep their own
+- [ ] **`fix/shared-guide-bystanders`** (#18): variants that share a guide sequence each keep their own
       bystanders (docs/decisions/0010). **Moves published numbers:** 891 -> 889, 404 -> 403,
       315 -> 314, SDs 2.30 -> 2.29 and 1.47 -> 1.46; ten rows of TableS1-S3.
       *Blocked on*: the authors accepting the corrected values. *Done when*: accepted, 0010's
@@ -18,20 +37,15 @@ published database (docs/decisions/0009 describes the comparison).
       combination (label, accepted decision record, successful lab rebuild), so this is not
       blocked by the gate, only by the decision.
 
-- [ ] **`fix/deterministic-export`**: supplementary tables list bystanders 5' to 3' along the
-      transcript (docs/decisions/0012). Same content; 6 rows of TableS1 and 11 of TableS2 reorder;
-      the published database and two rebuilds now export byte-identical TableS1-S3.
-      *Done when*: merged and `Output/TableS1-S3` regenerated with `scripts/export_tables.py`.
-
-- [ ] **`feature/bystander-cadd-local`** (on `feature/land-perf`): bystander CADD from the local
+- [ ] **`feature/bystander-cadd-local`** (#13) (on `feature/land-perf`): bystander CADD from the local
       file (docs/decisions/0011). No published number or table row changes; 30 bystanders Ensembl
       left blank now have a score. *Done when*: merged after `feature/land-perf`.
 
-- [ ] **`fix/improve-transcript-fallback`**: nothing is annotated from another transcript
+- [ ] **`fix/improve-transcript-fallback`** (#16): nothing is annotated from another transcript
       (docs/decisions/0013). Both fallbacks fired 0 times; TableS3 byte-identical.
       *Done when*: merged; then `decision/guide-fork`'s test of the old fallback is updated.
 
-- [ ] **`feature/offline-bystander-vep`** (on `feature/bystander-cadd-local`): bystanders annotated
+- [ ] **`feature/offline-bystander-vep`** (#14) (on `feature/bystander-cadd-local`): bystanders annotated
       with the pinned offline VEP instead of Ensembl REST (docs/decisions/0014). Every count
       agrees, no table row changes, AlphaMissense identical to published (drift gone); the only
       differences are 62 codons, 30 SIFT and 30 CADD values filled where REST gave nothing.
@@ -55,12 +69,12 @@ published database (docs/decisions/0009 describes the comparison).
       2026-12-20, which has merged `main` into it and recorded docs/decisions/0016. Not mine; the
       driver question goes with it.
 
-## Branches waiting for review (2026-11-24)
+## Opened earlier
 
 Each branch starts from `main` at `d723436` unless noted, and closes the items listed. None is
 merged. Merging them is the remaining work for every item below that says "on branch".
 
-- [ ] **`fix/figures-cleanup`**: one Hasura endpoint and one secret reader (`figures/_paths.R`),
+- [ ] **`fix/figures-cleanup`** (#15): one Hasura endpoint and one secret reader (`figures/_paths.R`),
       one SIFT boundary in R (`sift_tolerated()`, `sift_gql_deleterious()`) with a test pinning
       the Python and GraphQL literals to `SIFT_CUT`, the notes file that wrote into the read-only
       `Output/source/` removed, `asd_figure_dir(n)` folded into `asd_manuscript_dir()`, figure
@@ -69,7 +83,7 @@ merged. Merging them is the remaining work for every item below that says "on br
       labels and theme; the build now completes with no error.
       *Done when*: merged.
 
-- [ ] **`refactor/python-cleanup`**: dead genetic-code and VEP constants and an unused
+- [ ] **`refactor/python-cleanup`** (#17): dead genetic-code and VEP constants and an unused
       `pandarallel` start-up removed from `helpers.py`, phase 3's duplicate BLAT identity function
       and second `CDS_GROUP` removed, one `_resolve()` for `neighbor_drill`, 23 unused imports out
       of `run_pipeline.py`, `populate_now.py` deleted, em-dashes removed outside `figures/` and
@@ -79,7 +93,7 @@ merged. Merging them is the remaining work for every item below that says "on br
       number, with only the differences docs/decisions/0009 explains (8 and 21 rows reordered).
       *Done when*: merged.
 
-- [ ] **`chore/reproducibility-pins`**: BLAT pinned in `Resources/manifest.tsv` and enforced
+- [ ] **`chore/reproducibility-pins`** (#7): BLAT pinned in `Resources/manifest.tsv` and enforced
       before every search, `figures/R-packages.lock` (71 packages, R 4.5.3) with
       `figures/lock_r_packages.R write|check|restore`, `--force_overwrite` on phase 1's VEP call,
       decision 0004's statistics asserted by the suite. *Verified*: the BLAT check accepts the
@@ -88,26 +102,26 @@ merged. Merging them is the remaining work for every item below that says "on br
       reproduces every published number (docs/decisions/0009; 16 and 17 rows reordered).
       *Done when*: merged.
 
-- [ ] **`feature/land-perf`** (`main` + `perf/phase2-server-side-transform`): *Verifying*: a full
+- [ ] **`feature/land-perf`** (#11) (`main` + `perf/phase2-server-side-transform`): *Verifying*: a full
       run from an empty throwaway database reproduces every published number (docs/decisions/0009):
       the oracle's 18 operations and the derived statistics agree, TableS3 is byte-identical,
       TableS1-S2 differ only in bystander order, 42 of 48 tables are identical including ids.
       *Done when*: merged.
 
-- [ ] **`feature/perf-followups`** (on top of `feature/land-perf`): GTEx joblib cache, its
+- [ ] **`feature/perf-followups`** (#12) (on top of `feature/land-perf`): GTEx joblib cache, its
       fingerprint and the joblib import removed; `UPSERT_SOURCE` and `BATCH_READ`/`BATCH_INSERT`
       defined once; the SIFT backfill reads `GRCH37_VEP_SERVER` like every other caller.
       *Verified* (docs/decisions/0009): 1,506,006 `gene_expressions` rows, the oracle agrees.
       *Done when*: merged after `feature/land-perf`.
 
-- [ ] **`decision/guide-fork`**: docs/decisions/0007 proposes keeping the two copies of guide
+- [ ] **`decision/guide-fork`** (#8): docs/decisions/0007 proposes keeping the two copies of guide
       building, because the Improve copy scores a bystander with another transcript's annotation
       when the requested one is missing, where phase 3 scores it with nothing.
       `tests/unit/test_guide_fork.py` pins every agreement and every difference.
       *Done when*: the authors decide whether that fallback is intended (0007 says how to find
       out whether it fired), and the branch is merged.
 
-- [ ] **`docs/manuscript-decisions`** (this file's branch): docs/decisions/0008 keeps the gnomAD
+- [ ] **`docs/manuscript-decisions`** (#9) (this file's branch): docs/decisions/0008 keeps the gnomAD
       panel as a supporting analysis and drafts the ClinVar release sentence.
       *Done when*: merged.
 
