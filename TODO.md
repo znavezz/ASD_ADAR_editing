@@ -34,8 +34,15 @@ published database (docs/decisions/0009 describes the comparison).
       differences are 62 codons, 30 SIFT and 30 CADD values filled where REST gave nothing.
       *Done when*: merged after `feature/bystander-cadd-local`.
 
-- [ ] **`docs/project-rules`**: `CLAUDE.md` with the alu17 and read-only rules; private paths out
-      of the README and comments. *Done when*: merged; until then sessions do not see it.
+- [ ] **`fix/private-paths`**: the private-path removal, split out of `docs/project-rules` so it
+      can land without adding a `CLAUDE.md` to a public repository. Docs and comments only.
+      *Done when*: merged. **Separately**: `/private8` paths are already on origin in 16 pushed
+      branches, so merging this fixes `main` from now on but not what is published; removing them
+      there needs a force-push or branch deletion, which is the authors' decision.
+
+- [ ] **`docs/project-rules`** (stays local, 2026-12-20): the repository root now carries the same
+      `CLAUDE.md` as an untracked file, excluded in `.git/info/exclude`, so sessions read the rules
+      without the public repository carrying them. Nothing to merge; the branch is the record.
 
 - [ ] **`refactor/phase2-direct-sql`** (on `feature/perf-followups`, nothing committed yet): keep all
       of phase 2's Python, replace the Hasura transport with direct SQL: plain SELECTs instead of
