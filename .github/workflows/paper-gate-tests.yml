@@ -36,7 +36,8 @@ jobs:
           cache-environment-key: lock-${{ hashFiles('environment.lock.txt') }}
       - name: Install the pip-only packages the lock file lists
         shell: micromamba-shell {0}
-        run: grep '^# pip: ' environment.lock.txt | sed 's/^# pip: //' | xargs python -m pip install --no-deps
+        run: |
+          grep '^# pip: ' environment.lock.txt | sed 's/^# pip: //' | xargs python -m pip install --no-deps
       - name: Offline suite
         shell: micromamba-shell {0}
         run: python -m pytest -rs
