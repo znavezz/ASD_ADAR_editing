@@ -3,6 +3,29 @@
 Open work only, newest first. Reasoning lives in `docs/decisions/` and `docs/provenance.md`;
 this file is the list of what is not yet done. Each item names what "done" means.
 
+<!-- Paper gate, 2026-12-20. Reasoning: docs/decisions/0015-paper-gate.md -->
+
+- [ ] **Turn the gate on.** The workflows and rules are on `feature/paper-gate`; they judge
+      nothing until they are on `main` and `main` is protected.
+      *Blocked on*: the author merging `fix/deterministic-export` and then `feature/paper-gate`.
+      *Done when*: `main` refuses direct pushes and requires the checks `guard` and
+      `offline-tests`, and a test pull request that edits `counts.json` is rejected.
+
+- [ ] **Rebuild the figures inside `compare_run.sh`.** The figure scripts name the published
+      database's port, so a rebuilt database cannot be drawn from. Until then
+      `post_status.sh` refuses a commit that changes `figures/` unless told how they were
+      verified.
+      *Blocked on*: `fix/figures-cleanup` (one endpoint in `figures/_paths.R`).
+      *Done when*: the compare step builds the figures from the run's database and checks the
+      figure source-data checksums in `tests/golden/oracle/artifacts.sha256`.
+
+- [ ] **Remove the verification folder outside the repository** once nothing needs it. Its
+      scripts are now in `scripts/verify/`; it still holds the run directories that
+      decisions 0009 to 0014 cite, and three throwaway stacks are running from it.
+      *Blocked on*: the author deciding whether those run directories are kept as evidence.
+      *Done when*: the stacks are stopped, the folder is gone or archived, and no document
+      points into it.
+
 <!-- Structural inventory, 2026-11-09. Evidence and reasoning: docs/decisions/0005-structural-inventory.md -->
 
 - [ ] **Nothing verifies that re-running the pipeline reproduces the published data.**

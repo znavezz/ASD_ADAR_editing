@@ -1,0 +1,47 @@
+# The paper gate, part 1: may this pull request change what it changes?
+#
+# Runs from the BASE branch's copy of this file and of scripts/gate/check_pr.py
+# (pull_request_target), so a pull request cannot relax the rules that judge it. The pull
+# request's commits are fetched as git objects and read with `git show`; nothing from them is
+# checked out or executed. Rules and reasons: docs/decisions/0015.
+name: paper-gate-guard
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: read
+
+concurrency:
+  group: paper-gate-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch the pull request's commits (objects only, never checked out)
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: git fetch --no-tags origin "pull/$PR/head"
+      - name: Judge the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          status=$(gh api "repos/$REPO/commits/$HEAD/statuses" \
+            --jq '[.[] | select(.context == "paper-gate/rebuild")][0].state // ""')
+          python3 scripts/gate/check_pr.py check \
+            --base "$BASE" --head "$HEAD" --labels "$LABELS" --rebuild-status "$status"
