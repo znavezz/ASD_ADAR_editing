@@ -137,20 +137,22 @@ merged. Merging them is the remaining work for every item below that says "on br
       the same way the bystander call did. *Done when*: both are annotated offline and a rebuild
       shows what moves.
 
-- [ ] **Add the ClinVar release to the Methods.** The manuscript is outside this repository. The
-      sentence is drafted in docs/decisions/0008.
-      *Done when*: the manuscript states release 202306.
+- [ ] **Add the ClinVar release to the Methods.** Deferred by the author (2026-12-20): the paper
+      draft is not to be changed now. To be discussed with their colleague once the repository is
+      finished. The sentence is drafted in docs/decisions/0008: the pathogenicity claims rest on
+      release 202306, the snapshot in the Ensembl 113 cache, which the draft does not state.
+      *Done when*: that conversation has happened and the Methods says the release, or the
+      authors decide it does not need saying.
 
-- [ ] **Gene constraint (gnomAD LOEUF and pLI)**, the omission the Molecular Autism decision letter
-      names alongside allele frequency. pLI and LoFtool are present but come from ExAC r0.3 (March
-      2016) through a VEP plugin, keyed by gene symbol and attached to *variants* (221,269 and
-      189,003 of them) rather than to genes. LOEUF is absent and VEP does not supply it. One
-      download covers all of it: `gnomad.v2.1.1.lof_metrics.by_gene.txt.bgz` (LOEUF as
-      `oe_lof_upper`, gnomAD pLI, o/e with its confidence interval, keyed on ENSG). A new analysis,
-      so it needs the authors to say how it is to be used. It cannot go into the published
-      database, which is read-only; it belongs to a new build.
-      *Done when*: the file is in `Resources/manifest.tsv` with a checksum, the scores link to
-      `genes`, and the existing ExAC pLI is untouched so no published number moves.
+- [ ] **Gene constraint (gnomAD LOEUF and pLI).** Deferred by the author (2026-12-20): not added
+      to this repository, because it is not part of the analysis the paper reports. Kept here
+      because it is the omission the Molecular Autism decision letter names alongside allele
+      frequency. If it is ever wanted: pLI and LoFtool are present but come from ExAC r0.3 (March
+      2016) through a VEP plugin, keyed by gene symbol and attached to variants (221,269 and
+      189,003 of them) rather than to genes, and LOEUF is absent; one download covers all of it,
+      `gnomad.v2.1.1.lof_metrics.by_gene.txt.bgz`, keyed on ENSG. It would need a new build, since
+      the published database is read-only.
+      *Done when*: the authors either answer the reviewers without it or ask for it.
 
 - [ ] **Restructure `Output/` so a clone shows only publication deliverables.** It is 889 MB and
       entirely gitignored, mixing the figures and Supp Tables S1-S3 with 450 MB of working
@@ -162,8 +164,8 @@ merged. Merging them is the remaining work for every item below that says "on br
       *Done when*: `Output/` holds only figures and supplementary tables, and a full run reproduces
       every oracle count with the new paths.
 
-- [ ] **The low end of the off-target gradient.** `figures/_theme.R` keeps a note from 2026-07-08
-      that the two greens and the pale yellow of `bin_gradient_spectral` read too close in
-      luminance. Changing it changes the published figures' look, so it is the collaborators'
-      decision.
+- [ ] **The low end of the off-target gradient.** Deferred by the author (2026-12-20): to be
+      discussed with their colleague once the repository is finished, and the published figures
+      are not to change before then. `figures/_theme.R` carries a note from 2026-07-08 that the
+      two greens and the pale yellow of `bin_gradient_spectral` read too close in luminance.
       *Done when*: they decide, and the note is removed either way.
