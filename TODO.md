@@ -5,12 +5,6 @@ this file is the list of what is not yet done. Each item names what "done" means
 
 <!-- Paper gate, 2026-12-20. Reasoning: docs/decisions/0015-paper-gate.md -->
 
-- [ ] **Turn the gate on.** The workflows and rules are on `feature/paper-gate`; they judge
-      nothing until they are on `main` and `main` is protected.
-      *Blocked on*: the author merging `fix/deterministic-export` and then `feature/paper-gate`.
-      *Done when*: `main` refuses direct pushes and requires the checks `guard` and
-      `offline-tests`, and a test pull request that edits `counts.json` is rejected.
-
 - [ ] **Rebuild the figures inside `compare_run.sh`.** The figure scripts name the published
       database's port, so a rebuilt database cannot be drawn from. Until then
       `post_status.sh` refuses a commit that changes `figures/` unless told how they were
