@@ -14,6 +14,7 @@ the queries that define each one, and the R code that draws every figure.
 |---|---|
 | `pipeline/` | the analysis: three stages, plus `helpers.py` and the `neighbor_drill/` missense-optimization class |
 | `scripts/` | the things you run — `run_pipeline.py`, `export_tables.py`, `verify_counts.py` |
+| `scripts/verify/`, `scripts/gate/` | rebuild a commit into a throwaway database and judge it; the rules a pull request to `main` must meet |
 | `queries/queries.txt` | **every published count, as a runnable query annotated with its verified value** |
 | `figures/` | R sources for all figures — see `figures/README.md` |
 | `db/schema.sql` | the database schema |
@@ -51,6 +52,23 @@ The counts it checks are the paper's funnel and its three editing classes:
 
 `queries/queries.txt` is the authority for what each number means. Every operation carries its verified
 count as an annotation, so the file self-checks.
+
+## The gate on `main`
+
+`main` only changes through pull requests, and a pull request that could move a published value
+is rejected unless a full rebuild on the lab server reproduces the manuscript from that exact
+commit (`docs/decisions/0015`).
+
+```bash
+make test                                    # the offline suite
+make gate                                    # what the gate would say about this branch
+make verify-rebuild NAME=x REF=my/branch PG_PORT=5451 HASURA_PORT=8801   # on the database host
+make verify-compare NAME=x                   # judge the finished run
+make verify-post NAME=x                      # report a passed run to GitHub
+```
+
+The rebuild tools live in `scripts/verify/` and take their paths from `verify.local.env`
+(template: `scripts/verify/verify.local.env.example`).
 
 ## Reproducing the figures
 
