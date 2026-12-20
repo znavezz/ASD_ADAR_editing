@@ -11,9 +11,12 @@ published database (docs/decisions/0009 describes the comparison).
 - [ ] **`fix/shared-guide-bystanders`**: variants that share a guide sequence each keep their own
       bystanders (docs/decisions/0010). **Moves published numbers:** 891 -> 889, 404 -> 403,
       315 -> 314, SDs 2.30 -> 2.29 and 1.47 -> 1.46; ten rows of TableS1-S3.
-      *Blocked on*: the authors accepting the corrected values. *Done when*: accepted, the
-      manuscript text, `queries.txt`, `counts.json`, `DERIVED_STATS` and the checksums change
-      together with 0010 as the reason, and the branch is merged.
+      *Blocked on*: the authors accepting the corrected values. *Done when*: accepted, 0010's
+      Status line begins "accepted" and names each changed count, the manuscript text,
+      `queries.txt`, `counts.json`, `DERIVED_STATS` and the checksums change on this branch with
+      0010 as the reason, and it is merged. The gate on `feature/paper-gate` allows exactly that
+      combination (label, accepted decision record, successful lab rebuild), so this is not
+      blocked by the gate, only by the decision.
 
 - [ ] **`fix/deterministic-export`**: supplementary tables list bystanders 5' to 3' along the
       transcript (docs/decisions/0012). Same content; 6 rows of TableS1 and 11 of TableS2 reorder;
@@ -118,14 +121,6 @@ merged. Merging them is the remaining work for every item below that says "on br
       Rescue variants, which feeds the 894 count) and the Improve pipeline's bystanders. Both drift
       the same way the bystander call did. *Done when*: both are annotated offline and a rebuild
       shows what moves.
-
-- [ ] **Bring the rebuild-verification scripts into the repository.** `new_run.sh`,
-      `compare_run.sh`, `restart_phase3.sh`, `natural_diff.py` and the probes live in
-      `/private8/Projects/Nave/ASD_ADAR_verify/` with machine-specific paths. Lessons built in:
-      throwaway databases on local disk (four on shared storage more than doubled phase 2), BLAT
-      workers sized to free memory (BLAT is CPU-bound; 16 workers left 80% of alu17 idle).
-      *Done when*: they live under `scripts/`, take paths from an env file, and `make
-      verify-rebuild BRANCH=...` runs one end to end.
 
 - [ ] **Add the ClinVar release to the Methods.** The manuscript is outside this repository. The
       sentence is drafted in docs/decisions/0008.
