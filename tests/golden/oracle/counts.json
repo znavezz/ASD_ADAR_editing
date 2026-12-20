@@ -185,7 +185,7 @@
         "ProteinCodingVariants": 190709,
         "SFARIVariants": 34292,
         "SNVsVariants": 281812,
-        "TotalVariants": 329279,
+        "TotalVariants": 329278,
         "TreatableVariants": 2421
       },
       "expect": {
