@@ -38,7 +38,11 @@ published database (docs/decisions/0009 describes the comparison).
       *Done when*: merged after `feature/bystander-cadd-local`.
 
 - [ ] **`fix/private-paths`**: the private-path removal, split out of `docs/project-rules` so it
-      can land without adding a `CLAUDE.md` to a public repository. Docs and comments only.
+      can land without adding a `CLAUDE.md` to a public repository. Docs only, rebased onto
+      `e61305c`, and `make gate` accepts it with no rebuild. One line is deliberately left out,
+      the same mount name in a `docker-compose.yml` comment: that file is a rebuild input, so
+      including it would make the gate demand a twelve-hour rebuild to land a comment. It rides
+      along with the next branch that carries a rebuild.
       *Done when*: merged. **Separately**: `/private8` paths are already on origin in 16 pushed
       branches, so merging this fixes `main` from now on but not what is published; removing them
       there needs a force-push or branch deletion, which is the authors' decision.
@@ -47,12 +51,9 @@ published database (docs/decisions/0009 describes the comparison).
       `CLAUDE.md` as an untracked file, excluded in `.git/info/exclude`, so sessions read the rules
       without the public repository carrying them. Nothing to merge; the branch is the record.
 
-- [ ] **`refactor/phase2-direct-sql`** (on `feature/perf-followups`, nothing committed yet): keep all
-      of phase 2's Python, replace the Hasura transport with direct SQL: plain SELECTs instead of
-      ~660 paged reads, and one generic writer that does what Hasura's nested inserts do (rows per
-      table, inserted in dependency order with each relationship's upsert rule).
-      *Blocked on*: whether to add `psycopg2-binary` to the pinned environment or use `psql`.
-      *Done when*: a rebuild matches the `feature/land-perf` database table by table on content.
+- [ ] **`refactor/phase2-direct-sql`**: handed to the session that built the paper gate on
+      2026-12-20, which has merged `main` into it and recorded docs/decisions/0016. Not mine; the
+      driver question goes with it.
 
 ## Branches waiting for review (2026-11-24)
 
