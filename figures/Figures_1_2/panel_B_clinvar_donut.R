@@ -32,15 +32,13 @@ set.seed(42)
 
 VER1     <- asd_source_v1()
 VER2     <- asd_source()
-PALETTE  <- asd_code("_palette.R")
-HELPERS  <- asd_code("ver1", "_helpers.R")   # theme_publication, save_panel
+THEME    <- asd_code("_theme.R")   # colours, theme_publication, save_panel
 IN_RDS   <- asd_panel("Figure_1C_clinvar_donut_plotdata.rds",
                       asd_source_v1("Intermediate_tables/Figure_1"))
 OUT_INT <- asd_intermediate_dir()
 OUT_MAIN <- asd_panels_dir()
 
-source(HELPERS)
-source(PALETTE)
+source(THEME)
 
 bundle          <- readRDS(IN_RDS)
 pie_plot_data   <- bundle$pie_plot_data

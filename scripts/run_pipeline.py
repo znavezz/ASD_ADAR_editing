@@ -118,6 +118,18 @@ if (
         f"--env-file {args.env_file}"
     )
 
+# Phase 2 reaches Postgres through `docker exec`, which only sees containers on this
+# machine. Run anywhere else and it either fails or, worse, finds a second copy of the
+# stack. See docs/decisions/0006.
+import socket as _socket
+_db_host = os.environ.get("ASD_DB_HOST")
+if _db_host and _socket.gethostname().split(".")[0] != _db_host:
+    raise SystemExit(
+        f"Refusing: the database runs on {_db_host}, and this pipeline writes through "
+        f"`docker exec`.\n  Run it there:  ssh {_db_host} 'cd {PROJECT_ROOT} && "
+        f"python scripts/run_pipeline.py --env-file {args.env_file}'"
+    )
+
 GENOME_REFERENCE_HG19     = resolve(os.environ["GENOME_REFERENCE_HG19"])
 VARICARTA_PATH = resolve(os.environ["VARICARTA_PATH"])
 OUTPUT_DIR     = resolve(os.environ["OUTPUT_DIR"])

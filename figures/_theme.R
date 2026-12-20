@@ -1,5 +1,25 @@
-# Project-wide helpers for the ASD ADAR paper.
-# Source from any rmd:  source("../_helpers.R")  or  source(asd_code("ver1", "_helpers.R"))
+# =============================================================================
+# _theme.R - the one shared layer every figure script reads: colours, the
+# publication theme, the panel saver, and the SIFT boundary.
+#
+#   source(asd_code("_theme.R"))
+#
+# This file is the merge of two that used to sit apart: figures/ver1/_helpers.R,
+# which held the theme and the ver-1 palettes, and figures/_palette.R, which
+# held the ver-2 Spectral palette requested on 2026-07-08. Every script that
+# needed colours sourced both, so two bin gradients differing only in name were
+# always in scope at once and which one a panel used depended on the variable it
+# happened to reference. They are side by side here instead, with the rule below.
+#
+# WHICH BIN GRADIENT: `bin_gradient` is the ver-1 palette and is read only by
+# figures/prep/Figure_1/03_panel_D_offtargets.rmd, which prepares the plot data.
+# `bin_gradient_spectral` is the ver-2 replacement and is what the rendered
+# panels use (figures/Figures_1_2/panels_D_E_offtargets.R). Both are kept
+# because both are still run; neither is dead. A panel that renders for the
+# manuscript uses the Spectral one.
+#
+# `bin_red_pink` was removed in this merge: nothing referenced it.
+# =============================================================================
 
 suppressPackageStartupMessages({
   library(ggplot2)
@@ -8,7 +28,7 @@ suppressPackageStartupMessages({
 # --- Color anchors (publication guide file 01) ---
 fig_colors <- list(
   gtex        = "#1F77B4",  # bulk-reference (publication blue)
-  single_cell = "#D4AF37",  # primary signal (gold) — also used for "G>A treatable"
+  single_cell = "#D4AF37",  # primary signal (gold) - also used for "G>A treatable"
   alu         = "#000000"   # Alu / inner overlay / black
 )
 
@@ -18,7 +38,7 @@ fig_colors <- list(
 mismatch_fill <- c(
   "A>C" = "#AAD297", "A>G" = "#AAD297", "A>T" = "#AAD297",
   "C>A" = "#AAD297", "C>G" = "#AAD297", "C>T" = "#AAD297",
-  "G>A" = "#D4AF37",  # ADAR-treatable mismatch — gold
+  "G>A" = "#D4AF37",  # ADAR-treatable mismatch - gold
   "G>C" = "#AAD297", "G>T" = "#AAD297",
   "T>A" = "#AAD297", "T>C" = "#AAD297", "T>G" = "#AAD297"
 )
@@ -36,29 +56,55 @@ bin_gradient <- c(
   "5+" = "#95303E"
 )
 
-# Alternative "severity decreasing" palette: dark red → pink across bins.
-# Bin 0 (the priority bucket — most editable variants) gets the strongest
-# red; the colour fades to pink as bin index increases, de-emphasising
-# variants with many off-targets.
-bin_red_pink <- c(
-  "0"  = "#7A0019",   # very dark red
-  "1"  = "#A8132E",   # dark red
-  "2"  = "#D62246",   # red
-  "3"  = "#E55B7B",   # rose
-  "4"  = "#F08CA1",   # pink
-  "5+" = "#FBCBD0"    # light pink
-)
-
 # Stacked-by-consequence palette (panel B inner colors).
-# Palette agreed with the collaborators for the ASD paper — kept as named R colors
-# so it's easy to swap names directly during review with her.
+# Palette agreed with the collaborators for the ASD paper - kept as named R colors
+# so they are easy to swap directly during review with the collaborators.
 consequence_fill <- c(
   "Missense"   = "orange",
   "Nonsense"   = "red2",
   "Splice"     = "cornflowerblue",
   "Start Lost" = "blue",
   "Synonymous" = "forestgreen",
-  "Frameshift" = "grey60"     # not used in current panel B (no SNV frameshifts) — kept for completeness
+  "Frameshift" = "grey60"     # not used in current panel B (no SNV frameshifts) - kept for completeness
+)
+
+# --- ver-2 Spectral palette ----------------------------------------------
+# Requested 2026-07-08 for Figure 1 panels B, D, E.
+
+fig_palette <- c(
+  red         = "#D53E4F",
+  orange      = "#F46D43",
+  light_orange= "#FDAE61",
+  yellow      = "#FEE08B",
+  pale_green  = "#E6F598",
+  light_green = "#ABDDA4",
+  teal_green  = "#66C2A5",
+  blue        = "#3288BD"
+)
+
+# --- Panel B (ClinVar × SFARI donut, 3×3 grid) -------------------------------
+# Two slices per donut: G>A (ADAR-treatable, highlighted) vs other.
+# G>A gets the strong red side; "other" gets the soft yellow.
+b_fill <- c(
+  "G>A"   = unname(fig_palette["red"]),      # #D53E4F
+  "other" = unname(fig_palette["yellow"])    # #FEE08B
+)
+
+# --- Panels D & E (off-target / bystander bin gradient, 6 bins) --------------
+# Bin 0 = safe / desirable → teal-green.
+# Bin 5+ = many hits / dangerous → red.
+# Uses 6 of the 8 palette colours evenly (skips FDAE61 and 3288BD).
+#
+# NOTE 2026-07-08 (per the collaborators): the low end reads a bit off - the two green shades
+# (0/1) and the pale-yellow (2) feel too close in luminance.  Leaving as-is
+# for now; may swap in FDAE61 or reshuffle the bins later.
+bin_gradient_spectral <- c(
+  "0"  = unname(fig_palette["teal_green"]),  # safest  #66C2A5
+  "1"  = unname(fig_palette["light_green"]), #         #ABDDA4
+  "2"  = unname(fig_palette["pale_green"]),  #         #E6F598
+  "3"  = unname(fig_palette["yellow"]),      #         #FEE08B
+  "4"  = unname(fig_palette["orange"]),      #         #F46D43
+  "5+" = unname(fig_palette["red"])          # worst   #D53E4F
 )
 
 # --- Publication theme (publication guide file 01) ---

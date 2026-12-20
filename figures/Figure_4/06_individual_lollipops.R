@@ -7,7 +7,7 @@ source(file.path(root, "figures", "_paths.R"))
 # Same visual style as the Fig 3C CHD8 / ANK2 panels — full-size fonts,
 # 14 × 6 in canvas, one PDF + PNG + RDS per gene.
 #
-# Reuses the UniProt cache written by 05_supp_all_lollipops_ver2.R.
+# Reuses the UniProt cache written by 05_supp_all_lollipops.R.
 # =============================================================================
 
 suppressPackageStartupMessages({
@@ -29,8 +29,7 @@ OUT_DIR <- asd_out_dir("Figures", "Supplementary", "lollipops_individual")
 UP_CACHE <- file.path(INT_F3, "uniprot_cache_ver2.rds")
 dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)
 
-source(asd_code("ver1", "_helpers.R"))
-source(asd_code("_palette.R"))
+source(asd_code("_theme.R"))
 
 # --- Data + classification -------------------------------------------------
 df_cds       <- readRDS(asd_db_snapshot("df_cds.rds"))

@@ -20,7 +20,7 @@ source(file.path(root, "figures", "_paths.R"))
 suppressPackageStartupMessages({
   library(ggplot2); library(dplyr); library(scales)
 })
-source(asd_code("ver1", "_helpers.R"))   # theme_publication
+source(asd_code("_theme.R"))   # theme_publication
 
 d <- read.csv(asd_out("Intermediate_tables", "gnomad_af_by_class.csv"),
               stringsAsFactors = FALSE)

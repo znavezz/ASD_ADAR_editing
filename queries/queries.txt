@@ -506,10 +506,10 @@ query TreatableVariants($limit: Int!, $offset: Int!) {
 # variants in more than one class, so the true union is 4,644.
 #
 # This query did not exist when the manuscript was written, which is why the sum was used.
-# expect: 4644
 # ═══════════════════════════════════════════════════════════════════════════════════════
 # [PUBLISHED] 4,644 distinct individuals (13.1%); Abstract, Discussion. A set UNION, not a sum - summing double-counts 140 people
 query DistinctSubjects_AnyEditingClass {
+  # expect: 4644
   DistinctSubjects_AnyEditingClass: subjects_aggregate(where: {_or: [
 
     # ── Direct repair (Fix): G>A by strand, CDS/splice consequence ──

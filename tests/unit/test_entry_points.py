@@ -6,11 +6,20 @@ put that directory on `sys.path` outside pytest's own conftest. Parse checks and
 the rest of the suite all passed, because nothing invoked the script. These tests
 invoke it.
 """
+import re
 import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
+
+# `.env` names the database and is deliberately not committed, so a fresh clone
+# does not have one. The tests that need it skip rather than fail: a missing
+# credential file is not a defect in the code under test.
+needs_env = pytest.mark.skipif(
+    not (ROOT / ".env").exists(), reason="no .env in this tree (not committed)")
 
 
 def _run(*args):
@@ -68,6 +77,7 @@ def test_shell_entry_points_are_executable():
         assert mode & stat.S_IXUSR, f"{rel} is not executable"
 
 
+@needs_env
 def test_reset_refuses_the_published_database():
     """Naming the published database must not be enough to delete it.
 
@@ -89,6 +99,7 @@ def test_destructive_entry_points_default_to_the_scratch_stack():
     assert '"ASD_ENV_FILE", ".env.test"' in (ROOT / "scripts" / "run_pipeline.py").read_text()
 
 
+@needs_env
 def test_pipeline_refuses_to_write_to_the_published_database():
     r = _run("--env-file", ".env")
     assert r.returncode != 0
@@ -103,3 +114,100 @@ def test_reset_wait_loop_survives_set_e():
             if not l.lstrip().startswith("#")]
     offenders = [l for l in code if "((i++))" in l or "((j++))" in l]
     assert not offenders, f"post-increment in a set -e script aborts at 0: {offenders}"
+
+
+@needs_env
+def test_table_export_starts():
+    """`export_tables.py` is the third script README.md names, and it was broken.
+
+    It resolved the repository root with a single `.parent`, which is `scripts/`,
+    so it looked for `scripts/.env`, did not find it, and raised at import. The
+    script is the sole producer of TableS1-S3: three of the artifacts
+    `verify_counts.py` checksums, and the source of every statistic decision 0004
+    verifies. The artifacts on disk predate the move into `scripts/`, so their
+    checksums kept matching while the code that writes them could not run.
+
+    This is the same failure this module was created for, in the one entry point
+    it did not cover.
+    """
+    r = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "export_tables.py"), "--help"],
+        capture_output=True, text=True, cwd=ROOT, timeout=180,
+    )
+    assert r.returncode == 0, f"entry point does not start:\n{r.stderr}"
+    assert "--out-dir" in r.stdout
+
+
+def test_count_verifier_starts():
+    """`verify_counts.py` is the oracle. It must start without a database.
+
+    `verify` mode reads the published database, so the only offline check is that
+    every module-level import resolves and the argument parser builds.
+    """
+    r = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "verify_counts.py"), "--help"],
+        capture_output=True, text=True, cwd=ROOT, timeout=180,
+    )
+    assert r.returncode == 0, f"entry point does not start:\n{r.stderr}"
+    assert "capture" in r.stdout and "verify" in r.stdout
+
+
+def test_every_script_the_readme_names_is_covered_here():
+    """A new documented entry point must arrive with a test that starts it.
+
+    The gap above existed because the README gained a script and this file did
+    not. Reading the README is what closes that loop.
+    """
+    row = [l for l in (ROOT / "README.md").read_text().splitlines()
+           if "`scripts/`" in l]
+    assert row, "README no longer describes scripts/; update this test"
+    named = set(re.findall(r"(\w+\.py)", row[0]))
+    covered = set(re.findall(r'"(\w+\.py)"', Path(__file__).read_text()))
+    assert named <= covered, f"documented but never started here: {named - covered}"
+
+
+def _off_host_env(tmp_path, **extra):
+    """A minimal env file naming the scratch stack and a database host that is not this one."""
+    lines = {"POSTGRES_DOCKER_CONTAINER": "asd_adar_postgres_test", "POSTGRES_DB": "scratch",
+             "HASURA_DOCKER_CONTAINER": "asd_adar_hasura_test", "ASD_DB_HOST": "not-this-host", **extra}
+    f = tmp_path / "off_host.env"
+    f.write_text("".join(f"{k}={v}\n" for k, v in lines.items()))
+    return f
+
+
+def test_pipeline_refuses_off_the_database_host(tmp_path):
+    """Phase 2 writes through `docker exec`, which only sees this machine's containers.
+
+    Run on the wrong host it would fail, or find a second copy of the stack. The guard
+    fires before any stage runs, so the minimal env file is enough to reach it.
+    """
+    r = _run("--env-file", str(_off_host_env(tmp_path)))
+    assert r.returncode != 0
+    assert "database runs on not-this-host" in (r.stderr + r.stdout)
+
+
+def test_reset_refuses_off_the_database_host(tmp_path):
+    """A reset runs `docker compose`; on the wrong host that starts a second stack."""
+    r = subprocess.run(
+        ["bash", str(ROOT / "reset_db.sh"), "--before", "3", "--env-file", str(_off_host_env(tmp_path))],
+        capture_output=True, text=True, cwd=ROOT, timeout=120)
+    assert r.returncode != 0
+    assert "database runs on not-this-host" in r.stderr
+
+
+def test_compose_refuses_to_start_postgres_off_the_database_host():
+    """The compose file itself must carry the guard, so a stray `docker compose up` on
+    another host cannot open the shared data directory. Its behaviour was checked on
+    both hosts with a throwaway stack (docs/decisions/0006); this pins that it is still
+    there."""
+    text = (ROOT / "docker-compose.yml").read_text()
+    assert "/etc/hostname:/run/host_hostname:ro" in text
+    assert "${ASD_DB_HOST:?" in text
+    assert "exec docker-entrypoint.sh postgres" in text
+
+
+def test_reset_kills_rather_than_stops_stale_containers():
+    """A clean stop writes a checkpoint, which corrupts a directory another live server
+    is using. SIGKILL discards that instance's buffers unwritten."""
+    code = [l for l in (ROOT / "reset_db.sh").read_text().splitlines() if not l.lstrip().startswith("#")]
+    assert not [l for l in code if "docker stop" in l], "reset_db.sh stops containers; it must kill them"

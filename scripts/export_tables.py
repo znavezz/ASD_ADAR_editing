@@ -59,7 +59,7 @@ from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 
 # ── Setup ──
-PROJECT_ROOT = Path(__file__).resolve().parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 logging.basicConfig(
     level=logging.INFO,
@@ -212,7 +212,7 @@ __WHERE__
 
 # Consequence severity ranking, most-severe first. StopGained outranks Splice, matching the
 # rule the analysis actually applies (`New_Consequence` in
-# figures/ver1/00_prep_data.rmd, which tests StopGained first and is inherited
+# figures/prep/00_prep_data.rmd, which tests StopGained first and is inherited
 # by every figure). See docs/decisions/0001-consequence-precedence.md.
 #
 # This previously listed Splice first, mirroring a `variants_rank` constant in pipeline/phase2_db.py
@@ -387,6 +387,13 @@ def extract(v):
                 "alt_aa": _codon_aa(b.get("alt_codon")),
             })
 
+    # Database order follows bystander ids, which parallel inserts do not fix, so two builds
+    # of the same data listed some variants' bystanders differently (docs/decisions/0009).
+    # 5' to 3' along the transcript, the order they are found in the guide: this matches
+    # the published tables everywhere but in the rows whose order was never fixed.
+    minus = gene.get("strand") == "-"
+    bystanders.sort(key=lambda b: _bystander_order(b, minus))
+
     # best neighbor-drill edit (Improve set only); empty for treatable/rescue variants.
     be = _first(v.get("best_edit")) or {}
     be_nes = _first(be.get("neighbor_edit_scores")) or {}
@@ -421,6 +428,15 @@ def extract(v):
         "improve_sift_gain": be_nes.get("improvement"),
         "bystanders": bystanders,
     }
+
+
+def _bystander_order(b: dict[str, object], minus_strand: bool) -> tuple[bool, int, bool, int, str]:
+    """Transcript order: genomic position ascending on a plus-strand gene, descending on a
+    minus-strand one; then CDS position; then the printed tuple, so the order is total and
+    exact duplicates come out the same way every time. Missing positions sort last."""
+    sign = -1 if minus_strand else 1
+    gp, cp = b.get("genomic_position"), b.get("cds_position")
+    return (gp is None, sign * int(gp or 0), cp is None, int(cp or 0), _bystander_tuple(b))
 
 
 def _bystander_tuple(b):

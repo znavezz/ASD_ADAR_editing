@@ -35,8 +35,7 @@ INT_MO   <- asd_intermediate_dir()
 dir.create(INT_DIR,  showWarnings = FALSE, recursive = TRUE)
 dir.create(OUT_MAIN, showWarnings = FALSE, recursive = TRUE)
 
-source(asd_code("ver1", "_helpers.R"))
-source(asd_code("_palette.R"))
+source(asd_code("_theme.R"))
 
 GENE <- Sys.getenv("GENE", unset = "CHD8")
 

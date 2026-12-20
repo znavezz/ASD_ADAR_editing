@@ -10,7 +10,21 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     ports:
       - "${SERVER_HOST}:${POSTGRES_PORT}:5432"
+    # One host only. /private8 is shared, so the same data directory is visible from
+    # every machine, and Postgres's own lock cannot see a server on another host. Two
+    # hosts each bringing this stack up after a reboot ran two servers on the published
+    # database for three weeks (docs/decisions/0006). The container now refuses to start
+    # anywhere but ASD_DB_HOST, before Postgres ever opens the data directory.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        h=$$(cat /run/host_hostname);
+        if [ "$$h" != "${ASD_DB_HOST:?set ASD_DB_HOST in the env file}" ]; then
+        echo "refusing to start: this database runs on ${ASD_DB_HOST}, not on $$h" >&2; exit 1; fi;
+        exec docker-entrypoint.sh postgres
     volumes:
+      - /etc/hostname:/run/host_hostname:ro
       - ${DB_DIR}:/db
       - ${DB_DIR}/postgres:/var/lib/postgresql/data
       - ${DB_DIR}:/csv:ro
