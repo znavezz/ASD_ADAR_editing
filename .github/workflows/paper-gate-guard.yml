@@ -14,11 +14,15 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  issues: read
   statuses: read
 
+# Runs for one pull request queue up; none is cancelled. A cancelled run of a required check
+# blocks the merge until someone re-runs it by hand, which is what applying two labels at once
+# used to cause.
 concurrency:
   group: paper-gate-guard-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   guard:
@@ -39,9 +43,12 @@ jobs:
           REPO: ${{ github.repository }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
+          # Labels and the rebuild status are read now, not taken from the event that started
+          # the run: a re-run of an older event must judge the pull request as it stands.
+          labels=$(gh api "repos/$REPO/issues/$PR/labels" --jq 'map(.name) | join(",")')
           status=$(gh api "repos/$REPO/commits/$HEAD/statuses" \
             --jq '[.[] | select(.context == "paper-gate/rebuild")][0].state // ""')
           python3 scripts/gate/check_pr.py check \
-            --base "$BASE" --head "$HEAD" --labels "$LABELS" --rebuild-status "$status"
+            --base "$BASE" --head "$HEAD" --labels "$labels" --rebuild-status "$status"
