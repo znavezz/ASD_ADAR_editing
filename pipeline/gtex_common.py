@@ -21,21 +21,8 @@ Two things shrink it, and neither changes a stored value:
 Arithmetic stays in float64. float32 would halve the parse but perturb every stored
 TPM, and these values reach a published figure.
 """
-import hashlib
 
 import pandas as pd
-
-
-def ensg_fingerprint(ensg_ids) -> str:
-    """A stable digest of a gene set, so a cache built for another variant set is caught.
-
-    The cached fold covers exactly the genes it was asked for. Reusing it for a
-    different variant set would silently return no expression for the genes the
-    previous run happened not to need, which reads as "not expressed" rather than as
-    an error. Storing this beside the data turns that into a rebuild.
-    """
-    joined = "\n".join(sorted(ensg_ids)).encode()
-    return hashlib.sha256(joined).hexdigest()
 
 
 def aggregate_expression(chunks, tissue_id_by_sample, source_id, wanted_ensg=None):
