@@ -1,5 +1,9 @@
 # Figure legend
 
+**Status: supporting analysis, not a manuscript figure** (docs/decisions/0008). The audited
+draft contains no allele-frequency figure, so this panel is not built by `run_all_figures.R`.
+It is kept complete, with its legend and Methods sentences, in case a reviewer asks.
+
 Text for the manuscript. Everything here was deliberately kept off the plot itself, so the
 panel carries only the data and the legend carries the qualifications.
 
