@@ -97,7 +97,7 @@ The local file that was compared against is identified exactly:
 
 | | |
 |---|---|
-| Path | `~aluguest/.vep/Plugins/CADD/v1.7_GRCh37/whole_genome_SNVs.tsv.gz` |
+| Path | the VEP plugin directory, `CADD/v1.7_GRCh37/whole_genome_SNVs.tsv.gz` (set `CADD_FILE`) |
 | Size | 85,228,947,819 bytes |
 | MD5 (payload) | `fa3ee79df2f509ead49438f60209566d` ✅ matches upstream |
 | MD5 (`.tbi`) | `6bc06b08fd9a521d05d970a06939e52d` ✅ matches upstream |
@@ -108,7 +108,7 @@ agrees on these two files. It does **not** agree on the gnomAD indel tables in t
 directory - irrelevant here, since this analysis is SNV-only and never reads them.
 
 > ⚠️ **A truncated decoy sits one directory up.**
-> `~aluguest/.vep/Plugins/whole_genome_SNVs.tsv.gz` - same filename, 1.37 GB, no `.tbi`, no
+> `<VEP plugins>/whole_genome_SNVs.tsv.gz` - same filename, 1.37 GB, no `.tbi`, no
 > BGZF end-of-file marker. It stops mid-record at chr1:46,933,893, about 1.5% of the genome.
 > Nothing in this repository reads it, and the VEP invocation loads AlphaMissense, Blosum62,
 > LoFtool, MaveDB, NMD and pLI but **not** CADD - so no published number is affected.
