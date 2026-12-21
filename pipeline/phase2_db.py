@@ -2372,19 +2372,10 @@ query FetchVariantsForCADD($offset: Int!, $limit: Int!) {
 }
 """
 
-UPSERT_CADD_SCORES = """
-mutation UpsertCADDScores($objects: [variants_quantitative_scores_insert_input!]!) {
-    insert_variants_quantitative_scores(
-        objects: $objects
-        on_conflict: {
-            constraint: variants_quantitative_scores_pkey
-            update_columns: [quantitative_score_id]
-        }
-    ) {
-        affected_rows
-    }
+CADD_SCORES_ON_CONFLICT = {
+    "constraint": "variants_quantitative_scores_pkey",
+    "update_columns": ["quantitative_score_id"],
 }
-"""
 
 # CADD comes from the published file the Methods names, not from Ensembl REST. The values
 # are the same - all 281,812 scored SNVs agreed exactly on 2026-09-19, and both CADD>=20 and
@@ -2392,30 +2383,21 @@ mutation UpsertCADDScores($objects: [variants_quantitative_scores_insert_input!]
 cadd_runner = cadd_local.tabix_runner()
 logging.info(f"CADD source: {os.environ.get('CADD_FILE', cadd_local.DEFAULT_CADD_FILE)}")
 
-CADD_INSERT_BATCH_SIZE = 1000
 CADD_QUERY_LIMIT = 10000
 
-logging.info(f"Insert batch size: {CADD_INSERT_BATCH_SIZE}")
 logging.info(f"Query limit: {CADD_QUERY_LIMIT}")
 logging.info("=" * 60)
 
 cadd_offset = 0
 cadd_total_processed = 0
 cadd_total_inserted = 0
-cadd_failed_batches = []
 
 try:
     while True:
         logging.info(f"{'─' * 60}")
         logging.info(f"Processing offset {cadd_offset} (limit {CADD_QUERY_LIMIT})")
 
-        try:
-            variants_data = gql(FETCH_VARIANTS_FOR_CADD, {"offset": cadd_offset, "limit": CADD_QUERY_LIMIT})
-            cadd_variants = variants_data["variants"]
-        except Exception as e:
-            logging.error(f"Failed to fetch variants at offset {cadd_offset}: {e}")
-            cadd_failed_batches.append({"offset": cadd_offset, "error": str(e), "type": "fetch"})
-            break
+        cadd_variants = gql(FETCH_VARIANTS_FOR_CADD, {"offset": cadd_offset, "limit": CADD_QUERY_LIMIT})["variants"]
 
         if not cadd_variants:
             logging.info("No more variants to process")
@@ -2475,26 +2457,11 @@ try:
 
         logging.info(f"Prepared {len(score_inserts)} score inserts ({cadd_raw_count} raw, {cadd_phred_count} phred)")
 
-        insert_success_count = 0
-        insert_fail_count = 0
-
-        for i in range(0, len(score_inserts), CADD_INSERT_BATCH_SIZE):
-            chunk = score_inserts[i:i + CADD_INSERT_BATCH_SIZE]
-            try:
-                result = gql(UPSERT_CADD_SCORES, {"objects": chunk})
-                affected = result["insert_variants_quantitative_scores"]["affected_rows"]
-                cadd_total_inserted += affected
-                insert_success_count += 1
-                logging.info(f"  Insert batch {insert_success_count}: ✓ {affected} scores")
-            except Exception as e:
-                insert_fail_count += 1
-                logging.error(f"  Insert batch failed: {str(e)[:100]}")
-                cadd_failed_batches.append({
-                    "offset": cadd_offset,
-                    "insert_batch_start": i,
-                    "error": str(e),
-                    "type": "insert"
-                })
+        # One transaction per query batch, through nested_insert like the loading loops.
+        # A failure here is raised, not noted: a run with scores missing must not finish.
+        affected = NESTED.insert("variants_quantitative_scores", score_inserts, CADD_SCORES_ON_CONFLICT)
+        cadd_total_inserted += affected
+        logging.info(f"  Inserted: ✓ {affected} scores")
 
         cadd_total_processed += len(cadd_variants)
         cadd_offset += CADD_QUERY_LIMIT
@@ -2503,21 +2470,12 @@ try:
 
 except KeyboardInterrupt:
     logging.warning("⚠️  CADD process interrupted by user")
-except Exception as e:
-    logging.error(f"⚠️  Unexpected error during CADD population: {e}", exc_info=True)
 
 logging.info(f"{'=' * 60}")
 logging.info("CADD SCORE POPULATION COMPLETE")
 logging.info(f"{'=' * 60}")
 logging.info(f"Total variants processed: {cadd_total_processed:,}")
 logging.info(f"Total CADD scores inserted: {cadd_total_inserted:,}")
-logging.info(f"Failed batches: {len(cadd_failed_batches)}")
-
-if cadd_failed_batches:
-    logging.warning("⚠️  FAILED BATCHES:")
-    for i, batch in enumerate(cadd_failed_batches, 1):
-        logging.warning(f"{i}. Type: {batch['type']}, Offset: {batch.get('offset')}, Error: {batch['error'][:100]}")
-
 logging.info(f"{'=' * 60}")
 
 
