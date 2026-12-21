@@ -52,6 +52,7 @@ from typing import Optional, Tuple
 
 from gtex_common import aggregate_expression, read_tpm_chunks
 import cadd_local
+import nested_insert
 
 df_varicarta = hp.load_vcf(VARICARTA_PATH)
 df_varicarta_expanded = hp.parse_info_column(df_varicarta)
@@ -497,31 +498,27 @@ query FetchStaging($last_id: bigint!, $limit: Int!) {
   }
 }
 """
-MUTATION_INGEST_BATCH = """
-mutation IngestBatch($objects: [variants_insert_input!]!) {
-  insert_variants(
-    objects: $objects
-    on_conflict: {
-      constraint: variants_coordinate_id_ref_alt_key
-      update_columns: [ref_validated]
-    }
-  ) {
-    affected_rows
-    returning { id }
-  }
+# The two loading loops build the same nested objects they always did, and hand them to
+# nested_insert, which performs Hasura's single-row upserts inside the database instead of
+# through a mutation: same rows, same order, same ids (docs/decisions/0017, issue #30).
+NESTED = nested_insert.Writer(
+    nested_insert.Catalog.load(PROJECT_ROOT / "db" / "hasura_metadata.json", PROJECT_ROOT / "db" / "schema.sql"),
+    POSTGRES_DOCKER_CONTAINER, POSTGRES_USER, POSTGRES_DB,
+)
+INGEST_ON_CONFLICT = {
+    "constraint": "variants_coordinate_id_ref_alt_key",
+    "update_columns": ["ref_validated"],
 }
-"""
 
 
 logging.info(f"Start insering db from staging varicarta table")
 
 genome_build_id = 1  # hg19
 READ_BATCH_SIZE = 5000      # rows fetched from staging per GraphQL query
-WRITE_BATCH_SIZE = 500     # how many variants per insert mutation (<= READ_BATCH_SIZE)
+WRITE_BATCH_SIZE = 5000     # how many variants per transaction (<= READ_BATCH_SIZE)
 
 last_id = 0
 total_ok = 0
-errors = []
 
 while True:
     # 1) fetch a batch from staging
@@ -537,10 +534,8 @@ while True:
     for i in range(0, len(rows), WRITE_BATCH_SIZE):
         chunk = rows[i : i + WRITE_BATCH_SIZE]
         variant_objects = []
-        staging_ids = []
 
         for row in chunk:
-            staging_ids.append(row["id"])
             last_id = row["id"]
             alt = row["alt"]
             if '/' in alt:
@@ -674,22 +669,13 @@ while True:
 
             variant_objects.append(variant_obj)
 
-        # 2) write this chunk in one mutation
-        try:
-            result = gql(MUTATION_INGEST_BATCH, {"objects": variant_objects})
-            inserted = result["insert_variants"]["returning"]
-            total_ok += len(inserted)
-        except Exception as e:
-            # log batch error (you can also fall back to row-by-row here if you like)
-            errors.append({
-                "staging_ids": staging_ids,
-                "error": str(e),
-            })
+        # 2) write this chunk in one transaction; an error stops the run
+        NESTED.insert("variants", variant_objects, INGEST_ON_CONFLICT)
+        total_ok += len(variant_objects)
 
-    logging.info(f"Processed up to staging id={last_id}, ok={total_ok}, errors={len(errors)}")
+    logging.info(f"Processed up to staging id={last_id}, ok={total_ok}")
 
-logging.info(f"DONE. Total OK: {total_ok}, Errors: {len(errors)}")
-logging.info(errors)
+logging.info(f"DONE. Total OK: {total_ok}")
 
 
 GET_DOMAINS = """
@@ -947,19 +933,14 @@ query FetchVepGenesDistinct($last_id: bigint!, $limit: Int!) {
 }
 """
 
-UPSERT_VARIANTS_FULL_BATCH = """
-mutation UpsertVariantsFullBatch($objects: [variants_insert_input!]!) {
-  insert_variants(
-    objects: $objects
-    on_conflict: {
-      constraint: variants_coordinate_id_ref_alt_key
-      update_columns: [ref_validated class nmd_escaping_variant created_at rs_id ref_codon_id alt_codon_id position_in_codon cdna_position cds_position protein_position exon intron gene_ensg]
-    }
-  ) {
-    affected_rows
-  }
+FULL_UPSERT_ON_CONFLICT = {
+    "constraint": "variants_coordinate_id_ref_alt_key",
+    "update_columns": [
+        "ref_validated", "class", "nmd_escaping_variant", "created_at", "rs_id", "ref_codon_id",
+        "alt_codon_id", "position_in_codon", "cdna_position", "cds_position", "protein_position",
+        "exon", "intron", "gene_ensg",
+    ],
 }
-"""
 
 
 
@@ -1208,12 +1189,11 @@ def chunked(seq, n):
         yield seq[i:i+n]
 
 BATCH_READ   = 5000
-BATCH_INSERT = 500
+BATCH_INSERT = 5000
 
 last_id = 0
 total_variants = 0
 batch_idx = 0
-errors = []
 total_ok = 0
 
 t0_global = time.time()
@@ -1241,10 +1221,8 @@ while True:
     for i in range(0, len(rows), BATCH_INSERT):
         chunk = rows[i : i + BATCH_INSERT]
         variant_objects = []
-        staging_ids = []
 
         for row in chunk:
-            staging_ids.append(row["id"])
             last_id = row["id"]
 
             chrom, start, ref, alt = row["uploaded_variation"].split(":")
@@ -1737,26 +1715,12 @@ while True:
 
             variant_objects.append(variant_obj)
 
-        # 2) write this chunk in one mutation
-        try:
-            result = gql(UPSERT_VARIANTS_FULL_BATCH, {"objects": variant_objects})
-            inserted = result["insert_variants"]
-            total_ok += inserted.get("affected_rows", 0)
+        # 2) write this chunk in one transaction; an error stops the run
+        total_ok += NESTED.insert("variants", variant_objects, FULL_UPSERT_ON_CONFLICT)
 
-        except Exception as e:
-            # log batch error (you can also fall back to row-by-row here if you like)
-            errors.append({
-                "staging_ids": staging_ids,
-                "error": str(e),
-            })
+    logging.info(f"Processed up to staging id={last_id}, ok={total_ok}")
 
-    logging.info(f"Processed up to staging id={last_id}, ok={total_ok}, errors={len(errors)}")
-
-logging.info(f"DONE. Total OK: {total_ok}, Errors: {len(errors)}")
-
-logging.info(f"Total errors: {len(errors)}")
-for err in errors[:20]:  # show first 20
-    logging.info(f"  staging_ids: {err['staging_ids'][:3]}...  error: {err['error'][:300]}")
+logging.info(f"DONE. Total OK: {total_ok}")
 
 VARIANTS_COUNT = """
 query VariantsCount {
