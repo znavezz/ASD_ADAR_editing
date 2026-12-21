@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# post_status.sh NAME [--figures-verified "how"]      report a passed run to GitHub
+# post_status.sh --same-as OLD_SHA NEW_SHA            carry a passed run to a later commit
+#
+# Posts the commit status `paper-gate/rebuild` = success, which the paper gate requires before
+# a pull request that changes code, inputs or frozen values may merge (docs/decisions/0015).
+# Only ever posts success, and only when compare_run.sh passed for exactly that commit, or when
+# NEW_SHA differs from an already-passed OLD_SHA in nothing a rebuild depends on.
+#
+# compare_run.sh does not rebuild the figures. If the commit changes figures/, say how the
+# figures were verified with --figures-verified; the text is recorded in the status.
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
+CONTEXT=paper-gate/rebuild
+cd "$CODE"
+repo=$(gh repo view --json nameWithOwner -q .nameWithOwner)
+state_of() { gh api "repos/$repo/commits/$1/statuses" --jq "[.[] | select(.context == \"$CONTEXT\")][0].state // \"\""; }
+post() {   # SHA DESCRIPTION
+  gh api -X POST "repos/$repo/statuses/$1" -f state=success -f context="$CONTEXT" -f description="${2:0:140}" > /dev/null
+  echo "posted $CONTEXT = success on ${1:0:7}: $2"
+  local branch run
+  branch=$(gh pr list --state open --search "$1" --json headRefName -q '.[0].headRefName' 2>/dev/null || true)
+  run=$([[ -n "$branch" ]] && gh run list --workflow paper-gate-guard.yml --branch "$branch" --limit 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
+  if [[ -n "$run" ]] && gh run rerun "$run" > /dev/null 2>&1; then echo "guard check re-run requested for $branch"
+  else echo "now re-run the guard check from the pull request page"; fi
+}
+
+if [[ "${1:-}" == --same-as ]]; then
+  [[ $# -eq 3 ]] || { echo "usage: $0 --same-as OLD_SHA NEW_SHA" >&2; exit 2; }
+  old=$(git rev-parse "$2") new=$(git rev-parse "$3")
+  [[ "$(state_of "$old")" == success ]] || { echo "${old:0:7} has no successful $CONTEXT status" >&2; exit 1; }
+  "$VERIFY_PYTHON" scripts/gate/check_pr.py same-rebuild-inputs "$old" "$new" \
+    || { echo "${new:0:7} differs from ${old:0:7} in what a rebuild depends on: rebuild it" >&2; exit 1; }
+  post "$new" "same rebuild inputs as ${old:0:7}, which passed"
+  exit 0
+fi
+
+[[ $# -ge 1 ]] || { echo "usage: $0 NAME [--figures-verified \"how\"]" >&2; exit 2; }
+NAME=$1 figures=""
+[[ "${2:-}" == --figures-verified ]] && figures=${3:?say how the figures were verified}
+V=$VERIFY_ROOT/$NAME
+[[ -f "$V/verdict.json" ]] || { echo "$NAME: no verdict.json; run compare_run.sh first" >&2; exit 1; }
+sha=$(git -C "$V/code" rev-parse HEAD)
+git -C "$V/code" diff --quiet HEAD || { echo "$NAME: tracked files in the run's checkout were modified; the run does not attest $sha" >&2; exit 1; }
+"$VERIFY_PYTHON" - "$V/verdict.json" "$sha" <<'PY' || { echo "$NAME: the run did not pass for this commit" >&2; exit 1; }
+import json
+import sys
+verdict = json.load(open(sys.argv[1]))
+sys.exit(0 if verdict["passed"] and verdict["sha"] == sys.argv[2] else 1)
+PY
+base=$(git merge-base origin/main "$sha")
+if [[ -n "$(git diff --name-only "$base" "$sha" -- figures/ ':(exclude)figures/**/*.md' ':(exclude)figures/*.md')" && -z "$figures" ]]; then
+  echo "$NAME: this commit changes figures/, which the rebuild does not check. Verify the figures and pass --figures-verified \"how\"" >&2
+  exit 1
+fi
+post "$sha" "rebuild $NAME reproduces the oracle and TableS1-S3${figures:+; figures: $figures}"

@@ -49,10 +49,10 @@ from datetime import datetime
 import requests
 import pandas as pd
 from typing import Optional, Tuple
-from joblib import dump, load
 
-from gtex_common import aggregate_expression, ensg_fingerprint, read_tpm_chunks
+from gtex_common import aggregate_expression, read_tpm_chunks
 import cadd_local
+import nested_insert
 
 df_varicarta = hp.load_vcf(VARICARTA_PATH)
 df_varicarta_expanded = hp.parse_info_column(df_varicarta)
@@ -498,31 +498,27 @@ query FetchStaging($last_id: bigint!, $limit: Int!) {
   }
 }
 """
-MUTATION_INGEST_BATCH = """
-mutation IngestBatch($objects: [variants_insert_input!]!) {
-  insert_variants(
-    objects: $objects
-    on_conflict: {
-      constraint: variants_coordinate_id_ref_alt_key
-      update_columns: [ref_validated]
-    }
-  ) {
-    affected_rows
-    returning { id }
-  }
+# The two loading loops build the same nested objects they always did, and hand them to
+# nested_insert, which performs Hasura's single-row upserts inside the database instead of
+# through a mutation: same rows, same order, same ids (docs/decisions/0017, issue #30).
+NESTED = nested_insert.Writer(
+    nested_insert.Catalog.load(PROJECT_ROOT / "db" / "hasura_metadata.json", PROJECT_ROOT / "db" / "schema.sql"),
+    POSTGRES_DOCKER_CONTAINER, POSTGRES_USER, POSTGRES_DB,
+)
+INGEST_ON_CONFLICT = {
+    "constraint": "variants_coordinate_id_ref_alt_key",
+    "update_columns": ["ref_validated"],
 }
-"""
 
 
 logging.info(f"Start insering db from staging varicarta table")
 
 genome_build_id = 1  # hg19
 READ_BATCH_SIZE = 5000      # rows fetched from staging per GraphQL query
-WRITE_BATCH_SIZE = 500     # how many variants per insert mutation (<= READ_BATCH_SIZE)
+WRITE_BATCH_SIZE = 5000     # how many variants per transaction (<= READ_BATCH_SIZE)
 
 last_id = 0
 total_ok = 0
-errors = []
 
 while True:
     # 1) fetch a batch from staging
@@ -538,10 +534,8 @@ while True:
     for i in range(0, len(rows), WRITE_BATCH_SIZE):
         chunk = rows[i : i + WRITE_BATCH_SIZE]
         variant_objects = []
-        staging_ids = []
 
         for row in chunk:
-            staging_ids.append(row["id"])
             last_id = row["id"]
             alt = row["alt"]
             if '/' in alt:
@@ -675,22 +669,13 @@ while True:
 
             variant_objects.append(variant_obj)
 
-        # 2) write this chunk in one mutation
-        try:
-            result = gql(MUTATION_INGEST_BATCH, {"objects": variant_objects})
-            inserted = result["insert_variants"]["returning"]
-            total_ok += len(inserted)
-        except Exception as e:
-            # log batch error (you can also fall back to row-by-row here if you like)
-            errors.append({
-                "staging_ids": staging_ids,
-                "error": str(e),
-            })
+        # 2) write this chunk in one transaction; an error stops the run
+        NESTED.insert("variants", variant_objects, INGEST_ON_CONFLICT)
+        total_ok += len(variant_objects)
 
-    logging.info(f"Processed up to staging id={last_id}, ok={total_ok}, errors={len(errors)}")
+    logging.info(f"Processed up to staging id={last_id}, ok={total_ok}")
 
-logging.info(f"DONE. Total OK: {total_ok}, Errors: {len(errors)}")
-logging.info(errors)
+logging.info(f"DONE. Total OK: {total_ok}")
 
 
 GET_DOMAINS = """
@@ -879,25 +864,12 @@ def build_gtex_expr_by_ensg_fast(sample_attributes_df, wanted_ensg):
     )
 
 
-cache_file = os.path.join(DB_DIR, "gtex_expr_by_ensg_cache.joblib")
-
-# The cache covers exactly the genes the run that built it asked for, so it is stamped
-# with a digest of that gene set. A cache from a different variant set would otherwise
-# return nothing for the genes it happens not to hold, which reads as "not expressed"
-# rather than as a miss.
-wanted_ensg = gtex_genes_of_interest()
-fingerprint = ensg_fingerprint(wanted_ensg)
-
-cached = load(cache_file) if os.path.exists(cache_file) else None
-if isinstance(cached, dict) and cached.get("ensg_fingerprint") == fingerprint:
-    gtex_expr_by_ensg = cached["expr"]
-    logging.info(f"✓ Loaded from cache: {len(gtex_expr_by_ensg):,} genes")
-else:
-    if cached is not None:
-        logging.info("GTEx cache was built for a different gene set - rebuilding")
-    gtex_expr_by_ensg = build_gtex_expr_by_ensg_fast(sample_attributes_df, wanted_ensg)
-    dump({"ensg_fingerprint": fingerprint, "expr": gtex_expr_by_ensg}, cache_file, compress=3)
-    logging.info(f"✓ Saved cache to {cache_file}: {len(gtex_expr_by_ensg):,} genes")
+# Computed on every run. There used to be a joblib cache in DB_DIR, from when this read
+# cost six hours; the chunked fold takes about five minutes, so the cache saved under 2%
+# of the stage while needing a gene-set fingerprint to stop a cache built for another
+# variant set from reading as "not expressed" (docs/decisions/0005).
+gtex_expr_by_ensg = build_gtex_expr_by_ensg_fast(sample_attributes_df, gtex_genes_of_interest())
+logging.info(f"✓ GTEx expression folded: {len(gtex_expr_by_ensg):,} genes")
 
 
 FETCH_VEP_DATA = """
@@ -961,19 +933,14 @@ query FetchVepGenesDistinct($last_id: bigint!, $limit: Int!) {
 }
 """
 
-UPSERT_VARIANTS_FULL_BATCH = """
-mutation UpsertVariantsFullBatch($objects: [variants_insert_input!]!) {
-  insert_variants(
-    objects: $objects
-    on_conflict: {
-      constraint: variants_coordinate_id_ref_alt_key
-      update_columns: [ref_validated class nmd_escaping_variant created_at rs_id ref_codon_id alt_codon_id position_in_codon cdna_position cds_position protein_position exon intron gene_ensg]
-    }
-  ) {
-    affected_rows
-  }
+FULL_UPSERT_ON_CONFLICT = {
+    "constraint": "variants_coordinate_id_ref_alt_key",
+    "update_columns": [
+        "ref_validated", "class", "nmd_escaping_variant", "created_at", "rs_id", "ref_codon_id",
+        "alt_codon_id", "position_in_codon", "cdna_position", "cds_position", "protein_position",
+        "exon", "intron", "gene_ensg",
+    ],
 }
-"""
 
 
 
@@ -1222,12 +1189,11 @@ def chunked(seq, n):
         yield seq[i:i+n]
 
 BATCH_READ   = 5000
-BATCH_INSERT = 500
+BATCH_INSERT = 5000
 
 last_id = 0
 total_variants = 0
 batch_idx = 0
-errors = []
 total_ok = 0
 
 t0_global = time.time()
@@ -1255,10 +1221,8 @@ while True:
     for i in range(0, len(rows), BATCH_INSERT):
         chunk = rows[i : i + BATCH_INSERT]
         variant_objects = []
-        staging_ids = []
 
         for row in chunk:
-            staging_ids.append(row["id"])
             last_id = row["id"]
 
             chrom, start, ref, alt = row["uploaded_variation"].split(":")
@@ -1751,26 +1715,12 @@ while True:
 
             variant_objects.append(variant_obj)
 
-        # 2) write this chunk in one mutation
-        try:
-            result = gql(UPSERT_VARIANTS_FULL_BATCH, {"objects": variant_objects})
-            inserted = result["insert_variants"]
-            total_ok += inserted.get("affected_rows", 0)
+        # 2) write this chunk in one transaction; an error stops the run
+        total_ok += NESTED.insert("variants", variant_objects, FULL_UPSERT_ON_CONFLICT)
 
-        except Exception as e:
-            # log batch error (you can also fall back to row-by-row here if you like)
-            errors.append({
-                "staging_ids": staging_ids,
-                "error": str(e),
-            })
+    logging.info(f"Processed up to staging id={last_id}, ok={total_ok}")
 
-    logging.info(f"Processed up to staging id={last_id}, ok={total_ok}, errors={len(errors)}")
-
-logging.info(f"DONE. Total OK: {total_ok}, Errors: {len(errors)}")
-
-logging.info(f"Total errors: {len(errors)}")
-for err in errors[:20]:  # show first 20
-    logging.info(f"  staging_ids: {err['staging_ids'][:3]}...  error: {err['error'][:300]}")
+logging.info(f"DONE. Total OK: {total_ok}")
 
 VARIANTS_COUNT = """
 query VariantsCount {
@@ -1926,8 +1876,6 @@ mutation UpsertClinSigScores($objects: [variants_qualitative_scores_insert_input
 }
 """
 
-BATCH_READ = 5000
-BATCH_INSERT = 500
 
 # 🔄 RESUMABILITY: Change this to resume from a specific ID if interrupted
 START_FROM_ID = 0  # Set to last processed ID to resume
@@ -2094,19 +2042,6 @@ if total_clinvar_scores > 0:
 
 
 
-UPSERT_SOURCE = """
-mutation UpsertSource($obj: sources_insert_input!) {
-  insert_sources(
-    objects: [$obj],
-    on_conflict: {
-    constraint: sources_name_release_key, 
-    update_columns: [name]
-    }
-  ) {
-    returning { id name url description release}
-  }
-}
-"""
 
 # 1) source: Ensembl
 sfari = gql(UPSERT_SOURCE, {"obj": {"name": "SFARI Gene", "url": "https://gene.sfari.org/", "description": "SFARI Gene utilizes a systems biology approach, linking information on autism candidate genes within its original “Human Gene” module to corresponding data from a diverse array of supplementary data modules. ASD risk genes are then scored using a set of annotation rules developed in consultation with an external advisory board and classified into specific categories based on the evidence supporting their link to autism."}})["insert_sources"]["returning"][0]
@@ -2437,19 +2372,10 @@ query FetchVariantsForCADD($offset: Int!, $limit: Int!) {
 }
 """
 
-UPSERT_CADD_SCORES = """
-mutation UpsertCADDScores($objects: [variants_quantitative_scores_insert_input!]!) {
-    insert_variants_quantitative_scores(
-        objects: $objects
-        on_conflict: {
-            constraint: variants_quantitative_scores_pkey
-            update_columns: [quantitative_score_id]
-        }
-    ) {
-        affected_rows
-    }
+CADD_SCORES_ON_CONFLICT = {
+    "constraint": "variants_quantitative_scores_pkey",
+    "update_columns": ["quantitative_score_id"],
 }
-"""
 
 # CADD comes from the published file the Methods names, not from Ensembl REST. The values
 # are the same - all 281,812 scored SNVs agreed exactly on 2026-09-19, and both CADD>=20 and
@@ -2457,30 +2383,21 @@ mutation UpsertCADDScores($objects: [variants_quantitative_scores_insert_input!]
 cadd_runner = cadd_local.tabix_runner()
 logging.info(f"CADD source: {os.environ.get('CADD_FILE', cadd_local.DEFAULT_CADD_FILE)}")
 
-CADD_INSERT_BATCH_SIZE = 1000
 CADD_QUERY_LIMIT = 10000
 
-logging.info(f"Insert batch size: {CADD_INSERT_BATCH_SIZE}")
 logging.info(f"Query limit: {CADD_QUERY_LIMIT}")
 logging.info("=" * 60)
 
 cadd_offset = 0
 cadd_total_processed = 0
 cadd_total_inserted = 0
-cadd_failed_batches = []
 
 try:
     while True:
         logging.info(f"{'─' * 60}")
         logging.info(f"Processing offset {cadd_offset} (limit {CADD_QUERY_LIMIT})")
 
-        try:
-            variants_data = gql(FETCH_VARIANTS_FOR_CADD, {"offset": cadd_offset, "limit": CADD_QUERY_LIMIT})
-            cadd_variants = variants_data["variants"]
-        except Exception as e:
-            logging.error(f"Failed to fetch variants at offset {cadd_offset}: {e}")
-            cadd_failed_batches.append({"offset": cadd_offset, "error": str(e), "type": "fetch"})
-            break
+        cadd_variants = gql(FETCH_VARIANTS_FOR_CADD, {"offset": cadd_offset, "limit": CADD_QUERY_LIMIT})["variants"]
 
         if not cadd_variants:
             logging.info("No more variants to process")
@@ -2540,26 +2457,11 @@ try:
 
         logging.info(f"Prepared {len(score_inserts)} score inserts ({cadd_raw_count} raw, {cadd_phred_count} phred)")
 
-        insert_success_count = 0
-        insert_fail_count = 0
-
-        for i in range(0, len(score_inserts), CADD_INSERT_BATCH_SIZE):
-            chunk = score_inserts[i:i + CADD_INSERT_BATCH_SIZE]
-            try:
-                result = gql(UPSERT_CADD_SCORES, {"objects": chunk})
-                affected = result["insert_variants_quantitative_scores"]["affected_rows"]
-                cadd_total_inserted += affected
-                insert_success_count += 1
-                logging.info(f"  Insert batch {insert_success_count}: ✓ {affected} scores")
-            except Exception as e:
-                insert_fail_count += 1
-                logging.error(f"  Insert batch failed: {str(e)[:100]}")
-                cadd_failed_batches.append({
-                    "offset": cadd_offset,
-                    "insert_batch_start": i,
-                    "error": str(e),
-                    "type": "insert"
-                })
+        # One transaction per query batch, through nested_insert like the loading loops.
+        # A failure here is raised, not noted: a run with scores missing must not finish.
+        affected = NESTED.insert("variants_quantitative_scores", score_inserts, CADD_SCORES_ON_CONFLICT)
+        cadd_total_inserted += affected
+        logging.info(f"  Inserted: ✓ {affected} scores")
 
         cadd_total_processed += len(cadd_variants)
         cadd_offset += CADD_QUERY_LIMIT
@@ -2568,21 +2470,12 @@ try:
 
 except KeyboardInterrupt:
     logging.warning("⚠️  CADD process interrupted by user")
-except Exception as e:
-    logging.error(f"⚠️  Unexpected error during CADD population: {e}", exc_info=True)
 
 logging.info(f"{'=' * 60}")
 logging.info("CADD SCORE POPULATION COMPLETE")
 logging.info(f"{'=' * 60}")
 logging.info(f"Total variants processed: {cadd_total_processed:,}")
 logging.info(f"Total CADD scores inserted: {cadd_total_inserted:,}")
-logging.info(f"Failed batches: {len(cadd_failed_batches)}")
-
-if cadd_failed_batches:
-    logging.warning("⚠️  FAILED BATCHES:")
-    for i, batch in enumerate(cadd_failed_batches, 1):
-        logging.warning(f"{i}. Type: {batch['type']}, Offset: {batch.get('offset')}, Error: {batch['error'][:100]}")
-
 logging.info(f"{'=' * 60}")
 
 
@@ -2615,7 +2508,7 @@ logging.info(f"Found {len(missing_sift_variants)} SNV missense variants without 
 
 # ── Step 2: Query VEP API for SIFT scores ──
 
-VEP_SERVER = "https://grch37.rest.ensembl.org"
+VEP_SERVER = os.environ["GRCH37_VEP_SERVER"]   # same variable phase 3 reads
 VEP_HGVS_EXT = "/vep/human/hgvs"
 VEP_SIFT_PARAMS = "?SIFT=b&pick=1"  # b = both prediction and score
 VEP_HEADERS = {"Content-Type": "application/json", "Accept": "application/json"}
