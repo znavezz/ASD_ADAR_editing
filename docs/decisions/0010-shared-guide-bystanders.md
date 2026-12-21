@@ -1,7 +1,6 @@
 # Decision 0010: every variant on a shared guide keeps its own bystanders
 
-**Date:** 2026-12-10 · **Status:** proposed: moves published numbers, awaiting the authors ·
-**Decided by:** -
+**Date:** 2026-12-10 · **Status:** accepted by the author on 2026-12-21 · **Decided by:** the author
 
 ## The defect
 
@@ -48,12 +47,35 @@ Supplementary-table rows whose content changes, bystander count published -> fix
 In the database: the 694 duplicate bystanders are gone, 692 bystanders that were missing exist,
 and every published bystander is still matched by content.
 
-## What is not done, deliberately
+## Accepted: what changed with it
 
-The oracle's expectations (`queries.txt`, `counts.json`, `verify_counts.DERIVED_STATS`) and the
-artifact checksums still hold the published values, so `verify_counts.py verify` fails against a
-database built with this fix. They change only if the authors accept the corrected numbers, in
-the same change as the manuscript text that quotes them, with this record as the reason.
+The author accepted the corrected values on 2026-12-21, so the record of what the manuscript
+reports now holds them. Every one was produced by a rebuild from an empty database with this
+fix (2026-12-21), not edited in:
+
+| Where | Published | Now |
+|---|---|---|
+| `TreatableVariants_NoDeleteriousBystander` (`queries.txt`, `counts.json`, the published-counts test) | 891 | 889 |
+| `NonG2A_StopGained_Pass_NoDeleteriousBystander` (`queries.txt`, `counts.json`) | 404 | 403 |
+| `NonG2A_StopGained_ZeroOffTarget_NoDeleteriousBystander` (`queries.txt`, `counts.json`) | 315 | 314 |
+| `verify_counts.DERIVED_STATS`, adenosines per variant, SD | 2.30 | 2.29 (computed 2.2934) |
+| `verify_counts.DERIVED_STATS`, deleterious bystanders per variant, SD | 1.47 | 1.46 (computed 1.4637) |
+| `verify_counts.DERIVED_STATS`, variants without a deleterious bystander | 891 | 889 |
+| Checksums of `TableS1_Fixable_variants.csv`, `TableS2_Rescue_variants.csv`, `TableS3_Missense_optimization_variants.csv` | | regenerated; the ten rows listed above differ |
+
+No other count moved: the rebuild's oracle differed from the published baseline in exactly
+these values.
+
+## What this makes necessary, and is not done here
+
+- **The published database still holds the defect.** It is read-only and was built before the
+  fix, so once this is on `main` the oracle disagrees with it in exactly the values above. A
+  database rebuilt from the merged code has to take its place as the published one. That is the
+  author's decision and a separate step.
+- **`Output/TableS1-S3` and the figure that states the 37%** (Results, Figure 1F) have to be
+  regenerated from that database.
+- **The manuscript text** still states 891 and 404. The tracker's manuscript milestone lists
+  each value to update.
 
 ## Rejected
 

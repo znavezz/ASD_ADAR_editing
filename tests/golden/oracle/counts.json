@@ -1,6 +1,6 @@
 {
   "hasura_url": "http://127.0.0.1:8789/v1/graphql",
-  "queries_sha256": "a865c69ec81cd98e522db8c12b48390dd794815d97de34e4943adc0ea110d115",
+  "queries_sha256": "fe8192ade4ab8559cac52b784f321c6b900e630a6832a9be8038d0ad9da1ec86",
   "results": {
     "CHD8_Breakdown": {
       "counts": {
@@ -13,7 +13,7 @@
         "CHD8_NonG2A_StopGained": 40,
         "CHD8_Variants": 156
       },
-      "line": 736,
+      "line": 740,
       "query_sha1": "8aabba7bcb5fcb4c1a641dfd9eb39a78df1ab7f1"
     },
     "ClinVar_Pathogenic_SFARI1": {
@@ -25,16 +25,18 @@
         "Pathogenic_SFARI1": 606,
         "Pathogenic_SFARI1_G2A": 138
       },
-      "line": 693,
-      "query_sha1": "e54ae81c39ee576c394a5e2f11433bca442b8a70"
+      "line": 697,
+      "query_sha1": "f3fe675916e26ed4a1b9596b7133acbb76f0ef92"
     },
     "DistinctSubjects_AnyEditingClass": {
       "counts": {
         "DistinctSubjects_AnyEditingClass": 4644
       },
-      "expect": {},
-      "line": 512,
-      "query_sha1": "421ffae42a4e2a9df35e825fc7981e638cc668b0"
+      "expect": {
+        "None": 4644
+      },
+      "line": 515,
+      "query_sha1": "bdb15c87b2c8e1804f92569bf0a79609885bdf21"
     },
     "GnomadAF_DirectRepair": {
       "counts": {
@@ -55,7 +57,7 @@
         "Absent": 1058,
         "Total": 2421
       },
-      "line": 568,
+      "line": 572,
       "query_sha1": "4c4fd50ae20efe8c5a9149cdff94d331c2550b23"
     },
     "GnomadAF_MissenseOptimization": {
@@ -77,7 +79,7 @@
         "Absent": 93,
         "Total": 158
       },
-      "line": 632,
+      "line": 636,
       "query_sha1": "9047d56e7ceba0da6a50b8b70df2266c33495226"
     },
     "GnomadAF_NonsenseRescue": {
@@ -99,7 +101,7 @@
         "Absent": 669,
         "Total": 894
       },
-      "line": 600,
+      "line": 604,
       "query_sha1": "0055b4e851a9aaecf547d3d69320feebd1c719f5"
     },
     "ImproveAnalysis": {
@@ -115,7 +117,7 @@
         "NonG2A_Missense_Improve": 158,
         "NonG2A_Missense_Improve_Simple": 360
       },
-      "line": 306,
+      "line": 310,
       "query_sha1": "313ebb49ae959fea589eeaa610e30fe6c8b0608d"
     },
     "ImproveSubjects": {
@@ -125,7 +127,7 @@
       "expect": {
         "NonG2A_Missense_Improve_Subjects": 201
       },
-      "line": 408,
+      "line": 412,
       "query_sha1": "80ecd57383fefc5430d5b086c2512ea515e44344"
     },
     "NonG2A_StopGained_0offTarget_Pass": {
@@ -135,7 +137,7 @@
       "expect": {
         "NonG2A_StopGained_Pass": 681
       },
-      "line": 177,
+      "line": 181,
       "query_sha1": "2ca4ddf01790a362fbcefc63a19dbad2c7dc3a28"
     },
     "NonG2A_StopGained_Pass": {
@@ -145,18 +147,18 @@
       "expect": {
         "NonG2A_StopGained_Pass": 894
       },
-      "line": 146,
+      "line": 150,
       "query_sha1": "1a74250176543d8f94715e885112b2c244474269"
     },
     "NonG2A_StopGained_Pass_NoDeleteriousBystander": {
       "counts": {
-        "NonG2A_StopGained_Pass_NoDeleteriousBystander": 404
+        "NonG2A_StopGained_Pass_NoDeleteriousBystander": 403
       },
       "expect": {
-        "None": 404
+        "None": 403
       },
-      "line": 223,
-      "query_sha1": "120f65f080231f90f59390c6cab2bb54adfd43ac"
+      "line": 227,
+      "query_sha1": "e8a0dab674e57813cc7a9b0c62d9169c6de865df"
     },
     "NonG2A_StopGained_Pass_Subjects": {
       "counts": {
@@ -165,18 +167,18 @@
       "expect": {
         "NonG2A_StopGained_Pass_Subjects": 1417
       },
-      "line": 277,
+      "line": 281,
       "query_sha1": "f36542f4a43c87d57f807ed8a662123b4d955014"
     },
     "NonG2A_StopGained_ZeroOffTarget_NoDeleteriousBystander": {
       "counts": {
-        "NonG2A_StopGained_ZeroOffTarget_NoDeleteriousBystander": 315
+        "NonG2A_StopGained_ZeroOffTarget_NoDeleteriousBystander": 314
       },
       "expect": {
-        "None": 315
+        "None": 314
       },
-      "line": 250,
-      "query_sha1": "41be26bc496f22038e51a5a164a81e21a728a221"
+      "line": 254,
+      "query_sha1": "028b079bed58675ba03bc4c75d8e4700ab070636"
     },
     "TreatableSubjects": {
       "counts": {
@@ -185,23 +187,23 @@
       "expect": {
         "TreatableSubjects": 3166
       },
-      "line": 99,
+      "line": 103,
       "query_sha1": "2061c3ae1b932f4de6cd188ecfdf82eb22cdbafc"
     },
     "TreatableVariants": {
-      "line": 444,
+      "line": 448,
       "query_sha1": "496927ce6c91ed987a3a62e6a60d12845b798cb5",
       "skipped": "requires variables"
     },
     "TreatableVariants_NoDeleteriousBystander": {
       "counts": {
-        "TreatableVariants_NoDeleteriousBystander": 891
+        "TreatableVariants_NoDeleteriousBystander": 889
       },
       "expect": {
-        "TreatableVariants_NoDeleteriousBystander": 891
+        "TreatableVariants_NoDeleteriousBystander": 889
       },
-      "line": 123,
-      "query_sha1": "de90b453cf64bae132e6e2ddba18a0094b5b82e0"
+      "line": 127,
+      "query_sha1": "f888c2c5ef74c352bcf795119eed85501c059906"
     },
     "TreatableVariants_NoOffTarget": {
       "counts": {
@@ -210,7 +212,7 @@
       "expect": {
         "TreatableVariants_NoOffTarget": 1923
       },
-      "line": 673,
+      "line": 677,
       "query_sha1": "bcbd3389d41a05c32d6c40f1efeb6840dd6db598"
     },
     "VariantsAnalysis": {
@@ -234,7 +236,7 @@
         "TotalVariants": 329279,
         "TreatableVariants": 2421
       },
-      "line": 16,
+      "line": 20,
       "query_sha1": "4405e9c6945b25ecd55b5d896c4ac8ad615f48e8"
     }
   }

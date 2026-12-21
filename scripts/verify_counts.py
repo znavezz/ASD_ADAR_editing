@@ -508,10 +508,10 @@ _BYSTANDER_CADD = re.compile(r";[^;()]*;[^;()]*;[^;()]*;\s*([0-9.]+)\s*;")
 DERIVED_STATS = {
     "variants": (2421, 0),
     "adenosines_per_variant_mean": (5.08, 0.005),
-    "adenosines_per_variant_sd": (2.30, 0.005),
+    "adenosines_per_variant_sd": (2.29, 0.005),
     "deleterious_per_variant_mean": (1.35, 0.005),
-    "deleterious_per_variant_sd": (1.47, 0.005),
-    "variants_without_deleterious_bystander": (891, 0),
+    "deleterious_per_variant_sd": (1.46, 0.005),
+    "variants_without_deleterious_bystander": (889, 0),
 }
 
 

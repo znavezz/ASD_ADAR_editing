@@ -45,7 +45,7 @@ PUBLISHED = {
     "TreatableVariants": 2_421,
     "NonG2A_StopGained": 1_092,
     "TreatableSubjects": 3_166,
-    "TreatableVariants_NoDeleteriousBystander": 891,
+    "TreatableVariants_NoDeleteriousBystander": 889,
     "NonG2A_StopGained_Pass_Subjects": 1_417,
     "NonG2A_Missense": 4_879,
     "NonG2A_Missense_Editable": 1_963,
