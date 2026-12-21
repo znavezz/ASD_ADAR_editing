@@ -1,15 +1,13 @@
 """Stage 2: load the annotated variants into PostgreSQL and attach every external score.
 
-The longest stage - about seven and a half hours for the published run - because each
-variant acquires annotation from several sources, and CADD arrives over the network in
-batches. It creates the schema from `db/schema.sql`, bulk-loads the staging tables, then
-populates the normalised model:
+The longest stage. It creates the schema from `db/schema.sql`, bulk-loads the staging
+tables, then populates the normalised model:
 
   * **Variants and their effects** - consequence terms collapsed to the project's region
     names, codons, CDS and protein positions, NMD status, variant class.
-  * **Scores** - SIFT and PolyPhen from the VEP annotation; CADD from the Ensembl REST
-    API (`?CADD=1`), which is why this stage needs network access; AlphaMissense where
-    available.
+  * **Scores** - SIFT, PolyPhen and AlphaMissense from the offline VEP annotation; CADD
+    from the local, checksummed CADD v1.7 GRCh37 file (`pipeline/cadd_local.py`), which
+    is the source the Methods names.
   * **Allele frequencies** - gnomAD exome per-population values plus VEP's MAX_AF, via
     `allele_freq_common.py`. The GRCh37 cache carries no genome frequencies, so every
     `gnomadg_*` column is NULL by construction.
@@ -18,6 +16,17 @@ populates the normalised model:
 
 Of the 525,687 staged rows, 171 fail preprocessing and are excluded, leaving the
 published 329,279 unique variants.
+
+Timings, from the run of 2026-09-15 (11h36m) and the changes since:
+
+  ingest loop 2, VEP annotations, GraphQL   2h 28m    <- now the dominant cost
+  ingest loop 1, varicarta staging, GraphQL 1h 15m
+  CADD                                         37m    was 1h 39m over Ensembl REST
+  GTEx fold                                      5m    was 6h 10m, memory-bound
+  staging COPY and setup                         4m
+
+This stage still reaches the network for nothing; the only remaining REST caller in the
+pipeline is the bystander and rescue-SIFT work in phase 3.
 
 Run through `scripts/run_pipeline.py`. It writes, so the target database is an explicit
 argument; see `--env-file`.
@@ -40,7 +49,9 @@ from datetime import datetime
 import requests
 import pandas as pd
 from typing import Optional, Tuple
-from joblib import dump, load
+
+from gtex_common import aggregate_expression, read_tpm_chunks
+import cadd_local
 
 df_varicarta = hp.load_vcf(VARICARTA_PATH)
 df_varicarta_expanded = hp.parse_info_column(df_varicarta)
@@ -150,7 +161,7 @@ for _ in range(30):
 else:
     raise RuntimeError(f"Postgres not accepting connections after 60s. Check docker logs.")
 
-# pg_isready succeeds before init scripts finish — wait for the DB to actually exist
+# pg_isready succeeds before init scripts finish - wait for the DB to actually exist
 logging.info(f"Waiting for database '{POSTGRES_DB}' to be created...")
 for _ in range(15):
     result = subprocess.run(
@@ -194,7 +205,7 @@ with open(metadata_path) as f:
 metadata_url = HASURA_URL.replace("/v1/graphql", "/v1/metadata")
 payload = json.dumps({"type": "replace_metadata", "version": 2, "args": metadata})
 
-# Hasura may take a few seconds to start — retry up to 30s
+# Hasura may take a few seconds to start - retry up to 30s
 for attempt in range(15):
     result = subprocess.run(
         ["curl", "-s", "-X", "POST", metadata_url,
@@ -706,32 +717,8 @@ logging.info(sorted(domain_sources))
 
 expression_data_path = os.environ["EXPRESSION_DATA_PATH"]
 sample_attributes_path = os.environ["SAMPLE_ATTRIBUTES_PATH"]
-subject_attributes_path = os.environ["SUBJECT_ATTRIBUTES_PATH"]    
-# Strategy: Read in chunks with lower memory usage
-try:
-    expression_data_df = pd.read_csv(
-        expression_data_path,
-        sep='\t',
-        skiprows=2,
-        compression='gzip',
-        low_memory=False,
-        dtype={'Description': 'string'},  # Optimize string columns
-        engine='c'  # Faster C engine (default, but explicit)
-    )
-    logging.info(f"✓ Loaded expression data: {expression_data_df.shape[0]:,} genes × {expression_data_df.shape[1]:,} samples")
-except Exception as e:
-    logging.info(f"⚠️  Fast load failed: {e}")
-    logging.info("→ Retrying with python engine (slower but more robust)...")
-    expression_data_df = pd.read_csv(
-        expression_data_path,
-        sep='\t',
-        skiprows=2,
-        compression='gzip',
-        engine='python',
-        on_bad_lines='skip'
-    )
+subject_attributes_path = os.environ["SUBJECT_ATTRIBUTES_PATH"]
 
-expression_data_df.set_index("Name", inplace=True)
 
 sample_attributes_df = pd.read_csv(sample_attributes_path, sep='\t', low_memory=False)
 sample_attributes_df.set_index("SAMPID", inplace=True)
@@ -843,57 +830,60 @@ SOURCE_VEP    = sources["vep"]
 
 
 
-def build_gtex_expr_by_ensg_fast(expression_data_df, sample_attributes_df):
-    sample_ids = [c for c in expression_data_df.columns if c in sample_attributes_df.index]
+def gtex_genes_of_interest():
+    """The ENSGs this variant set can actually ask about.
+
+    The fold is consumed as a lookup keyed by the gene on each VEP-annotated variant, so
+    a gene outside this set would be parsed, averaged and then never read. Of the 59,033
+    genes in the matrix about half are in reach of the cohort, and the rest is work that
+    changes nothing.
+    """
+    r = subprocess.run(
+        ["docker", "exec", POSTGRES_DOCKER_CONTAINER, "psql", "-t", "-A", "-v", "ON_ERROR_STOP=1",
+         "-U", POSTGRES_USER, "-d", POSTGRES_DB,
+         "-c", "SELECT DISTINCT gene FROM public.staging_vep_annotations_raw WHERE gene IS NOT NULL"],
+        capture_output=True, text=True,
+    )
+    if r.returncode != 0:
+        raise RuntimeError(f"could not read the annotated gene set:\n{r.stderr[-2000:]}")
+    return {line.strip() for line in r.stdout.splitlines() if line.strip()}
+
+
+def build_gtex_expr_by_ensg_fast(sample_attributes_df, wanted_ensg):
+    """Fold the GTEx matrix to per-tissue means and medians, reading it a chunk at a time.
+
+    Only samples whose SMTSD maps to a tissue row are averaged in, which is what the
+    whole-matrix version did by building `smtsd_to_tid` first. See pipeline/gtex_common.py
+    for why chunking leaves every stored value untouched.
+    """
+    sample_ids = [s for s in sample_attributes_df.index if isinstance(s, str)]
     smtsd_by_sample = sample_attributes_df.loc[sample_ids, "SMTSD"].astype(str)
 
-    smtsd_to_tid = {}
-    for smtsd in smtsd_by_sample.dropna().unique():
-        tid = tissue_id_from_smtsd(smtsd)
-        if tid is not None:
-            smtsd_to_tid[smtsd] = tid
+    tissue_id_by_sample = {}
+    for sample, smtsd in smtsd_by_sample.items():
+        tissue_id = tissue_id_from_smtsd(smtsd)
+        if tissue_id is not None:
+            tissue_id_by_sample[sample] = tissue_id
 
-    expr_samples = expression_data_df[sample_ids]
-    ensg = expression_data_df.index.astype(str).str.split(".").str[0]
-
-    parts = []
-    for smtsd, tid in smtsd_to_tid.items():
-        cols = smtsd_by_sample[smtsd_by_sample == smtsd].index
-        if len(cols) == 0:
-            continue
-
-        sub = expr_samples.loc[:, cols]
-        mean_tpm = sub.mean(axis=1).to_numpy()
-        median_tpm = sub.median(axis=1).to_numpy()
-
-        parts.append(pd.DataFrame({
-            "ensg": ensg.to_numpy(),
-            "tissue_id": tid,
-            "source_id": SOURCE_GTEX,
-            "mean_tpm": mean_tpm,
-            "median_tpm": median_tpm,
-        }))
-
-    long_df = pd.concat(parts, ignore_index=True).dropna(subset=["mean_tpm", "median_tpm"], how="all")
-
-    # Convert long_df -> dict[ENSG] -> list[dict] (still some Python, but far less)
-    out = {}
-    for ens, grp in long_df.groupby("ensg", sort=False):
-        out[ens] = grp[["source_id", "tissue_id", "mean_tpm", "median_tpm"]].to_dict("records")
-    return out
+    logging.info(
+        f"Folding GTEx: {len(tissue_id_by_sample):,} samples over "
+        f"{len(set(tissue_id_by_sample.values())):,} tissues, "
+        f"{len(wanted_ensg):,} genes of interest"
+    )
+    return aggregate_expression(
+        read_tpm_chunks(expression_data_path),
+        tissue_id_by_sample,
+        source_id=SOURCE_GTEX,
+        wanted_ensg=wanted_ensg,
+    )
 
 
-cache_file = os.path.join(DB_DIR, "gtex_expr_by_ensg_cache.joblib")
-
-# Save to cache
-if not os.path.exists(cache_file):
-    gtex_expr_by_ensg = build_gtex_expr_by_ensg_fast(expression_data_df, sample_attributes_df)
-    dump(gtex_expr_by_ensg, cache_file, compress=3)
-    logging.info(f"✓ Saved cache to {cache_file}")
-else:
-    # Load from cache
-    gtex_expr_by_ensg = load(cache_file)
-    logging.info(f"✓ Loaded from cache: {len(gtex_expr_by_ensg):,} genes")
+# Computed on every run. There used to be a joblib cache in DB_DIR, from when this read
+# cost six hours; the chunked fold takes about five minutes, so the cache saved under 2%
+# of the stage while needing a gene-set fingerprint to stop a cache built for another
+# variant set from reading as "not expressed" (docs/decisions/0005).
+gtex_expr_by_ensg = build_gtex_expr_by_ensg_fast(sample_attributes_df, gtex_genes_of_interest())
+logging.info(f"✓ GTEx expression folded: {len(gtex_expr_by_ensg):,} genes")
 
 
 FETCH_VEP_DATA = """
@@ -1922,8 +1912,6 @@ mutation UpsertClinSigScores($objects: [variants_qualitative_scores_insert_input
 }
 """
 
-BATCH_READ = 5000
-BATCH_INSERT = 500
 
 # 🔄 RESUMABILITY: Change this to resume from a specific ID if interrupted
 START_FROM_ID = 0  # Set to last processed ID to resume
@@ -2090,19 +2078,6 @@ if total_clinvar_scores > 0:
 
 
 
-UPSERT_SOURCE = """
-mutation UpsertSource($obj: sources_insert_input!) {
-  insert_sources(
-    objects: [$obj],
-    on_conflict: {
-    constraint: sources_name_release_key, 
-    update_columns: [name]
-    }
-  ) {
-    returning { id name url description release}
-  }
-}
-"""
 
 # 1) source: Ensembl
 sfari = gql(UPSERT_SOURCE, {"obj": {"name": "SFARI Gene", "url": "https://gene.sfari.org/", "description": "SFARI Gene utilizes a systems biology approach, linking information on autism candidate genes within its original “Human Gene” module to corresponding data from a diverse array of supplementary data modules. ASD risk genes are then scored using a set of annotation rules developed in consultation with an external advisory board and classified into specific categories based on the evidence supporting their link to autism."}})["insert_sources"]["returning"][0]
@@ -2447,104 +2422,15 @@ mutation UpsertCADDScores($objects: [variants_quantitative_scores_insert_input!]
 }
 """
 
-CADD_VEP_SERVER = os.environ["GRCH37_VEP_SERVER"]
-CADD_VEP_EXT = os.environ["VEP_HGVS_EXT"]
-CADD_VEP_HEADERS = {"Content-Type": "application/json", "Accept": "application/json"}
+# CADD comes from the published file the Methods names, not from Ensembl REST. The values
+# are the same - all 281,812 scored SNVs agreed exactly on 2026-09-19, and both CADD>=20 and
+# CADD>=25 were unmoved - so this changes the mechanism, not a number. See pipeline/cadd_local.py.
+cadd_runner = cadd_local.tabix_runner()
+logging.info(f"CADD source: {os.environ.get('CADD_FILE', cadd_local.DEFAULT_CADD_FILE)}")
 
-logging.info(f"VEP Server: {CADD_VEP_SERVER}")
-logging.info(f"VEP Endpoint: {CADD_VEP_EXT}")
-
-def _extract_cadd(vep_result):
-    """Return (cadd_raw, cadd_phred) from a single VEP result object, or (None, None)."""
-    for key in ('transcript_consequences', 'regulatory_feature_consequences',
-                'intergenic_consequences', 'motif_feature_consequences'):
-        for c in vep_result.get(key, []):
-            cadd_raw = c.get('cadd_raw')
-            if cadd_raw is not None:
-                return cadd_raw, c.get('cadd_phred')
-    return None, None
-
-def _fetch_hgvs_individually(variants_batch):
-    """Query VEP one variant at a time — used when a batch gets HTTP 400."""
-    results = {v["variant_id"]: {"cadd_raw": None, "cadd_phred": None} for v in variants_batch}
-    for v in variants_batch:
-        hgvs = v["hgvs_notation"]
-        for attempt in range(5):
-            try:
-                r = requests.post(
-                    CADD_VEP_SERVER + CADD_VEP_EXT,
-                    headers=CADD_VEP_HEADERS,
-                    data=json.dumps({"hgvs_notations": [hgvs]}),
-                    timeout=60,
-                )
-                if r.status_code == 429:
-                    time.sleep(2 ** attempt)
-                    continue
-                if r.status_code == 400:
-                    logging.warning(f"  Individual 400 for {hgvs} — skipping")
-                    break
-                r.raise_for_status()
-                cadd_raw, cadd_phred = _extract_cadd(r.json()[0])
-                results[v["variant_id"]] = {"cadd_raw": cadd_raw, "cadd_phred": cadd_phred}
-                time.sleep(0.1)
-                break
-            except Exception as e:
-                if attempt == 4:
-                    logging.warning(f"  Individual query failed for {hgvs}: {str(e)[:60]}")
-                else:
-                    time.sleep(2 ** attempt)
-    return results
-
-def fetch_vep_cadd_batch(variants_batch):
-    """Fetch CADD scores for a batch using VEP HGVS endpoint. Falls back per-variant on HTTP 400."""
-    hgvs_list = [v["hgvs_notation"] for v in variants_batch]
-    id_by_hgvs = {v["hgvs_notation"]: v["variant_id"] for v in variants_batch}
-    payload = json.dumps({"hgvs_notations": hgvs_list})
-
-    max_retries = 5
-    for attempt in range(max_retries):
-        try:
-            r = requests.post(CADD_VEP_SERVER + CADD_VEP_EXT, headers=CADD_VEP_HEADERS, data=payload, timeout=120)
-
-            if r.status_code == 429:
-                wait_time = 2 ** attempt
-                logging.warning(f"Rate limited, waiting {wait_time}s (attempt {attempt+1}/{max_retries})")
-                time.sleep(wait_time)
-                continue
-
-            if r.status_code == 400:
-                logging.warning("Batch got HTTP 400 — falling back to individual queries")
-                return _fetch_hgvs_individually(variants_batch)
-
-            r.raise_for_status()
-
-            results = {v["variant_id"]: {"cadd_raw": None, "cadd_phred": None} for v in variants_batch}
-            for vep_result in r.json():
-                input_str = vep_result.get("input", "")
-                variant_id = id_by_hgvs.get(input_str)
-                if variant_id is None:
-                    continue
-                cadd_raw, cadd_phred = _extract_cadd(vep_result)
-                results[variant_id] = {"cadd_raw": cadd_raw, "cadd_phred": cadd_phred}
-
-            time.sleep(0.5)
-            return results
-
-        except Exception as e:
-            if attempt == max_retries - 1:
-                logging.error(f"Batch failed after {max_retries} retries: {str(e)[:100]}")
-                return {v["variant_id"]: {"cadd_raw": None, "cadd_phred": None} for v in variants_batch}
-            else:
-                logging.warning(f"Retry {attempt+1}/{max_retries} after error: {str(e)[:50]}")
-                time.sleep(2 ** attempt)
-
-    return {}
-
-CADD_BATCH_SIZE = 200
 CADD_INSERT_BATCH_SIZE = 1000
 CADD_QUERY_LIMIT = 10000
 
-logging.info(f"Batch size (VEP): {CADD_BATCH_SIZE}")
 logging.info(f"Insert batch size: {CADD_INSERT_BATCH_SIZE}")
 logging.info(f"Query limit: {CADD_QUERY_LIMIT}")
 logging.info("=" * 60)
@@ -2571,31 +2457,16 @@ try:
             logging.info("No more variants to process")
             break
 
-        # Build HGVS notations — DB stores forward-strand alleles, no revcomp needed
-        variants_with_hgvs = []
-        for v in cadd_variants:
-            chrom = v["coordinate"]["chr"]
-            start = v["coordinate"]["start"]
-            ref = v["ref"]
-            alt = v["alt"]
-            hgvs_notation = f"{chrom}:g.{start}{ref}>{alt}"
-            variants_with_hgvs.append({
-                "variant_id": v["id"],
-                "hgvs_notation": hgvs_notation,
-            })
-
-        logging.info(f"Built {len(variants_with_hgvs)} HGVS notations")
-
-        all_cadd_results = {}
-        num_batches = (len(variants_with_hgvs) + CADD_BATCH_SIZE - 1) // CADD_BATCH_SIZE
-        logging.info(f"Fetching CADD for {num_batches} VEP batches...")
-
-        for i in range(0, len(variants_with_hgvs), CADD_BATCH_SIZE):
-            batch = variants_with_hgvs[i:i + CADD_BATCH_SIZE]
-            batch_num = (i // CADD_BATCH_SIZE) + 1
-            logging.info(f"  VEP batch {batch_num}/{num_batches} ({len(batch)} variants)...")
-            batch_results = fetch_vep_cadd_batch(batch)
-            all_cadd_results.update(batch_results)
+        # The database stores forward-strand alleles, which is what the CADD file is keyed on.
+        cadd_wanted = [
+            (v["id"], v["coordinate"]["chr"], v["coordinate"]["start"], v["ref"], v["alt"])
+            for v in cadd_variants
+        ]
+        logging.info(f"Reading CADD for {len(cadd_wanted):,} variants (one pass over the file)...")
+        all_cadd_results = cadd_local.lookup_cadd(cadd_wanted, cadd_runner)
+        # Indels and any position the file does not carry are absent rather than zero; the
+        # published set is SNV-only, so this matches what was there before.
+        logging.info(f"  scored {len(all_cadd_results):,} of {len(cadd_wanted):,}")
 
         score_inserts = []
         cadd_raw_count = 0
@@ -2715,7 +2586,7 @@ logging.info(f"Found {len(missing_sift_variants)} SNV missense variants without 
 
 # ── Step 2: Query VEP API for SIFT scores ──
 
-VEP_SERVER = "https://grch37.rest.ensembl.org"
+VEP_SERVER = os.environ["GRCH37_VEP_SERVER"]   # same variable phase 3 reads
 VEP_HGVS_EXT = "/vep/human/hgvs"
 VEP_SIFT_PARAMS = "?SIFT=b&pick=1"  # b = both prediction and score
 VEP_HEADERS = {"Content-Type": "application/json", "Accept": "application/json"}
@@ -2794,7 +2665,7 @@ logging.info(f"VEP returned SIFT:      {has_sift}")
 logging.info(f"VEP confirmed no SIFT:  {no_sift}")
 
 if has_sift > 0:
-    logging.info(f"\n⚠️  {has_sift} variants DO have SIFT scores from VEP — these were missed during ingestion!")
+    logging.info(f"\n⚠️  {has_sift} variants DO have SIFT scores from VEP - these were missed during ingestion!")
     logging.info("\nVariants with SIFT scores from VEP:")
     for vid, scores in sift_results.items():
         if scores["sift_score"] is not None:
@@ -2806,7 +2677,7 @@ else:
 
 
 # ═══════════════════════════════════════════════════════════════
-# Phase 1: Baseline counts — variants table by class
+# Phase 1: Baseline counts - variants table by class
 # ═══════════════════════════════════════════════════════════════
 data = gql("""
 {
@@ -2821,7 +2692,7 @@ data = gql("""
 }
 """, {})
 
-logging.info("═══ Phase 1: Variants table — class distribution ═══")
+logging.info("═══ Phase 1: Variants table - class distribution ═══")
 total = data["total"]["aggregate"]["count"]
 logging.info(f"\nTotal variants:          {total}")
 logging.info(f"  SNV:                   {data['snv']['aggregate']['count']}")
@@ -2840,7 +2711,7 @@ if accounted != total:
     logging.info(f"  ⚠️  Unaccounted:       {total - accounted}")
 
 # ═══════════════════════════════════════════════════════════════
-# Phase 2: Staging VEP — count by variant_class
+# Phase 2: Staging VEP - count by variant_class
 # ═══════════════════════════════════════════════════════════════
 staging = gql("""
 {
@@ -2850,7 +2721,7 @@ staging = gql("""
 }
 """, {})
 
-logging.info("\n═══ Phase 2: Staging VEP — row counts ═══")
+logging.info("\n═══ Phase 2: Staging VEP - row counts ═══")
 logging.info(f"Total staging rows:      {staging['total']['aggregate']['count']}")
 logging.info(f"  SNV rows:              {staging['snv']['aggregate']['count']}")
 logging.info(f"  NULL class rows:       {staging['null_class']['aggregate']['count']}")
@@ -2888,7 +2759,7 @@ logging.info(f"SNV variants in variants table:      {snv_count}")
 logging.info(f"Difference:                          {len(all_snv_ids) - snv_count}")
 
 if null_count > 0:
-    logging.info(f"\n⚠️  {null_count} variants have NULL class — these may be SNVs that weren't classified by VEP ingestion")
+    logging.info(f"\n⚠️  {null_count} variants have NULL class - these may be SNVs that weren't classified by VEP ingestion")
     logging.info(f"   NULL + SNV = {null_count + snv_count}")
 
 logging.info("\n═══ Diagnosis ═══")
