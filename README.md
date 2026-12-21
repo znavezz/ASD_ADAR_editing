@@ -14,6 +14,7 @@ the queries that define each one, and the R code that draws every figure.
 |---|---|
 | `pipeline/` | the analysis: three stages, plus `helpers.py` and the `neighbor_drill/` missense-optimization class |
 | `scripts/` | the things you run — `run_pipeline.py`, `export_tables.py`, `verify_counts.py` |
+| `scripts/verify/`, `scripts/gate/` | rebuild a commit into a throwaway database and judge it; the rules a pull request to `main` must meet |
 | `queries/queries.txt` | **every published count, as a runnable query annotated with its verified value** |
 | `figures/` | R sources for all figures — see `figures/README.md` |
 | `db/schema.sql` | the database schema |
@@ -51,6 +52,23 @@ The counts it checks are the paper's funnel and its three editing classes:
 
 `queries/queries.txt` is the authority for what each number means. Every operation carries its verified
 count as an annotation, so the file self-checks.
+
+## The gate on `main`
+
+`main` only changes through pull requests, and a pull request that could move a published value
+is rejected unless a full rebuild on the lab server reproduces the manuscript from that exact
+commit (`docs/decisions/0015`).
+
+```bash
+make test                                    # the offline suite
+make gate                                    # what the gate would say about this branch
+make verify-rebuild NAME=x REF=my/branch PG_PORT=5451 HASURA_PORT=8801   # on the database host
+make verify-compare NAME=x                   # judge the finished run
+make verify-post NAME=x                      # report a passed run to GitHub
+```
+
+The rebuild tools live in `scripts/verify/` and take their paths from `verify.local.env`
+(template: `scripts/verify/verify.local.env.example`).
 
 ## Reproducing the figures
 
@@ -120,7 +138,7 @@ killed on a smaller or busier machine; lower it to suit what is free.
 ## Where the database runs
 
 Both stacks, production and scratch, run on **one host only**, named by `ASD_DB_HOST` in the
-env files (currently `alu17`). `/private8` is shared storage, so every machine sees the same
+env files (currently `alu17`). The project storage is shared, so every machine sees the same
 data directory, and Postgres cannot detect a second server on another machine. Bringing the
 stack up on two hosts runs two servers on one database; that happened for three weeks in
 November 2026 (`docs/decisions/0006`).
@@ -130,7 +148,7 @@ November 2026 (`docs/decisions/0006`).
   `127.0.0.1`, so the env files need no change.
 - **Writing** (`run_pipeline.py`, `reset_db.sh`) must run on `ASD_DB_HOST`, because both reach
   Postgres through `docker exec`. Elsewhere they refuse, and say how to run them there:
-  `ssh alu17 'cd /private8/Projects/Nave/ASD_ADAR_editing && ...'`.
+  `ssh alu17 'cd <this checkout> && ...'` (the storage is shared, so the path is the same).
 - **`docker compose up`** on any other host starts a Postgres container that refuses to open the
   data directory and exits, so a stray `up` cannot create a second server.
 

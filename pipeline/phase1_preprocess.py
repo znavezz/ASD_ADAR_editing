@@ -161,11 +161,17 @@ cmd = [
     "-v", f"{input_dir}:/data/input",
     "-v", f"{vep_output_dir}:/data/output",
     "-v", f"{fasta_host.resolve().parent}:/data/fasta",
-# Pinned, deliberately. Invoked untagged this resolves to :latest, and on
-# 2026-09-18 Docker pulled VEP 116 over the 113 image that produced the paper,
-# after which every run failed with "No cache found for homo_sapiens, version
-# 116" - the cache on disk is 113_GRCh37. An untagged image silently changes
-# the annotation under a pipeline whose numbers are published.
+    # Pinned by tag, with the digest recorded so drift is detectable:
+    #   ensemblorg/ensembl-vep:release_113.0
+    #   sha256:c6631c029cf87919b1d60391a3895efa977b55281197b0811b6b1f43e7d27b36
+    # A tag is a mutable pointer; set VEP_IMAGE to the digest form
+    # (ensemblorg/ensembl-vep@sha256:c6631c...) to pin immutably.
+    #
+    # Why this is pinned at all: invoked untagged it resolves to :latest, and on
+    # 2026-09-18 Docker pulled VEP 116 over the 113 image that produced the paper.
+    # Every run then failed with "No cache found for homo_sapiens, version 116" -
+    # the cache on disk is 113_GRCh37. An unpinned annotator silently changes the
+    # annotation under a pipeline whose numbers are published.
     os.environ.get("VEP_IMAGE", "ensemblorg/ensembl-vep:release_113.0"), "vep",
         "--offline",
         "--cache", "--dir_cache", "/data/vep",
