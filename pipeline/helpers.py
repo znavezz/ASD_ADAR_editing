@@ -28,7 +28,7 @@ import json
 import requests
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Optional    
+from typing import Iterable, Mapping, Optional, TypedDict    
 
 try:
     from tqdm.notebook import tqdm
@@ -591,6 +591,31 @@ def calculate_psl_percent_identity(matches, misMatches, repMatches, qNumInsert, 
 
 
 
+
+
+# ── Guides shared by several variants ──
+class GuideRecord(TypedDict, total=False):
+    """The fields of a pipeline guide object that linking bystanders reads."""
+    sequence: str
+    type: str
+    variant_id: int
+    bystanders: list
+
+
+def guide_links(guides: Iterable[GuideRecord],
+                guide_ids: Mapping[tuple[str, str], int]) -> list[tuple[int, GuideRecord]]:
+    """Pair every guide object with the id its guide was stored under.
+
+    Guides are stored once per (sequence, type), and several variants can share one
+    (repeat elements put the same 41 nt around different variants). Each variant still
+    has its own bystanders, at positions computed from its own location. Pairing from
+    the guide objects, not from the rows the insert returned, gives every variant its
+    bystanders exactly once. Keying the objects by sequence instead kept only the last
+    variant per guide: the others lost their bystanders and the last one's were inserted
+    once per variant sharing it (docs/decisions/0010).
+    """
+    return [(guide_ids[(g["sequence"], g["type"])], g) for g in guides
+            if (g["sequence"], g["type"]) in guide_ids]
 
 
 # ── Pinned binaries ──

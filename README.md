@@ -45,8 +45,8 @@ The counts it checks are the paper's funnel and its three editing classes:
 
 ```
 329,279 → 281,812 → 190,709 → 34,292 → 9,962      variant filtering
-2,421 directly correctable; 891 bystander-clean; 1,923 (79%) with no off-target
-1,092 → 894 nonsense → 681 no off-target → 404 no deleterious bystander
+2,421 directly correctable; 889 bystander-clean; 1,923 (79%) with no off-target
+1,092 → 894 nonsense → 681 no off-target → 403 no deleterious bystander
 4,879 → 1,963 → 360 → 158 missense optimization
 ```
 

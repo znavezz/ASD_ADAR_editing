@@ -45,7 +45,7 @@ PUBLISHED = {
     "TreatableVariants": 2_421,
     "NonG2A_StopGained": 1_092,
     "TreatableSubjects": 3_166,
-    "TreatableVariants_NoDeleteriousBystander": 891,
+    "TreatableVariants_NoDeleteriousBystander": 889,
     "NonG2A_StopGained_Pass_Subjects": 1_417,
     "NonG2A_Missense": 4_879,
     "NonG2A_Missense_Editable": 1_963,
@@ -105,17 +105,18 @@ def test_every_published_number_is_still_pinned(baseline):
 
 
 def test_bystander_statistics_of_decision_0004_are_pinned():
-    """The published values, exactly as the text quotes them. Editing DERIVED_STATS to
-    agree with a changed table must fail here (see the report-disagreeing-numbers rule
-    in docs/decisions/0004)."""
+    """The accepted values: the published ones, with the three the shared-guide fix
+    corrected (docs/decisions/0010: spreads 2.30 to 2.29 and 1.47 to 1.46, 891 to 889).
+    Editing DERIVED_STATS to agree with a changed table must fail here (see the
+    report-disagreeing-numbers rule in docs/decisions/0004)."""
     from verify_counts import DERIVED_STATS
     assert {k: v[0] for k, v in DERIVED_STATS.items()} == {
         "variants": 2421,
         "adenosines_per_variant_mean": 5.08,
-        "adenosines_per_variant_sd": 2.30,
+        "adenosines_per_variant_sd": 2.29,
         "deleterious_per_variant_mean": 1.35,
-        "deleterious_per_variant_sd": 1.47,
-        "variants_without_deleterious_bystander": 891,
+        "deleterious_per_variant_sd": 1.46,
+        "variants_without_deleterious_bystander": 889,
     }
 
 

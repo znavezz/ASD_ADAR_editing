@@ -8,6 +8,10 @@
 #   PUBLISHED    the number appears in the manuscript
 #   SUPPORTING   computed and used, but not quoted
 #
+# The shared-guide fix (docs/decisions/0010) corrected three counts below: 891 became 889,
+# 404 became 403 and 315 became 314. The submitted draft still states 891 and 404; the
+# comments here keep those two figures where they quote the draft.
+#
 # One trap this file exists to prevent: 404 and 315 are parallel and nested
 # subsets of the same 894. The manuscript reports 404.
 # =============================================================================
@@ -119,10 +123,10 @@ query TreatableSubjects {
   }
 }
 
-# [PUBLISHED] 891 (37%) with no deleterious bystander; Results, Figure 1F
+# [PUBLISHED] 889 (37%) with no deleterious bystander; Results, Figure 1F (draft: 891)
 query TreatableVariants_NoDeleteriousBystander {
   # Verified count; `python scripts/verify_counts.py verify` re-checks it.
-  # expect TreatableVariants_NoDeleteriousBystander: 891
+  # expect TreatableVariants_NoDeleteriousBystander: 889
   # Treatable (Fix) variants with NO deleterious bystander event:
   # no pre_mRNA bystander (in_cds=false) with CADD_phred >= 25.
   # (No codon-aware exclusion for Fix - it reverts to the reference codon.)
@@ -219,11 +223,11 @@ query NonG2A_StopGained_0offTarget_Pass{
 # published result. Both queries are now kept and labelled separately.
 # ─────────────────────────────────────────────────────────────────────────────────────────
 
-# [PUBLISHED] 404 with no deleterious bystander; Results
+# [PUBLISHED] 403 with no deleterious bystander; Results (draft: 404)
 query NonG2A_StopGained_Pass_NoDeleteriousBystander {
   # PUBLISHED NUMBER. Of the 894 NMD-passing Rescue variants, those with no pre_mRNA
   # bystander of CADD_phred >= 25 outside the variant's own codon. No off-target filter.
-  # expect: 404
+  # expect: 403
   NonG2A_StopGained_Pass_NoDeleteriousBystander: variants_aggregate(
     where: {
       class: {_eq: "SNV"},
@@ -246,12 +250,12 @@ query NonG2A_StopGained_Pass_NoDeleteriousBystander {
   }
 }
 
-# [SUPPORTING] 315 - the nested subset satisfying BOTH conditions. Not the published 404; kept because the two were once conflated
+# [SUPPORTING] 314 (was 315) - the nested subset satisfying BOTH conditions. Not the published 404; kept because the two were once conflated
 query NonG2A_StopGained_ZeroOffTarget_NoDeleteriousBystander {
   # NOT the published number. The same bystander test restricted to the 681 zero-off-target
   # subset (hits_85 = 0), i.e. the complement of 366 within 681. Kept because it is the
   # stricter, arguably more useful clinical set -- but the manuscript does not report it.
-  # expect: 315
+  # expect: 314
   NonG2A_StopGained_ZeroOffTarget_NoDeleteriousBystander: variants_aggregate(
     where: {
       class: {_eq: "SNV"},

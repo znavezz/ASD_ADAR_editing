@@ -1073,72 +1073,66 @@ batches = [all_guide_objects[i:i + GUIDE_BATCH_SIZE] for i in range(0, len(all_g
 
 logging.info(f"Phase 5: Inserting {len(all_guide_objects)} guides in {len(batches)} batches...")
 
-# Build a mapping from (sequence, type) → guide object for later bystander linking
-guide_lookup = {(g["sequence"], g["type"]): g for g in all_guide_objects}
+# The id each (sequence, type) was stored under. Bystanders are linked afterwards from
+# every guide object, so a guide shared by several variants keeps each one's bystanders
+# (hp.guide_links, docs/decisions/0010).
+guide_ids: dict[tuple[str, str], int] = {}
 
 for batch_num, batch in enumerate(tqdm(batches, desc="Inserting guides")):
     objects = [_prepare_guide_for_insert(g) for g in batch]
     result = gql(INSERT_GUIDES_MUTATION, {"objects": objects})
     total_guides_inserted += result["insert_guides"]["affected_rows"]
-    
-    # Map returned guide IDs to bystanders
     for returned_guide in result["insert_guides"]["returning"]:
-        guide_id = returned_guide["id"]
-        sequence = returned_guide["sequence"]
-        gtype = returned_guide["type"]
-        
-        # Find matching guide object
-        guide_obj = guide_lookup.get((sequence, gtype))
-        if not guide_obj:
-            continue
-            
-        variant_id = guide_obj["variant_id"]
-        
-        # Prepare bystanders for this guide
-        for b in guide_obj.get("bystanders", []):
-            bystander_obj = {
-                "guide_id": guide_id,
-                "variant_id": variant_id,
-                "in_cds": b["in_cds"],
-                "genomic_position": b.get("genomic_position"),
-                "cds_position": b.get("cds_position"),
-                "has_u_before": b["has_u_before"],
-                "has_u_after": b["has_u_after"],
-                "am_pathogenicity": b.get("am_pathogenicity"),
-                "am_class": b.get("am_class"),
-                "sift_score": b.get("sift_score"),
-                "sift_prediction": b.get("sift_prediction"),
-                "cadd_raw": b.get("cadd_raw"),
-                "cadd_phred": b.get("cadd_phred"),
-                "ref_codon_id": b.get("ref_codon_id"),
-                "alt_codon_id": b.get("alt_codon_id"),
+        guide_ids[(returned_guide["sequence"], returned_guide["type"])] = returned_guide["id"]
+
+for guide_id, guide_obj in hp.guide_links(all_guide_objects, guide_ids):
+    variant_id = guide_obj["variant_id"]
+    
+    # Prepare bystanders for this guide
+    for b in guide_obj.get("bystanders", []):
+        bystander_obj = {
+            "guide_id": guide_id,
+            "variant_id": variant_id,
+            "in_cds": b["in_cds"],
+            "genomic_position": b.get("genomic_position"),
+            "cds_position": b.get("cds_position"),
+            "has_u_before": b["has_u_before"],
+            "has_u_after": b["has_u_after"],
+            "am_pathogenicity": b.get("am_pathogenicity"),
+            "am_class": b.get("am_class"),
+            "sift_score": b.get("sift_score"),
+            "sift_prediction": b.get("sift_prediction"),
+            "cadd_raw": b.get("cadd_raw"),
+            "cadd_phred": b.get("cadd_phred"),
+            "ref_codon_id": b.get("ref_codon_id"),
+            "alt_codon_id": b.get("alt_codon_id"),
+        }
+
+        # Nested insert for the bystanders_consequences join table - same
+        # pattern as variants_consequences in phase2: upsert each consequence
+        # by name, then link it to this bystander.
+        consequence_names = b.get("consequence_names") or []
+        if consequence_names:
+            bystander_obj["bystanders_consequences"] = {
+                "data": [
+                    {
+                        "consequence": {
+                            "data": {"name": name},
+                            "on_conflict": {
+                                "constraint": "consequences_name_key",
+                                "update_columns": ["name"],
+                            },
+                        }
+                    }
+                    for name in consequence_names
+                ],
+                "on_conflict": {
+                    "constraint": "bystanders_consequences_pkey",
+                    "update_columns": [],
+                },
             }
 
-            # Nested insert for the bystanders_consequences join table - same
-            # pattern as variants_consequences in phase2: upsert each consequence
-            # by name, then link it to this bystander.
-            consequence_names = b.get("consequence_names") or []
-            if consequence_names:
-                bystander_obj["bystanders_consequences"] = {
-                    "data": [
-                        {
-                            "consequence": {
-                                "data": {"name": name},
-                                "on_conflict": {
-                                    "constraint": "consequences_name_key",
-                                    "update_columns": ["name"],
-                                },
-                            }
-                        }
-                        for name in consequence_names
-                    ],
-                    "on_conflict": {
-                        "constraint": "bystanders_consequences_pkey",
-                        "update_columns": [],
-                    },
-                }
-
-            all_bystanders_to_insert.append(bystander_obj)
+        all_bystanders_to_insert.append(bystander_obj)
 
 logging.info(f"\n✅ Total guide rows inserted: {total_guides_inserted}")
 
