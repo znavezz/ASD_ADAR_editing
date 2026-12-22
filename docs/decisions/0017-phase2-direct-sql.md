@@ -57,7 +57,27 @@ its own empty database:
 loop: 400 seconds per 5,000 variants before, about 31 after. CADD inserts: 116 seconds per 10,000
 variants before, a few after; reading the file is unchanged.
 
-**The full rebuild** is recorded below once it has finished.
+**A full rebuild from an empty database** (run of 2026-12-21, commit `a56a648`, judged by
+`scripts/verify/compare_run.sh` against the published database, read-only):
+
+- TableS1, TableS2 and TableS3 byte-identical to the committed checksums;
+- the oracle agrees on every count and annotation;
+- 42 of 48 tables identical to the published database including ids, and two more identical
+  apart from ids: the same result, table for table, as the last rebuild through Hasura
+  (decision 0016's run), so the six that differ are the ones decision 0009 explains;
+- the second loop reports 21,389,167 rows, the number the Hasura path reported.
+
+| Stage | Through Hasura (2026-12-20) | Now (2026-12-21) |
+|---|---|---|
+| Phase 1 | 5 min | 5 min |
+| Phase 2, first loading loop | 3 h 58 min | 10 min |
+| Phase 2, GTEx expression | 7 min | 5 min |
+| Phase 2, second loading loop | 7 h 10 min | 34 min |
+| Phase 2, CADD | 1 h 26 min | 39 min |
+| Phase 3 | 1 h 55 min | 1 h 32 min |
+| **Whole rebuild** | **14 h 56 min** | **3 h 07 min** |
+
+The earlier run had the host to itself; this one shared it with a second rebuild.
 
 ## What changes besides speed
 

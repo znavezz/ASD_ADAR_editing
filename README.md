@@ -111,16 +111,18 @@ treat them as the right order of magnitude rather than a benchmark.
 
 | stage | time | measured |
 |---|---|---|
-| Phase 1, preprocess + VEP annotation | **~6 min** | 5.7 min, 2026-09-15 |
-| Phase 2, database insertion | **8-12 h** | 7.6 h for the published run; 11.6 h rebuilding it |
-| Phase 3, guides, bystanders and BLAT off-targets | dominated by BLAT | not yet recorded |
+| Phase 1, preprocess + VEP annotation | **~5 min** | 5.1 min, 2026-12-21 |
+| Phase 2, database insertion | **~1.5 h** | 1 h 30 min, 2026-12-21: loading loops 10 and 34 min, GTEx 5 min, CADD 39 min |
+| Phase 3, guides, bystanders and BLAT off-targets | **~1.5-2 h** | 1 h 32 min, 2026-12-21 |
 | All annotated counts (`verify_counts.py`) | seconds | |
 | All five figures (`figures/run_all_figures.R`) | minutes | not timed precisely |
 
-Phase 2 is the long pole because every insert is a GraphQL mutation: one batch of 500
-variants fans out to roughly 33,000 rows across the child tables, at about 1,250 rows per
-second. The raw staging load, by contrast, uses `COPY` and finishes in seconds. CADD also
-arrives from the network in batches. Budget a day for a full rebuild.
+A full rebuild took 3 h 07 min on 2026-12-21, on a 128-core host with a second rebuild running
+beside it. Until then phase 2 alone took eight to thirteen hours, because every nested insert
+went to Postgres as a separate statement through a GraphQL mutation; it now replays the same
+statements inside the database (`pipeline/nested_insert.py`, docs/decisions/0017). What is left
+of phase 2 is mostly reading CADD: the 85 GB file is read one position at a time, and on
+network storage each read is a round-trip.
 
 It is restartable, which matters: `--start_from db` and `--start_from guides` skip completed
 stages, and a run interrupted in phase 3 does not cost the phase 2 hours again.
