@@ -189,34 +189,6 @@ logging.info(f"✅ Found {len(rescue_variants)} Rescue variants")
 
 
 
-def calculate_psl_percent_identity(matches, misMatches, repMatches, qNumInsert, tNumInsert, 
-                                   qStart, qEnd, tStart, tEnd, sizeMul=1):
-    """
-    Calculate percent identity exactly as UCSC BLAT web interface does.
-    Based on pslCalcMilliBad from UCSC's `https://raw.githubusercontent.com/ucscGenomeBrowser/kent/master/src/utils/pslScore/pslScore.pl` file.
-    """
-
-    qAliSize = sizeMul * (qEnd - qStart)
-    tAliSize = tEnd - tStart
-    aliSize = min(qAliSize, tAliSize)
-    
-    if aliSize <= 0:
-        return 0.0
-    
-    sizeDif = abs(qAliSize - tAliSize)
-    insertFactor = qNumInsert + tNumInsert
-    
-    total = sizeMul * (matches + repMatches + misMatches)
-    if total == 0:
-        return 0.0
-    
-    # UCSC's log-scaled penalty for size differences
-    roundAwayFromZero = 3 * math.log(1 + sizeDif)
-    roundAwayFromZero = int(roundAwayFromZero + 0.5 if roundAwayFromZero >= 0 else roundAwayFromZero - 0.5)
-    
-    milliBad = (1000 * (misMatches * sizeMul + insertFactor + roundAwayFromZero)) / total
-    
-    return 100.0 - (milliBad * 0.1)
 
 
 
@@ -278,7 +250,7 @@ def _find_bystanders(guide: str, variant_idx: int, position: int, strand: str = 
         guide: guide sequence (already reverse-complemented for '-' strand)
         variant_idx: Index of the variant in the guide (0-based)
         position: position of the variant (genomic for pre-mRNA, CDS for mature mRNA)
-        strand: '+' or '-' — determines how offsets map to positions
+        strand: '+' or '-' - determines how offsets map to positions
         window_size: Window size around variant (default: 10)
     
     Returns:
@@ -377,8 +349,8 @@ def _build_rescue_sift_query(variant: dict) -> tuple[int, str, str] | None:
     Uses single-nt substitution when only 1 position differs, delins otherwise.
 
     Returns:
-      (variant_id, hgvs_coding, transcript_id) — needs VEP lookup
-      None                                     — ref is already TGG or missing data
+      (variant_id, hgvs_coding, transcript_id) - needs VEP lookup
+      None                                     - ref is already TGG or missing data
     """
     ref_codon_obj = variant.get("ref_codon")
     if not ref_codon_obj:
@@ -576,7 +548,7 @@ def _process_variant_cpu(variant: dict, edit_type: str = None) -> dict | None:
     """
     CPU-only work per variant: extract guides + find bystanders + build HGVS strings.
     Returns a dict with everything needed for the VEP stage, or None on failure.
-    No network calls here — safe for threads/processes.
+    No network calls here - safe for threads/processes.
     """
     vid = variant["id"]
     strand = (variant["gene"] or {}).get("strand") or "+"
@@ -738,7 +710,7 @@ else:
     global_vep_results = []
 
 # ═══════════════════════════════════════════════════════
-# Phase 2.5: Rescue SIFT — VEP protein HGVS queries for ref AA→Trp
+# Phase 2.5: Rescue SIFT - VEP protein HGVS queries for ref AA→Trp
 # ═══════════════════════════════════════════════════════
 if VERBOSE:
     logging.info("Phase 2.5: Rescue SIFT (protein-level ref→Trp VEP queries)...")
@@ -901,7 +873,7 @@ if sample_queries:
 
 
 
-# ── Cell: Phase 4 — BLAT off-target analysis ──
+# ── Cell: Phase 4 - BLAT off-target analysis ──
 
 BLAT_CHUNK_SIZE = 500  # guides per BLAT query file
 
@@ -919,7 +891,7 @@ def _run_blat_chunk(chunk_guides: list[dict], reference: str, chunk_id: int, gui
     query_path = BLAT_RESULTS_DIR / f"blat_{guide_type}_chunk{chunk_id}.fa"
     results_path = BLAT_RESULTS_DIR / f"blat_{guide_type}_chunk{chunk_id}.psl"
 
-    # Write query FASTA — use variant_id as the sequence name for later joining
+    # Write query FASTA - use variant_id as the sequence name for later joining
     with open(query_path, 'w') as f:
         for g in chunk_guides:
             f.write(f">{g['variant_id']}\n{g['sequence']}\n")
@@ -975,7 +947,7 @@ def _blat_all_guides(guides: list[dict], reference: str, guide_type: str, verbos
 
     # Calculate percent identity
     blat_df['identity'] = blat_df.apply(
-        lambda row: calculate_psl_percent_identity(
+        lambda row: hp.calculate_psl_percent_identity(
             row['matches'], row['misMatches'], row['repMatches'],
             row['qNumInsert'], row['tNumInsert'],
             row['qStart'], row['qEnd'], row['tStart'], row['tEnd']
@@ -1038,7 +1010,7 @@ if VERBOSE:
 
 
 
-# ── Cell: Phase 5 — Insert guides + bystanders into DB ──
+# ── Cell: Phase 5 - Insert guides + bystanders into DB ──
 
 INSERT_GUIDES_MUTATION = """
 mutation InsertGuides($objects: [guides_insert_input!]!) {
@@ -1142,7 +1114,7 @@ for batch_num, batch in enumerate(tqdm(batches, desc="Inserting guides")):
                 "alt_codon_id": b.get("alt_codon_id"),
             }
 
-            # Nested insert for the bystanders_consequences join table — same
+            # Nested insert for the bystanders_consequences join table - same
             # pattern as variants_consequences in phase2: upsert each consequence
             # by name, then link it to this bystander.
             consequence_names = b.get("consequence_names") or []
@@ -1471,7 +1443,7 @@ def plot_bystander_burden(variants: list[dict], cadd_cutoff: int, output_dir: st
     fig.savefig(f"{output_dir}/plots/bystander_burden_pre_mRNA_cadd{cadd_cutoff}.svg", format="svg", bbox_inches="tight")
     plt.show()
 
-    logging.info(f"\nCADD ≥ {cadd_cutoff} — Total variants: {len(bystander_counts)}")
+    logging.info(f"\nCADD ≥ {cadd_cutoff} - Total variants: {len(bystander_counts)}")
     logging.info(f"Breakdown: {dict(sorted(count_per_bin.items()))}")
 
 
@@ -1567,7 +1539,6 @@ query CdsVsOtherProteinCodingSfari($cds: [String!]!) {
   }
 }
 """
-CDS_GROUP = ["StopGained", "Missense", "Splice", "Frameshift", "Synonymous", "StartLost", "StopRetained"]
 
 def run_and_print(title: str, query: str):
     res = gql(query, {"cds": CDS_GROUP})
@@ -1583,15 +1554,14 @@ def run_and_print(title: str, query: str):
     logging.info(f"• Other       : {other:>10,}  ({pct_other:5.2f}%)")
     logging.info(f"• TOTAL       : {total:>10,}")
 
-run_and_print("ALL variants — CDS-group vs Other", QUERY_CDS_VS_OTHER_TOTAL)
-run_and_print("protein_coding + SFARI Gene Score — CDS-group vs Other", QUERY_CDS_VS_OTHER_PROTEIN_CODING_SFARI)
+run_and_print("ALL variants - CDS-group vs Other", QUERY_CDS_VS_OTHER_TOTAL)
+run_and_print("protein_coding + SFARI Gene Score - CDS-group vs Other", QUERY_CDS_VS_OTHER_PROTEIN_CODING_SFARI)
 
 
 # ── Neighbor drill ("Improve" editing class), scored offline (SIFT, release 113) ──
 # Populate neighbor_edits for non-G>A missense variants, then build Improve guides + bystanders
-# for the variants whose best edit improves. Reproducible with the main pipeline — a fresh run
-# re-creates them. Logic lives in the `neighbor_drill` package; the throwaway
-# `neighbor_drill/populate_now.py` runs the same functions against an already-populated DB.
+# for the variants whose best edit improves. Reproducible with the main pipeline - a fresh run
+# re-creates them. Logic lives in the `neighbor_drill` package.
 from neighbor_drill.neighbor_edits_pipeline import populate_neighbor_edits
 from neighbor_drill.improve_guides_pipeline import populate_improve_guides
 logging.info("=== Neighbor drill: neighbor_edits ===")

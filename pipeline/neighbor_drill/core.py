@@ -1,5 +1,5 @@
 """
-Neighbor drill — the "Improve" editing class.
+Neighbor drill - the "Improve" editing class.
 
 For a non-G>A **missense** variant, ADAR can edit the adenosines in the patient's
 (alt) codon A→G. Each edit (or combination of edits) yields a different codon and a
@@ -16,7 +16,7 @@ Key conventions:
     as U internally for translation).
   * Codon positions are 1-based (1, 2, 3).
   * An A→G edit of a *sense* codon can never produce a stop codon, so every option is
-    always a scorable missense-or-synonymous change — never a truncation.
+    always a scorable missense-or-synonymous change - never a truncation.
 """
 
 from dataclasses import dataclass, field
@@ -186,9 +186,9 @@ def set_score(option: EditOption, scorer: Scorer, value: float | None,
 def evaluate_options(options: list[EditOption], primary: Scorer, variant_position: int) -> None:
     """Mutates options in place:
 
-      (a) `improves` — a per-option fact: True for every restore-to-reference option and
+      (a) `improves` - a per-option fact: True for every restore-to-reference option and
           for every option whose primary score is tolerated AND beats the pathogenic AA.
-      (b) `is_best` — the single winner. Restorers rank first; otherwise the best primary
+      (b) `is_best` - the single winner. Restorers rank first; otherwise the best primary
           score. Restorers never short-circuit scoring the other options.
 
     Tie-break order: best score → fewest nucleotide changes → edits the variant's own

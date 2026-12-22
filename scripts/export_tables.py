@@ -3,20 +3,20 @@
 Export variant supplementary tables (flat) from Hasura.
 
 Two variant SETS are supported (select with --set; default both):
-  * treatable — ADAR A>G-correctable SNVs in SFARI protein-coding genes with a
+  * treatable - ADAR A>G-correctable SNVs in SFARI protein-coding genes with a
                 StopGained/Missense/Splice consequence (the original query).
-  * rescue    — the 1092 NonG2A StopGained SNVs: same SFARI/protein-coding filters
+  * rescue    - the 1092 NonG2A StopGained SNVs: same SFARI/protein-coding filters
                 but NOT directly G>A/C>T-correctable, consequence StopGained only.
                 Rescue rows carry extra columns: rescue_sift and the resulting
                 codon/aa (see below).
 
 Each set is written in three formats (select with --format; default all):
-  1. <set>.csv          — MERGED: one row per variant; all bystanders packed into
+  1. <set>.csv          - MERGED: one row per variant; all bystanders packed into
                           one `bystanders(...)` column as ` | `-joined tuples.
-  2. <set>_wide.csv     — WIDE: one row per variant; each bystander in its own
+  2. <set>_wide.csv     - WIDE: one row per variant; each bystander in its own
                           column (bystander_1 … bystander_20, the +-10 nt window
                           max); unused slots are `NULL`.
-  3. Supplementary_Tables[_rescue].xlsx — single-sheet workbook mirroring the merged
+  3. Supplementary_Tables[_rescue].xlsx - single-sheet workbook mirroring the merged
                           CSV (one row per variant; all bystanders packed into one
                           column). No delimiters -> renders cleanly in Google Sheets/Excel.
 
@@ -25,7 +25,7 @@ All three formats share the same variant column order. Positions are 1-based
 `cds_position (1-based)`.
 
 Rescue resulting codon: the pipeline rescues a premature stop by ADAR read-through
-to Trp — `_build_rescue_sift_query` in pipeline/phase3_guides.py always targets TGG, and
+to Trp - `_build_rescue_sift_query` in pipeline/phase3_guides.py always targets TGG, and
 `rescue_sift` is the VEP SIFT of (original AA -> Trp). The resulting codon is NOT
 stored in the DB but is constant by construction, so it is emitted here as
 rescue_resulting_codon=TGG / rescue_resulting_aa=Trp (reproducible, no DB change).
@@ -123,7 +123,7 @@ WHERE_RESCUE = """
 
 """
 
-# Missense-improvement (neighbor-drill "Improve") set: the 158 reportable variants —
+# Missense-improvement (neighbor-drill "Improve") set: the 158 reportable variants -
 # a deleterious residue (variant SIFT < 0.05) whose best neighbor A->G edit is tolerated
 # (SIFT >= 0.05) & better. Extra columns describe the chosen edit (best neighbor edit).
 WHERE_IMPROVE = """
@@ -249,7 +249,7 @@ VARIANT_BASE_COLUMNS = [
 # Extra columns only on the rescue set.
 RESCUE_EXTRA_COLUMNS = ["rescue_sift"]
 
-# Extra columns only on the missense-optimization set — describe the chosen (best) neighbor edit:
+# Extra columns only on the missense-optimization set - describe the chosen (best) neighbor edit:
 # the variant's own SIFT is already in the shared `sift` column; these add the edit outcome.
 # `alt_aa` is the patient (alt) codon's amino acid.
 IMPROVE_EXTRA_COLUMNS = [
@@ -440,7 +440,7 @@ def _bystander_order(b: dict[str, object], minus_strand: bool) -> tuple[bool, in
 
 
 def _bystander_tuple(b):
-    """'(consequence;cds_position;...)' — comma-free, never quoted by csv."""
+    """'(consequence;cds_position;...)' - comma-free, never quoted by csv."""
     return "(" + ";".join(_fmt(b[k]) for k in BYSTANDER_TUPLE_FIELDS) + ")"
 
 
@@ -510,7 +510,7 @@ def write_wide_csv(path, data, max_bystanders, extra):
 def write_xlsx(path, data, extra):
     """Single-sheet workbook mirroring the merged CSV: one row per variant, all
     bystanders packed into one column. xlsx carries no delimiters, so it renders
-    cleanly in spreadsheet apps (Google Sheets/Drive, Excel) — no quoting needed."""
+    cleanly in spreadsheet apps (Google Sheets/Drive, Excel) - no quoting needed."""
     by_col = f"bystanders({'; '.join(BYSTANDER_TUPLE_HEADER)})"
     cols = variant_columns(extra) + ["bystanders_count", by_col]
     wb = Workbook()
