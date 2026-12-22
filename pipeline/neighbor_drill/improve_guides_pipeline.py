@@ -221,14 +221,27 @@ def _vep_hgvs(hgvs_list, batch_size=200, max_workers=8):
     return out
 
 
-def _pick_tc(entry, transcript_id=None):
+#: How often Ensembl answered for a transcript other than the variant's, per run.
+TRANSCRIPT_MISSES = 0
+
+
+def _pick_tc(entry: dict | None, transcript_id: str | None = None) -> dict:
+    """The annotation of `transcript_id` in an Ensembl response, or {} when it is absent.
+
+    The REST call uses pick=1, so the response carries one transcript, usually but not always
+    the one asked about. This used to fall back to whatever transcript came back, scoring the
+    bystander with another isoform's codon, SIFT and consequence; phase 3 leaves it blank,
+    and so does this now (docs/decisions/0013).
+    """
+    global TRANSCRIPT_MISSES
     if entry is None:
         return {}
     tcs = entry.get("transcript_consequences", []) or []
     if transcript_id:
-        m = next((t for t in tcs if t.get("transcript_id") == transcript_id), None)
-        if m:
-            return m
+        match = next((t for t in tcs if t.get("transcript_id") == transcript_id), None)
+        if match is None and tcs:
+            TRANSCRIPT_MISSES += 1
+        return match or {}
     return tcs[0] if tcs else {}
 
 
@@ -307,6 +320,7 @@ def populate_improve_guides(limit=None, dry_run=False, forks=8):
     CDS_REFERENCE = _resolve(os.environ["CDS_REFERENCE"])
     MANE_CDS_REFERENCE = _resolve(os.environ["MANE_CDS_REFERENCE"])
     BLAT_PATH = os.environ["BLAT_PATH"]
+    hp.check_pinned_binary(BLAT_PATH, "BLAT")
     BLAT_WORKERS = int(os.environ["BLAT_WORKERS"])
     VEP_SERVER = os.environ["GRCH37_VEP_SERVER"]
     OUTPUT_DIR = _resolve(os.environ["OUTPUT_DIR"])
@@ -444,6 +458,8 @@ def populate_improve_guides(limit=None, dry_run=False, forks=8):
     n_by = sum(len(g["bystanders"]) for g in all_guides)
     n_cadd = sum(1 for g in all_guides for b in g["bystanders"] if b["cadd_phred"] is not None)
     n_same = sum(1 for r in results for b in (r["pre_bystanders"] + r["rna_bystanders"]) if b.get("_delins"))
+    log.info(f"[improve_guides] Ensembl answered for another transcript {TRANSCRIPT_MISSES} times; "
+             f"those annotations are left blank")
     log.info(f"[improve_guides] guides: {len(all_guides)} | bystanders: {n_by} (cadd non-null: {n_cadd}) "
              f"| same-codon (codon-aware SIFT): {n_same}")
     if dry_run:

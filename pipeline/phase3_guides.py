@@ -43,7 +43,12 @@ from pyfaidx import Fasta
 from Bio.Seq import Seq
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 
+import cadd_local
+from pathlib import Path
+from neighbor_drill import offline_vep as ov
+
 BLAT_PATH = os.environ["BLAT_PATH"]
+hp.check_pinned_binary(BLAT_PATH, "BLAT")
 CDS_REFERENCE = os.environ["CDS_REFERENCE"]
 MANE_CDS_REFERENCE = os.environ["MANE_CDS_REFERENCE"]
 GENOME_REFERENCE_HG19 = os.environ["GENOME_REFERENCE_HG19"]
@@ -716,13 +721,19 @@ for res in valid_results:
 if VERBOSE:
     logging.info(f"  Total HGVS queries: {len(global_hgvs)}")
 
+# Annotated offline, with the pinned VEP image and the release-113 cache phase 1 uses, rather
+# than by the Ensembl GRCh37 REST service, whose answers changed between builds (8,627
+# bystander AlphaMissense values appeared between May and November 2026). The answers are
+# shaped like the REST ones, VEP's picked transcript included, so nothing below changes
+# (docs/decisions/0014). CADD still comes from the local file further down.
 if global_hgvs:
-    try:
-        global_vep_results = _vep_batch(global_hgvs, batch_size=200, verbose=VERBOSE)
-    except Exception as e:
-        if VERBOSE:
-            logging.info(f"  ❌ VEP batch failed: {e}")
-        global_vep_results = [None] * len(global_hgvs)
+    global_vep_results = ov.vep_hgvs_offline(
+        global_hgvs,
+        gtf_path=resolve(os.environ.get("NEIGHBOR_DRILL_GTF", "Resources/Homo_sapiens.GRCh37.87.gtf.gz")),
+        vep_cache=VEP_CACHE, genome_fasta=Path(GENOME_REFERENCE_HG19),
+        work_dir=Path(OUTPUT_DIR) / "bystander_vep", forks=int(os.environ.get("MAX_FORKS", 32)))
+    n_answered = sum(1 for e in global_vep_results if e and e["transcript_consequences"])
+    logging.info(f"  Offline VEP: {n_answered:,} of {len(global_hgvs):,} bystanders annotated")
 else:
     global_vep_results = []
 
@@ -770,6 +781,10 @@ if VERBOSE:
     logging.info("Phase 3: Building guide objects...")
 
 assembly_iter = zip(valid_results, bookkeeping)
+# Every assembled bystander, with the genomic allele its Ensembl response names, for the
+# CADD lookup after the loop.
+bystander_records: list[dict] = []
+bystander_alleles: list[cadd_local.Allele | None] = []
 if VERBOSE:
     assembly_iter = tqdm(assembly_iter, total=len(valid_results), desc="Assembling guides")
 
@@ -783,6 +798,8 @@ for res, (start, n_pre, n_rna) in assembly_iter:
             _build_bystander_obj(b, _pick_tc(entry), in_cds=False)
             for b, entry in zip(res["pre_bystanders"], pre_vep)
         ]
+        bystander_records.extend(res["dna_guide_obj"]["bystanders"])
+        bystander_alleles.extend(cadd_local.vep_snv(e) for _, e in zip(res["pre_bystanders"], pre_vep))
     except Exception as e:
         failed_variants.append((vid, "pre_mRNA_bystanders", str(e)))
 
@@ -793,6 +810,8 @@ for res, (start, n_pre, n_rna) in assembly_iter:
                 _build_bystander_obj(b, _pick_tc(entry, res["transcript_id"]), in_cds=True)
                 for b, entry in zip(res["rna_bystanders"], rna_vep)
             ]
+            bystander_records.extend(res["rna_guide_obj"]["bystanders"])
+            bystander_alleles.extend(cadd_local.vep_snv(e) for _, e in zip(res["rna_bystanders"], rna_vep))
         except Exception as e:
             failed_variants.append((vid, "mature_mRNA_bystanders", str(e)))
 
@@ -811,6 +830,15 @@ for res, (start, n_pre, n_rna) in assembly_iter:
     all_guide_objects.append(res["dna_guide_obj"])
     if res["rna_guide_obj"] is not None:
         all_guide_objects.append(res["rna_guide_obj"])
+
+# Bystander CADD comes from the checksummed local file, as variant CADD does in phase 2,
+# keyed on the genomic allele each Ensembl response names. The REST call stays for SIFT,
+# AlphaMissense, consequence and codons. Compared on every published bystander with a
+# genomic position: 272,866 identical, 10 that REST left blank now scored, none crossing
+# CADD 25 (docs/decisions/0011).
+n_scored = cadd_local.score_from_file(bystander_records, bystander_alleles, cadd_local.tabix_runner())
+logging.info(f"Bystander CADD from {os.environ.get('CADD_FILE', cadd_local.DEFAULT_CADD_FILE)}: "
+             f"{n_scored:,} of {len(bystander_records):,} scored")
 
 if VERBOSE:
     logging.info(f"✅ Done! {len([g for g in all_guide_objects if g['sequence'] is not None])} guide objects, {len(failed_variants)} failures")
