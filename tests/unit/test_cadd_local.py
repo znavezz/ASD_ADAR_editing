@@ -152,3 +152,45 @@ class TestTheFileIsTheRightFile:
         path.write_bytes(b"x" * 10)
         (tmp_path / "whole_genome_SNVs.tsv.gz.tbi").write_bytes(b"i")
         verify_cadd_file(str(path), expected_bytes=None)
+
+
+# --- Bystanders: the allele from the Ensembl response, scored from the file ---------------
+
+from pipeline.cadd_local import score_from_file, vep_snv  # noqa: E402
+
+
+def test_the_allele_comes_from_the_ensembl_response_for_either_notation():
+    # a pre-mRNA bystander, queried as genomic HGVS
+    assert vep_snv({"seq_region_name": "13", "start": 32308666, "allele_string": "A/G"}) == ("13", 32308666, "A", "G")
+    assert vep_snv({"seq_region_name": "chrX", "start": 1500, "allele_string": "T/C"}) == ("X", 1500, "T", "C")
+
+
+def test_a_minus_strand_coding_answer_is_turned_onto_the_forward_strand():
+    """Ensembl answers coding HGVS on a minus-strand transcript in transcript orientation.
+    Checked on 2026-12-10: ENST00000399982:c.1A>G (CHD8) returns strand -1, allele_string
+    "A/G", start 21899802; the genome there reads T, and the CADD file is keyed T>C."""
+    answer = {"seq_region_name": "14", "start": 21899802, "strand": -1, "allele_string": "A/G"}
+    assert vep_snv(answer) == ("14", 21899802, "T", "C")
+    assert vep_snv({**answer, "strand": 1}) == ("14", 21899802, "A", "G")
+
+
+def test_anything_but_a_single_base_substitution_has_no_allele():
+    assert vep_snv(None) is None
+    assert vep_snv({"seq_region_name": "1", "start": 5, "allele_string": "AT/GC"}) is None   # same-codon delins
+    assert vep_snv({"seq_region_name": "1", "start": 5, "allele_string": "A/-"}) is None
+    assert vep_snv({"seq_region_name": "1", "start": 5}) is None
+
+
+def test_records_are_scored_from_the_file_and_left_blank_without_a_row():
+    rows = ["13\t32308666\tA\tG\t1.230000\t10.02", "13\t32308667\tA\tG\t1.400000\t10.25"]
+    records = [{"cadd_phred": 99.0}, {"cadd_phred": 99.0}, {"cadd_phred": 99.0}]
+    alleles = [("13", 32308666, "A", "G"), None, ("13", 32308667, "A", "C")]
+    assert score_from_file(records, alleles, lambda regions: rows) == 1
+    assert records[0] == {"cadd_raw": 1.23, "cadd_phred": 10.02}
+    assert records[1] == {"cadd_raw": None, "cadd_phred": None}    # no allele: blank, not stale
+    assert records[2] == {"cadd_raw": None, "cadd_phred": None}    # wrong alternate base: no row
+
+
+def test_records_and_alleles_must_line_up():
+    with pytest.raises(ValueError):
+        score_from_file([{}], [], lambda regions: [])
