@@ -10,6 +10,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 [[ $# -eq 3 ]] || { echo "usage: $0 NAME REF SOURCE_RUN" >&2; exit 2; }
 NAME=$1 REF=$2 SRC=$3
 require_db_host "$@"
+refuse_if_host_full
 V=$VERIFY_ROOT/$NAME
 [[ -e "$V" ]] && { echo "$V already exists" >&2; exit 1; }
 [[ -f "$VERIFY_ROOT/$SRC/run.done" ]] || { echo "$SRC has not finished" >&2; exit 1; }

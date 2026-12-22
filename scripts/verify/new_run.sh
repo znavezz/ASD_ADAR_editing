@@ -11,6 +11,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 [[ $# -eq 4 ]] || { echo "usage: $0 NAME REF PG_PORT HASURA_PORT" >&2; exit 2; }
 NAME=$1 REF=$2 PGP=$3 HP=$4
 require_db_host "$@"
+refuse_if_host_full
 V=$VERIFY_ROOT/$NAME
 [[ -e "$V" ]] && { echo "$V already exists" >&2; exit 1; }
 DB_LOCAL=$VERIFY_DB_LOCAL/$NAME

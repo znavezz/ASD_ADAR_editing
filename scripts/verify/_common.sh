@@ -37,6 +37,21 @@ blat_workers() {
   w=$(( (avail - 60) / 4 )); (( w > 48 )) && w=48; (( w < 16 )) && w=16; echo "$w"
 }
 
+# Phase 3 runs BLAT with up to 48 workers of about 4 GB each, so two rebuilds fill the host,
+# and the worker count is fixed when a run is launched, before the others reach BLAT. Five at
+# once ran the host out of memory on 2026-12-22: the kernel killed BLAT in two of them and
+# logins began to fail (issue #36). So a third run is refused while two are unfinished. A run
+# directory with run.started and no run.done counts as running; remove or finish a dead one.
+refuse_if_host_full() {
+  local limit=${VERIFY_MAX_RUNS:-2} running=() d
+  for d in "$VERIFY_ROOT"/*/; do
+    [[ -f "$d/run.started" && ! -f "$d/run.done" ]] && running+=("$(basename "$d")")
+  done
+  (( ${#running[@]} < limit )) && return 0
+  echo "${#running[@]} rebuilds are unfinished under $VERIFY_ROOT (${running[*]}); at most $limit at a time" >&2
+  exit 1
+}
+
 # Untracked inputs are linked into a worktree's Resources/ one by one: the directory itself is
 # tracked (manifest, checksums), so a single link would land inside it as Resources/Resources.
 link_resources() {
