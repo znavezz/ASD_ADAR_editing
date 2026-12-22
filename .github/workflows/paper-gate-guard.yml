@@ -30,7 +30,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          # The base branch as it is now. The event's base.sha is the base as it was when the
+          # pull request was last pushed, so after other merges it made a stacked pull request
+          # look as if it still carried everything that had landed since.
+          ref: ${{ github.event.pull_request.base.ref }}
           fetch-depth: 0
           persist-credentials: false
       - name: Fetch the pull request's commits (objects only, never checked out)
@@ -41,12 +44,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           PR: ${{ github.event.pull_request.number }}
         run: |
           # Labels and the rebuild status are read now, not taken from the event that started
           # the run: a re-run of an older event must judge the pull request as it stands.
+          BASE=$(git rev-parse HEAD)
           labels=$(gh api "repos/$REPO/issues/$PR/labels" --jq 'map(.name) | join(",")')
           status=$(gh api "repos/$REPO/commits/$HEAD/statuses" \
             --jq '[.[] | select(.context == "paper-gate/rebuild")][0].state // ""')
