@@ -30,20 +30,22 @@ require_db_host() {
   [[ "$(hostname -s)" == "$host" ]] || { echo "run this on $host: ssh $host 'cd $CODE && $0 $*'" >&2; exit 1; }
 }
 
-# BLAT is CPU-bound and takes about 4 GB a process: as many workers as free memory allows
-# after 60 GB of headroom, between 16 and 48.
+# BLAT is CPU-bound and each process holds the genome in memory: 5.1 GB measured (2026-12-22).
+# As many workers as free memory allows at 6 GB each after 60 GB of headroom, between 16 and 48.
 blat_workers() {
   local avail w; avail=$(awk '/MemAvailable/ {print int($2/1048576)}' /proc/meminfo)
-  w=$(( (avail - 60) / 4 )); (( w > 48 )) && w=48; (( w < 16 )) && w=16; echo "$w"
+  w=$(( (avail - 60) / 6 )); (( w > 48 )) && w=48; (( w < 16 )) && w=16; echo "$w"
 }
 
-# Phase 3 runs BLAT with up to 48 workers of about 4 GB each, so two rebuilds fill the host,
-# and the worker count is fixed when a run is launched, before the others reach BLAT. Five at
-# once ran the host out of memory on 2026-12-22: the kernel killed BLAT in two of them and
-# logins began to fail (issue #36). So a third run is refused while two are unfinished. A run
-# directory with run.started and no run.done counts as running; remove or finish a dead one.
+# One rebuild at a time. Phase 3 runs BLAT with up to 48 workers of about 5 GB each, 245 GB for
+# one rebuild, and the worker count is fixed when a run is launched, before any other run has
+# reached BLAT. The host has 503 GB and other people use it. Five rebuilds at once ran it out of
+# memory on 2026-12-22, and so did two later the same day: the kernel killed BLAT workers and
+# other people's session processes (issue #36). So a second run is refused while one is
+# unfinished. A run directory with run.started and no run.done counts as running; remove or
+# finish a dead one. VERIFY_MAX_RUNS raises the limit on a host with the memory for it.
 refuse_if_host_full() {
-  local limit=${VERIFY_MAX_RUNS:-2} running=() d
+  local limit=${VERIFY_MAX_RUNS:-1} running=() d
   for d in "$VERIFY_ROOT"/*/; do
     [[ -f "$d/run.started" && ! -f "$d/run.done" ]] && running+=("$(basename "$d")")
   done
