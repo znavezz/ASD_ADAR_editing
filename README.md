@@ -85,6 +85,12 @@ The published numbers can be re-checked in seconds against an existing database
 (`scripts/verify_counts.py verify`). Rebuilding that database from the raw inputs is a
 different proposition, and these are the real costs.
 
+**Tools, pinned like data.** BLAT has a row in `Resources/manifest.tsv` (bioconda
+`ucsc-blat` 377, which reports itself as v36x2), and phase 3 refuses a binary whose
+checksum differs. The R packages behind the figures are pinned in `figures/R-packages.lock`:
+`Rscript figures/lock_r_packages.R check` compares what is installed, and `restore` installs
+the locked versions.
+
 **External data** (none of it is in this repository; `Resources/manifest.tsv` records each
 one's release, checksum and source):
 

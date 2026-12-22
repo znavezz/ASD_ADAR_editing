@@ -48,6 +48,7 @@ from pathlib import Path
 from neighbor_drill import offline_vep as ov
 
 BLAT_PATH = os.environ["BLAT_PATH"]
+hp.check_pinned_binary(BLAT_PATH, "BLAT")
 CDS_REFERENCE = os.environ["CDS_REFERENCE"]
 MANE_CDS_REFERENCE = os.environ["MANE_CDS_REFERENCE"]
 GENOME_REFERENCE_HG19 = os.environ["GENOME_REFERENCE_HG19"]
