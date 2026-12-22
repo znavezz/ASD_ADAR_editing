@@ -189,6 +189,7 @@ def populate_neighbor_edits(limit=None, dry_run=False, gtf=None, forks=8, insert
     vep = ov.parse_vep(out_path)
 
     # ── Phase 3: score + build insert objects ──
+    misses_before = ov.TRANSCRIPT_MISSES
     objects, stat = [], {"scored": 0, "restorers": 0, "improves": 0, "is_best": 0, "no_sift_var": 0}
     for plan in plans:
         regions_per, any_sift = [], False
@@ -222,6 +223,8 @@ def populate_neighbor_edits(limit=None, dry_run=False, gtf=None, forks=8, insert
             objects.append(obj)
 
     log.info(f"[neighbor_edits] built {len(objects)} option rows | {stat}")
+    log.info(f"[neighbor_edits] variant's transcript missing from VEP {ov.TRANSCRIPT_MISSES - misses_before} "
+             f"times; those options are left unscored")
     if dry_run:
         log.info("[neighbor_edits] --dry-run: not writing.")
         return

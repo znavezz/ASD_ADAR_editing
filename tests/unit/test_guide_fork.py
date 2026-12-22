@@ -55,13 +55,16 @@ def test_guide_objects_agree_when_there_is_no_rescue_score():
     assert ig["make_guide_obj"](*args) == p3["_make_guide_obj"](*args)
 
 
-def test_transcript_fallback_differs():
-    """Known difference, recorded in docs/decisions/0007. Asked for a transcript the
-    Ensembl response does not contain, phase 3 returns nothing and Improve returns the
-    first transcript it was given, which is another transcript's annotation."""
+def test_neither_copy_falls_back_to_another_transcript():
+    """Asked for a transcript the Ensembl response does not contain, both copies return
+    nothing. Improve used to return the first transcript it was given, which is another
+    transcript's annotation; docs/decisions/0007 recorded that difference and
+    docs/decisions/0013 removed it."""
     entry = {"transcript_consequences": [{"transcript_id": "ENST1", "sift_score": 0.01}]}
+    ig["TRANSCRIPT_MISSES"] = 0   # the lifted function counts its misses in a module global
     assert p3["_pick_tc"](entry, "ENST9") == {}
-    assert ig["_pick_tc"](entry, "ENST9") == {"transcript_id": "ENST1", "sift_score": 0.01}
+    assert ig["_pick_tc"](entry, "ENST9") == {}
+    assert ig["TRANSCRIPT_MISSES"] == 1
     assert p3["_pick_tc"](entry, "ENST1") == ig["_pick_tc"](entry, "ENST1")
 
 
