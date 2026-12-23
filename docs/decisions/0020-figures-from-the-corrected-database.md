@@ -87,6 +87,24 @@ off-target panels from the default one. The notebooks now fall back to the same 
 (`tests/unit/test_figure_endpoint.py`). A default build asks the same address as before and
 writes the same files.
 
+**Measured against a second rebuild, 2026-12-24.** With that fix a build can be pointed at
+another database, and the figures were built from the same commit against a second, independent
+rebuild of it (a full pipeline run from scratch). Compared with the build against the published
+database:
+
+- every PNG is identical, and every PDF once its creation date is masked;
+- `df_cds.csv` is identical byte for byte, so the ordered snapshot does not depend on which
+  rebuild it is pulled from;
+- five data objects and `Source_data_Figure_1D_offtargets.csv` hold the same content in another
+  order (issue 52);
+- `manifest.json` does not reproduce. It records the size of the compressed raw answer
+  (`raw_rds_bytes`: 872,194 here, 872,190 there), which follows that order, and the field is
+  inside the checksum the oracle pins.
+
+So the cost stated below is right for `df_cds.csv` and wrong for `manifest.json`: its checksum
+holds for the present published database and changes with the next one, with nothing of
+substance changed (issue 57).
+
 ## What changes in the frozen record
 
 | Artifact | Published | Now |
