@@ -2508,7 +2508,7 @@ logging.info(f"Found {len(missing_sift_variants)} SNV missense variants without 
 
 # ── Step 2: Query VEP API for SIFT scores ──
 
-VEP_SERVER = os.environ["GRCH37_VEP_SERVER"]   # same variable phase 3 reads
+VEP_SERVER = os.environ["GRCH37_VEP_SERVER"]   # the one request left in the pipeline
 VEP_HGVS_EXT = "/vep/human/hgvs"
 VEP_SIFT_PARAMS = "?SIFT=b&pick=1"  # b = both prediction and score
 VEP_HEADERS = {"Content-Type": "application/json", "Accept": "application/json"}

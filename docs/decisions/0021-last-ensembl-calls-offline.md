@@ -9,8 +9,8 @@ answers had changed under the pipeline (decision 0009), and named the two reques
 remained:
 
 - **the read-through SIFT**: for every nonsense variant, the SIFT score of the reference codon
-  recoded to TGG. It fills `variants_guides.rescue_sift`, a column of Table S2, and the
-  quadrants of the nonsense-rescue figure;
+  recoded to TGG. It fills `variants_guides.rescue_sift`. The only regenerated file of record
+  that carries it is Table S2, in its `rescue_sift` column;
 - **the bystanders of the Improve pipeline**: SIFT, codons, consequence and CADD of every
   bystander of a missense-optimization guide, which fill the bystander columns of Table S3.
 
@@ -23,8 +23,11 @@ answers changes.
 - `offline_vep` now places a codon replacement (`c.START_ENDdelinsNNN`), the notation both
   requests use, on the genome. The reference allele is read from the genome FASTA.
 - The CADD of an Improve bystander comes from the local CADD file, like every other CADD in
-  the pipeline (decisions 0011 and 0016). It is the CADD of the lone A>G, a single base, so
-  the file holds it.
+  the pipeline (decision 0016). It is the CADD of the lone A>G, a single base, so the file
+  holds it. Decision 0011 said the Improve pipeline kept the service's CADD because its
+  same-codon bystanders are multi-base changes; the code never asked for the CADD of those.
+  As before, a bystander gets a CADD only where the annotation is for the variant's own
+  transcript.
 - A failed annotation stops the run. A failed read-through request used to be logged, and the
   run finished with every read-through score blank.
 - Phase 3 and the Improve pipeline import no HTTP client. `tests/unit/test_no_ensembl_requests.py`
@@ -34,25 +37,44 @@ Removed with the requests: `_vep_batch`, the unused `_vep_region_batch` and
 `_extract_sift_from_vep`, and a block that asked the service again about unanswered variants
 and logged what came back.
 
+### What the service did that the offline annotation does not
+
+- **It checked the stated reference base** of a single-base question and gave no answer when
+  the base did not match the genome. Offline the stated base is written as it is, and VEP
+  annotates whatever base is there. Every single-base question of the two calls moved here
+  states the genome's base (273 read-through, 10,018 Improve), so nothing depends on it today.
+- **It trimmed bases the two alleles of a replacement share.** A three-base record is not
+  trimmed. Inside one codon the answer is the same.
+- **It was retried** up to five times on a busy or failing service. A local VEP run is not.
+- **The transcript version** in a question is not checked by anything now.
+
 ## A coding sequence annotated without its start
 
-Twenty-two transcripts carrying variants have no annotated start (`cds_start_NF`), so their
-first codon is incomplete. VEP's `CDS_position`, which the database stores, counts the missing
-bases. The GTF's CDS features start at the first base that exists.
+Twenty-two transcripts that carry coding variants begin inside a codon: their coding sequence
+is annotated without its start, and the first CDS feature has phase 1 or 2. VEP numbers such a
+sequence from a padded start, so that position 1 is the first base of a codon, and the CDS
+sequence file holds an N for each missing base. Only the GTF's CDS features start at the first
+base that exists.
 
-A codon replacement is written from the stored position, so the offline placement takes the
-missing bases off first (`pad` in `load_cds_intervals`). The Ensembl service did not: it
-counted from the first base that exists, and so replaced three bases one or two positions
-away from the codon.
+Every coding position the pipeline writes is VEP's: the stored `cds_position`, or a position
+counted along the CDS sequence file. `cds_to_genomic`, which places such a position on the
+genome by walking the GTF's features, did not take the missing bases off, so on those
+transcripts everything it placed was one or two bases off. It now does, in the one place every
+caller goes through (`pad` in `load_cds_intervals`).
+
+The Ensembl service placed positions the same wrong way. Its reference check turned most
+single-base questions on those transcripts into blanks, and its trimming turned a codon
+replacement into another substitution or none.
 
 ## Measured against the published database
 
 Before any rebuild, the new code was run against the published database, read-only, and every
 answer compared with the stored one (2026-12-23).
 
-**Improve bystanders.** 19,709 built and 19,709 stored, 720 of them in the variant's own codon.
-Identical in every stored field: SIFT score and prediction, CADD raw and PHRED, both codons,
-consequence. VEP picked a transcript other than the variant's 0 times.
+**Improve bystanders.** 19,709 built and 19,709 stored, 720 of them in the variant's own codon,
+from 19,763 questions that make 10,378 distinct records. Identical in every stored field: SIFT
+score and prediction, CADD raw and PHRED, both codons, consequence. VEP picked a transcript
+other than the variant's 0 times. No Improve variant is on one of the 22 transcripts.
 
 **Read-through SIFT.** 4,921 variants. 4,896 have the same score, 19 are blank in both, and
 6 differ:
@@ -66,41 +88,66 @@ consequence. VEP picked a transcript other than the variant's 0 times.
 | 336224 | RYBP | blank | 0 |
 | 515496 | HMCN2 | blank | 0.1 |
 
-All six are the Rescue variants on transcripts without an annotated start, and the six are
-the whole difference. The service's shifted replacement usually spans two codons, which has no
-SIFT, hence the blanks. For 297884 the shifted replacement happens to change one residue,
-glutamate to valine, which scores 0.26; the read-through itself is glutamate to tryptophan,
-which scores 0.01. `docs/provenance.md` recorded that one disagreement in August 2026.
+The six are the Rescue variants on the 22 transcripts, and they are the whole difference. For
+297884 the service's shifted and trimmed replacement changed one residue, glutamate to valine,
+which scores 0.26; the read-through itself is glutamate to tryptophan, which scores 0.01.
+`docs/provenance.md` recorded that one disagreement in August 2026.
 
-None of the six genes has a SFARI score, so none of the six variants is in Table S2 or in a
+None of the five genes has a SFARI score, so none of the six variants is in Table S2 or in a
 figure, and no published value depends on them.
 
-The 38 codons split by an intron agree with the stored values as they stand.
+Thirty-eight read-through codons are split by an intron. VEP scores 33 of them, seven of which
+are rows of Table S2, and all 38 agree with the stored values.
+
+## What else a rebuild will change
+
+`cds_to_genomic` also places the mature-mRNA bystanders of phase 3 (decision 0014). On the 22
+transcripts, 8 Fix and 6 Rescue variants have guides, and their mature-mRNA bystanders are
+stored today at the neighbouring base: 77 rows by placement. They will be annotated at their
+own adenosine. None of the 14 variants is in a SFARI gene, and the supplementary tables read
+pre-mRNA bystanders only.
+
+The neighbor-edit scorer and the Improve pipeline place codons through the same function.
+They hold no variant on those transcripts, so nothing of theirs changes.
 
 ## What a rebuild shows
 
-Not run yet. Phase 3 has to be re-run from this branch into a throwaway database and compared
-with the published one. From the comparison above the expectation is: Tables S1 to S3
-identical byte for byte, every oracle count unchanged, and `variants_guides.rescue_sift`
-different for the six variants above and no other row.
+Not run yet. The expectation, from the comparison above:
+
+- Tables S1 to S3 identical byte for byte, and every oracle count unchanged;
+- `variants_guides.rescue_sift` different for the six variants above (the run's log then reads
+  4,902 of 4,921 scored, where it read 4,897);
+- bystander rows different for the mature-mRNA guides of the 14 variants, and no other row.
+
+The last two are not judged by `compare_run.sh`, which reads the tables and the counts.
+`scripts/verify/natural_diff.py` lists them, and its output for the verifying rebuild is to be
+added here.
+
+## The published database
+
+Once this is on `main`, a rebuild from `main` differs from the published database in those
+rows. By decision 0019 the published database is the one a rebuild from `main` produces, so the
+rebuild that verifies this change is the candidate to replace it. That is the author's
+decision, as it was then. Until it is made the published database keeps the earlier values of
+those rows, and the oracle agrees with either.
 
 ## Cost
 
-- Phase 3 runs VEP two more times, on about 4,900 and 19,800 records.
-- The two coding notations count an incomplete coding sequence differently, and
-  `hgvs_to_vcf_record` has to know which one it is reading. Its docstring says so.
+- Phase 3 runs VEP two more times, on about 4,900 and 10,400 records.
+- A run of phase 3 no longer survives a failed annotation.
 
 ## Not done here
 
-- **Phase 2 still asks the service one thing**, about missense variants without a SIFT score,
-  and only logs the answer (issue 43). `GRCH37_VEP_SERVER` stays in the environment file for it.
-- **The same numbering difference elsewhere**: the mature-mRNA guide and the neighbor-edit
-  scorer use the stored position as it is on those 22 transcripts (issue 44). It reaches 39
-  variants, none of them in a published set.
+- **Phase 2 still asks the service one thing**, about missense variants without a SIFT score.
+  It stores nothing, but phase 2 stops if the service cannot be reached (issue 43), so a run
+  still needs the network, and `GRCH37_VEP_SERVER` stays in the environment file for it.
 
 ## Rejected
 
-- **Reproducing the service's placement for the six.** It would keep a score for a codon
-  change that is not the read-through, to preserve six values no published number uses.
+- **Reproducing the service's placement on the 22 transcripts.** It would keep scores for
+  substitutions that are not the read-through, and bystanders annotated at the wrong base, to
+  preserve values no published number uses.
+- **Removing the pad for codon replacements only.** The single-base positions are numbered the
+  same way, and one rule in one place is the only version a reader can check.
 - **Asking the service and caching its answers.** The cache would pin whatever it answered on
   the day, with no way to regenerate it.

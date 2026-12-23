@@ -32,8 +32,9 @@ def load_cds_intervals(gtf_path, wanted, with_stop_codon: bool = False):
     'pad': bases missing from an incomplete first codon}} for `wanted`.
 
     `pad` is 0 for a complete coding sequence. One annotated without its start begins inside a
-    codon, and the phase of its first CDS feature says where: Ensembl counts the missing
-    bases when it numbers such a sequence, and the features here do not (`hgvs_to_vcf_record`).
+    codon, and the phase of its first CDS feature says where. VEP counts the missing bases when
+    it numbers such a sequence, and the CDS sequence file holds an N for each; the features
+    here start at the first base that exists (`cds_to_genomic`).
 
     Ensembl's GTF keeps the stop codon out of the CDS features, as a separate `stop_codon`
     feature, while coding HGVS numbering counts it: CHD8's CDS features sum to 7,743 bases,
@@ -65,7 +66,17 @@ def load_cds_intervals(gtf_path, wanted, with_stop_codon: bool = False):
 
 
 def cds_to_genomic(t, pos):
-    """1-based CDS coordinate → genomic position (handles split codons + strand)."""
+    """1-based CDS coordinate, as VEP numbers it → genomic position (handles split codons + strand).
+
+    Every coding position in the pipeline is VEP's: it is the stored `cds_position`, or it was
+    counted along the CDS sequence file, which is numbered the same way. Where the coding
+    sequence is annotated without its start, that numbering counts the bases missing from the
+    first codon (`t["pad"]`, from `load_cds_intervals`), and they come off here. A position
+    inside the pad has no base on the genome and gives None.
+    """
+    pos = pos - t.get("pad", 0)
+    if pos < 1:
+        return None
     if t["strand"] == "+":
         rem = pos
         for s, e in t["cds"]:
@@ -190,14 +201,12 @@ def hgvs_to_vcf_record(hgvs: str, cds: dict, ref_bases: ReferenceBases | None = 
 
     A codon replacement (`c.START_ENDdelinsNNN`) becomes the span between the genomic
     positions of its two ends, with the genome's own bases as the reference allele, read
-    through `ref_bases`. When an intron splits the codon the span includes the intron. That is
-    what the Ensembl service did with the same notation, and it reports no SIFT for it.
+    through `ref_bases`. When an intron splits the codon the span includes the intron, and VEP
+    still reports the codon change and its SIFT for such a record unless it trims bases the two
+    alleles share.
 
-    The two coding notations count differently where the coding sequence is annotated without
-    its start. A codon replacement is written from VEP's `CDS_position`, which counts the
-    bases missing from the incomplete first codon, so the transcript's `pad` is taken off
-    before it is placed. A single-base change is written by counting along the CDS sequence
-    file, which starts at the first base that exists, and is placed as it stands.
+    The reference base a single-base change states is written as it is. The Ensembl service
+    refused a question whose stated base did not match the genome; nothing checks it here.
     """
     m = _GENOMIC_HGVS.match(hgvs)
     if m:
@@ -207,8 +216,7 @@ def hgvs_to_vcf_record(hgvs: str, cds: dict, ref_bases: ReferenceBases | None = 
         if ref_bases is None or m.group(1) not in cds:
             return None
         t = cds[m.group(1)]
-        first, last = int(m.group(2)) - t.get("pad", 0), int(m.group(3)) - t.get("pad", 0)
-        ends = [cds_to_genomic(t, first), cds_to_genomic(t, last)] if first >= 1 else [None]
+        ends = [cds_to_genomic(t, int(m.group(2))), cds_to_genomic(t, int(m.group(3)))]
         if None in ends:
             return None
         chrom, start, end = _bare_chrom(t.get("chrom")), min(ends), max(ends)

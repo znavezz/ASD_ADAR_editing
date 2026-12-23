@@ -6,6 +6,8 @@ stand-in maps each HGVS to a genomic VCF record, runs the pinned VEP image once 
 --flag_pick, and returns one REST-shaped answer per HGVS carrying the picked transcript,
 so the code that reads the answers is unchanged (docs/decisions/0014).
 """
+from pathlib import Path
+
 from neighbor_drill.offline_vep import hgvs_to_vcf_record, rest_shaped_entries
 
 CDS = {
@@ -89,8 +91,9 @@ def test_a_codon_replacement_maps_to_its_genomic_span():
 
 
 def test_a_codon_split_by_an_intron_is_replaced_together_with_the_intron():
-    """What the Ensembl service did with such a codon: it replaced everything between the two
-    ends, intron included, and so reported no missense change and no SIFT."""
+    """The record spans from one end of the codon to the other, intron included. VEP still
+    reports the codon change and its SIFT for most such records (33 of the 38 in this data,
+    seven of them rows of Table S2), so the placement of both ends matters."""
     assert hgvs_to_vcf_record("ENST1:c.9_11delinsTGG", CDS, _span) == ("13", 108, "<13:108-200>", "TGG")
 
 
@@ -119,12 +122,12 @@ def test_the_answer_for_a_codon_replacement_is_found_by_its_record():
 
 
 # ── A coding sequence annotated without its start ──
-# Ensembl numbers such a sequence from a padded start, so that position 1 is the first base
-# of a codon: one missing base is counted before a first CDS feature of phase 2, two before
-# one of phase 1. The GTF's features, and the CDS sequence file, start at the first base that
-# exists. A codon replacement is written in Ensembl's numbering (it comes from VEP's
-# `CDS_position`), so the pad comes off before it is placed. A single-base bystander is
-# written by counting along the sequence file, and is placed as it stands.
+# VEP numbers such a sequence from a padded start, so that position 1 is the first base of a
+# codon: one missing base is counted before a first CDS feature of phase 2, two before one of
+# phase 1. The CDS sequence file is padded the same way, with N. Only the GTF's features start
+# at the first base that exists. Every coding position the pipeline writes comes either from
+# VEP's `CDS_position` or from counting along that file, so every one of them has the pad
+# taken off before it is placed on the genome.
 
 def _gtf(tmp_path, *features):
     import gzip
@@ -147,10 +150,70 @@ def test_the_pad_of_an_incomplete_first_codon_is_read_from_the_first_cds_feature
     assert cds["WHOLE"]["pad"] == 0     # a later feature's phase is not a missing start
 
 
-def test_a_codon_replacement_is_placed_after_removing_the_pad():
-    padded = {"ENST1": {"strand": "+", "chrom": "13", "cds": [(100, 109), (200, 209)], "pad": 1}}
-    # Ensembl's positions 5-7 are the 4th to 6th bases that exist: 103-105
+def test_every_coding_position_is_placed_after_removing_the_pad():
+    from neighbor_drill.offline_vep import cds_to_genomic
+    padded = {"ENST1": {"strand": "+", "chrom": "13", "cds": [(100, 109), (200, 209)], "pad": 1},
+              "ENST2": {"strand": "-", "chrom": "7", "cds": [(500, 509)], "pad": 2}}
+    # position 1 is the missing base; position 2 is the first base that exists
+    assert cds_to_genomic(padded["ENST1"], 1) is None
+    assert cds_to_genomic(padded["ENST1"], 2) == 100
+    assert cds_to_genomic(padded["ENST2"], 3) == 509
+    # VEP's positions 5-7 are the 4th to 6th bases that exist: 103-105
     assert hgvs_to_vcf_record("ENST1:c.5_7delinsTGG", padded, _span) == ("13", 103, "<13:103-105>", "TGG")
     assert hgvs_to_vcf_record("ENST1:c.1_3delinsTGG", padded, _span) is None      # reaches into the missing base
-    # a single-base bystander counts along the sequence that exists, and is not shifted
-    assert hgvs_to_vcf_record("ENST1:c.4A>G", padded) == ("13", 103, "A", "G")
+    # a single-base change is numbered the same way, and moves with it
+    assert hgvs_to_vcf_record("ENST1:c.5A>G", padded) == ("13", 103, "A", "G")
+    assert hgvs_to_vcf_record("ENST2:c.3A>G", padded) == ("7", 509, "T", "C")
+    # a complete coding sequence has no pad, and a hand-written record without one means none
+    assert cds_to_genomic({"strand": "+", "cds": [(100, 109)]}, 1) == 100
+
+
+# ── The whole call, with VEP itself replaced by a canned answer ──
+
+def _fasta(tmp_path, name: str, bases: str):
+    path = tmp_path / "genome.fa"
+    path.write_text(f">{name}\n{bases}\n")
+    return path
+
+
+def test_the_genome_is_read_whatever_its_chromosome_names_and_case(tmp_path):
+    from neighbor_drill.offline_vep import genome_reader
+    read = genome_reader(_fasta(tmp_path, "chr7", "acgtACGTnn"))
+    assert read("7", 2, 4) == "CGT"          # a bare name finds chr7, soft-masked bases come back upper-case
+    assert read("7", 1, 1) == "A"
+
+
+def test_the_whole_call_writes_one_record_per_question_and_finds_each_answer(tmp_path, monkeypatch):
+    """One single-base question, one whole codon on a transcript no single-base question names,
+    and one codon split by an intron whose reference is too long to serve as an identifier."""
+    from neighbor_drill import offline_vep as ov
+    intron = "G" * 80
+    #         1-based:  1..10 exon one, 11..90 intron, 91..100 exon two
+    genome = _fasta(tmp_path, "7", "ACGTACGTAC" + intron + "TTTTTTTTTT")
+    gtf = _gtf(tmp_path, ("CDS", 1, 10, "+", 0, "ENST11"), ("CDS", 91, 100, "+", 0, "ENST11"),
+               ("CDS", 1, 10, "+", 0, "ENST22"))
+    questions = ["ENST11.1:c.2C>T", "ENST22.3:c.4_6delinsTGG", "ENST11.1:c.10_12delinsTGG"]
+    seen = {}
+
+    def canned_vep(vcf, out, **kwargs):
+        seen["vcf"], seen["out"], seen["args"] = Path(vcf).name, Path(out).name, kwargs["extra_args"]
+        lines = [l.split("\t") for l in Path(vcf).read_text().splitlines() if not l.startswith("#")]
+        seen["records"] = [(c[0], int(c[1]), c[2], c[3], c[4]) for c in lines]
+        rows = ["#Uploaded_variation\tFeature\tConsequence\tCodons\tExtra"]
+        for c in lines:
+            transcript = "ENST22.3" if c[3] == "TAC" else "ENST11.1"
+            rows.append(f"{c[2]}\t{transcript}\tmissense_variant\t{c[3][:3]}/{c[4]}\tSIFT=tolerated(0.5);PICK=1")
+        Path(out).write_text("\n".join(rows) + "\n")
+
+    monkeypatch.setattr(ov, "run_offline_vep", canned_vep)
+    answers = ov.vep_hgvs_offline(questions, gtf_path=gtf, vep_cache=tmp_path, genome_fasta=genome,
+                                  work_dir=tmp_path / "work", name="rescue_sift")
+    assert (seen["vcf"], seen["out"]) == ("rescue_sift.vcf", "rescue_sift_vep.txt")
+    assert "--flag_pick" in seen["args"]
+    assert seen["records"] == [
+        ("7", 2, "7_2_C/T", "C", "T"),
+        ("7", 4, "7_4_TAC/TGG", "TAC", "TGG"),
+        ("7", 10, "7_10_83bp/TGG", "C" + intron + "TT", "TGG"),     # the codon's three bases and the intron between
+    ]
+    assert [a["transcript_consequences"][0]["sift_score"] for a in answers] == [0.5, 0.5, 0.5]
+    assert [a["transcript_consequences"][0]["transcript_id"] for a in answers] == ["ENST11", "ENST22", "ENST11"]

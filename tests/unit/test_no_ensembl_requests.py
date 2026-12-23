@@ -20,9 +20,14 @@ def _imports(path: Path) -> set[str]:
     return names | {node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
 
 
+#: Every way a module of this code base could reach a web service on its own.
+HTTP_CLIENTS = {"requests", "urllib", "urllib.request", "urllib3", "http", "http.client", "httpx", "aiohttp"}
+
+
 def test_neither_pipeline_can_make_an_http_request_of_its_own() -> None:
     for path in (PHASE3, IMPROVE):
-        assert "requests" not in _imports(path), f"{path.name} imports requests again"
+        found = _imports(path) & HTTP_CLIENTS
+        assert not found, f"{path.name} imports an HTTP client again: {sorted(found)}"
 
 
 def test_neither_pipeline_reads_the_address_of_the_ensembl_service() -> None:
@@ -54,5 +59,33 @@ def test_every_read_through_query_is_one_the_offline_annotator_can_place() -> No
     assert hgvs_to_vcf_record(whole_codon, cds, genome) == ("13", 103, "NNN", "TGG")
 
 
-def test_improve_reads_bystander_cadd_from_the_local_file() -> None:
-    assert "cadd_local.score_from_file" in IMPROVE.read_text()
+def _calls(tree: ast.AST, dotted: str) -> list[ast.Call]:
+    return [n for n in ast.walk(tree) if isinstance(n, ast.Call) and ast.unparse(n.func) == dotted]
+
+
+def test_a_failed_annotation_stops_the_run() -> None:
+    """The request this replaced sat in a try that logged the failure, and the run went on
+    with every read-through score blank. No offline annotation may sit in a try."""
+    for path, dotted in ((PHASE3, "ov.vep_hgvs_offline"), (IMPROVE, "ov.vep_hgvs_offline"), (IMPROVE, "_annotate_offline")):
+        tree = ast.parse(path.read_text())
+        calls = _calls(tree, dotted)
+        assert calls, f"{path.name} no longer calls {dotted}"
+        guarded = [t for t in ast.walk(tree) if isinstance(t, ast.Try) for n in ast.walk(t) if n in calls]
+        assert not guarded, f"{path.name} wraps {dotted} in a try again"
+
+
+def test_improve_takes_cadd_from_the_local_file_and_only_for_the_variants_own_transcript() -> None:
+    """The service's CADD arrived inside the annotation of the picked transcript, so a bystander
+    whose answer was for another transcript had none. The local file knows no transcript, and
+    the same rule is kept by asking for a score only where that annotation was found."""
+    import cadd_local
+    tree = ast.parse(IMPROVE.read_text())
+    keep = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_cadd_allele"]
+    assert keep, "improve_guides_pipeline.py no longer defines _cadd_allele"
+    namespace: dict = {"cadd_local": cadd_local}
+    exec(compile(ast.Module(keep, []), str(IMPROVE), "exec"), namespace)
+    answer = {"seq_region_name": "7", "start": 509, "allele_string": "T/C"}
+    assert namespace["_cadd_allele"](answer, {"transcript_id": "ENST1"}) == ("7", 509, "T", "C")
+    assert namespace["_cadd_allele"](answer, {}) is None          # answered for another transcript
+    assert namespace["_cadd_allele"](None, {}) is None
+    assert _calls(tree, "cadd_local.score_from_file"), "the scores no longer come from the local file"
