@@ -32,7 +32,7 @@ sed -E \
   -e "s#^BLAT_WORKERS=.*#BLAT_WORKERS=$(blat_workers)#" \
   "$MAIN/.env.test" > "$V/verify.env"
 # A local .env.test written before WORK_DIR existed has no line for the rule above to rewrite.
-grep -q '^WORK_DIR=' "$V/verify.env" || echo "WORK_DIR=$V/Work" >> "$V/verify.env"
+grep -q '^WORK_DIR=' "$V/verify.env" || printf '\nWORK_DIR=%s\n' "$V/Work" >> "$V/verify.env"
 cd "$V/code"
 set -a; source "$V/verify.env"; set +a
 docker compose -p "asd_adar_verify_$NAME" --env-file "$V/verify.env" -f "$V/code/docker-compose.yml" up -d >/dev/null 2>&1

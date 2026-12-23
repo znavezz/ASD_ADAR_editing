@@ -25,7 +25,7 @@ VER1     <- asd_source_v1()
 VER2     <- asd_source()
 INT_F3   <- asd_intermediate_dir()
 INT_MO   <- asd_intermediate_dir()
-OUT_DIR <- asd_out_dir("Figures", "Supplementary", "lollipops_individual")
+OUT_DIR <- asd_work_dir("Figures_build", "lollipops_individual")   # single panels, like the others
 UP_CACHE <- file.path(INT_F3, "uniprot_cache_ver2.rds")
 dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)
 

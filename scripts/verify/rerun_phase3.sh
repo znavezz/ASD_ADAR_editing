@@ -20,7 +20,7 @@ link_resources "$V/code"
 w=$(blat_workers)
 umask 077
 sed -E -e "s/^BLAT_WORKERS=.*/BLAT_WORKERS=$w/" -e '/^WORK_DIR=/d' "$VERIFY_ROOT/$SRC/verify.env" > "$V/verify.env"
-echo "WORK_DIR=$V/Work" >> "$V/verify.env"   # this run's own working files; SOURCE_RUN's are left alone
+printf '\nWORK_DIR=%s\n' "$V/Work" >> "$V/verify.env"   # this run's own working files; SOURCE_RUN's are left alone
 echo "NEIGHBOR_DRILL_GTF=$MAIN/Resources/Homo_sapiens.GRCh37.87.gtf.gz" >> "$V/verify.env"
 echo "$NAME: $REF at $(git -C "$V/code" log --oneline -1), on $SRC's stack, BLAT_WORKERS=$w" | tee "$V/run.started"
 cd "$V/code"

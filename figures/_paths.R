@@ -7,8 +7,9 @@
 # loudly when they cannot, rather than silently writing somewhere unexpected.
 #
 #   ASD_PAPER_ROOT   the repository root (the directory holding figures/ and Output/)
-#   ASD_PAPER_OUT    where figures and tables are written  [default: $ASD_PAPER_ROOT/Output]
-#   ASD_PAPER_WORK   where intermediates are written   [default: $ASD_PAPER_ROOT/Work]
+#   ASD_PAPER_OUT      where figures and tables are written   [default: $ASD_PAPER_ROOT/Output]
+#   ASD_PAPER_WORK     where intermediates are written        [default: $ASD_PAPER_ROOT/Work]
+#   ASD_PAPER_ARCHIVE  the recovered baseline, read only      [default: $ASD_PAPER_ROOT/Archive]
 #   ASD_ENV_FILE     file holding HASURA_ADMIN_SECRET [default: $ASD_PAPER_ROOT/.env.local]
 #
 # Only the first is required. Source this file as:
@@ -31,11 +32,19 @@ ASD_ROOT <- local({
   normalizePath(root, mustWork = TRUE)
 })
 
-ASD_OUT <- local({
-  out <- Sys.getenv("ASD_PAPER_OUT")
-  normalizePath(if (nzchar(out)) out else file.path(ASD_ROOT, "Output"),
-                mustWork = FALSE)
-})
+#' The directory an environment variable names, or `default`. A relative value is refused:
+#' the notebooks and the scripts of one build run from different directories, so it would
+#' name two places.
+.asd_dir <- function(var, default) {
+  p <- Sys.getenv(var)
+  if (!nzchar(p)) return(normalizePath(default, mustWork = FALSE))
+  if (!startsWith(p, "/")) {
+    stop(var, " must be an absolute path, and is '", p, "'.", call. = FALSE)
+  }
+  normalizePath(p, mustWork = FALSE)
+}
+
+ASD_OUT <- .asd_dir("ASD_PAPER_OUT", file.path(ASD_ROOT, "Output"))
 
 #' A path under the repository's figures/ tree.
 asd_code <- function(...) file.path(ASD_ROOT, "figures", ...)
@@ -47,10 +56,17 @@ asd_out <- function(...) file.path(ASD_OUT, ...)
 # tables. Everything written on the way there (the database snapshot, cached panel data,
 # single panels) goes to the work tree, so a reader of Output/ sees only deliverables
 # (docs/decisions/0022).
+#
+# A build sent somewhere else with ASD_PAPER_OUT must say where its working files go as well.
+# Left to the default they would land in this checkout's own work tree, over the snapshot the
+# oracle pins.
 ASD_WORK <- local({
-  work <- Sys.getenv("ASD_PAPER_WORK")
-  normalizePath(if (nzchar(work)) work else file.path(ASD_ROOT, "Work"),
-                mustWork = FALSE)
+  if (nzchar(Sys.getenv("ASD_PAPER_OUT")) && !nzchar(Sys.getenv("ASD_PAPER_WORK"))) {
+    stop("ASD_PAPER_OUT is set and ASD_PAPER_WORK is not. Name both, or neither:\n",
+         "  the figures and tables go to ASD_PAPER_OUT, the snapshot, caches and panels to ASD_PAPER_WORK.\n",
+         "See figures/README.md.", call. = FALSE)
+  }
+  .asd_dir("ASD_PAPER_WORK", file.path(ASD_ROOT, "Work"))
 })
 
 #' A path under the work tree. Creates nothing; see `asd_work_dir()`.
@@ -158,13 +174,18 @@ asd_param_path <- function(value, default) {
 
 # --- Recovered source artifacts -------------------------------------------
 # The published figures were produced in a separate working tree, whose data
-# artifacts are recovered under <out>/source/. `asd_source()` is that tree;
+# artifacts are recovered under <archive>/source/. `asd_source()` is that tree;
 # `asd_source_v1()` is the earlier tree it in turn reads from. Both are inputs
 # only -- nothing regenerates into them, so the published composites they carry
 # stay available as the comparison baseline.
-asd_source <- function(...) asd_out("source", ...)
+ASD_ARCHIVE <- .asd_dir("ASD_PAPER_ARCHIVE", file.path(ASD_ROOT, "Archive"))
 
-asd_source_v1 <- function(...) asd_out("source", "ver1", ...)
+#' A path under the archive: what earlier runs left and nothing regenerates.
+asd_archive <- function(...) file.path(ASD_ARCHIVE, ...)
+
+asd_source <- function(...) asd_archive("source", ...)
+
+asd_source_v1 <- function(...) asd_archive("source", "ver1", ...)
 
 #' A panel intermediate: the locally regenerated one if it exists, else the
 #' recovered source artifact.

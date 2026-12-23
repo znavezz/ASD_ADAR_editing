@@ -6,8 +6,10 @@ intermediate. A reader could not tell which file went into the paper. The pipeli
 stages now write only under WORK_DIR, and the figure tree sends its intermediates there too
 (docs/decisions/0022).
 
-Text only, apart from one test that asks R where the figure helpers point.
+The reset script and the runner are run for real, against environment files and
+directories of the test's own and a stand-in for `docker` that only records what it is asked.
 """
+import os
 import re
 import shutil
 import subprocess
@@ -31,21 +33,122 @@ def test_no_stage_writes_into_the_output_directory() -> None:
 
 def test_the_runner_hands_every_stage_the_work_directory() -> None:
     text = RUNNER.read_text()
-    assert re.search(r'^WORK_DIR\s*=\s*resolve\(os\.environ\["WORK_DIR"\]\)', text, re.MULTILINE)
     assert '"WORK_DIR": WORK_DIR' in text
-    for name in ("plots", "blat_results", "logs", "VEP", "varicarta_standard_positive_clean_variants.vcf"):
-        assert re.search(rf'WORK_DIR\s*/\s*"{re.escape(name)}"', text), f"the runner does not put {name} under WORK_DIR"
     assert not re.search(r'OUTPUT_DIR\s*/', text), "the runner still builds a path under OUTPUT_DIR"
 
 
-def test_a_reset_removes_files_from_the_work_directory_only() -> None:
-    text = (ROOT / "reset_db.sh").read_text()
-    removals = [line for line in text.splitlines() if re.match(r"\s*rm\s+-", line)]
-    assert len(removals) >= 8
-    assert not [line for line in removals if "OUTPUT_DIR" in line]
-    # An unset variable must stop the script, not turn "$WORK_DIR/VEP" into "/VEP".
-    unguarded = [line for line in removals if "WORK_DIR" in line and "${WORK_DIR:?" not in line]
-    assert not unguarded, unguarded
+# ── the runner, with every stage skipped ──
+
+def _runner_env(tmp_path: Path, **work) -> Path:
+    """An environment file complete enough for the runner to set up its directories."""
+    values = {
+        "GENOME_REFERENCE_HG19": tmp_path / "genome.fa", "VARICARTA_PATH": tmp_path / "in.vcf",
+        "VEP_CACHE": tmp_path / "vep", "DB_DIR": tmp_path / "db", "POSTGRES_DIR": tmp_path / "db" / "postgres",
+        "OUTPUT_DIR": tmp_path / "out", "POSTGRES_DB": "scratch", "POSTGRES_USER": "u", "POSTGRES_PASSWORD": "p",
+        "POSTGRES_PORT": "1", "POSTGRES_DOCKER_CONTAINER": "scratch_pg", "HASURA_DOCKER_CONTAINER": "scratch_hasura",
+        "HASURA_URL": "http://127.0.0.1:1/v1/graphql", "HASURA_ADMIN_SECRET": "s", **work,
+    }
+    f = tmp_path / "run.env"
+    f.write_text("".join(f"{k}={v}\n" for k, v in values.items()))
+    return f
+
+
+def _run_skipping_every_stage(env_file: Path, **environment) -> subprocess.CompletedProcess:
+    env = {k: v for k, v in os.environ.items() if k not in ("WORK_DIR", "OUTPUT_DIR", "ASD_DB_HOST")}
+    return subprocess.run([sys.executable, str(RUNNER), "--start_from", "plots", "--env-file", str(env_file)],
+                          capture_output=True, text=True, cwd=ROOT, timeout=180, env={**env, **environment})
+
+
+def test_the_runner_writes_under_the_work_directory_and_nowhere_else(tmp_path: Path) -> None:
+    r = _run_skipping_every_stage(_runner_env(tmp_path, WORK_DIR=tmp_path / "work"))
+    assert r.returncode == 0, r.stderr
+    assert sorted(p.name for p in (tmp_path / "work").iterdir()) == ["VEP", "blat_results", "logs", "plots"]
+    assert (tmp_path / "work" / "logs" / "preprocess.log").exists()
+    assert list((tmp_path / "out").iterdir()) == [], "the runner wrote into the output directory"
+
+
+@pytest.mark.parametrize("work", [{}, {"WORK_DIR": ""}])
+def test_the_runner_stops_when_the_environment_file_names_no_work_directory(tmp_path: Path, work: dict) -> None:
+    """Missing or empty. An empty value used to resolve to the repository itself."""
+    r = _run_skipping_every_stage(_runner_env(tmp_path, **work))
+    assert r.returncode != 0
+    assert "WORK_DIR" in (r.stderr + r.stdout)
+    assert not (tmp_path / "out").exists() or list((tmp_path / "out").iterdir()) == []
+
+
+def test_the_runner_takes_the_work_directory_from_the_file_not_from_the_shell(tmp_path: Path) -> None:
+    """A WORK_DIR left exported by an earlier command must not stand in for a missing one:
+    the run would write another run's working files."""
+    elsewhere = tmp_path / "another_run"
+    r = _run_skipping_every_stage(_runner_env(tmp_path), WORK_DIR=str(elsewhere))
+    assert r.returncode != 0
+    assert not elsewhere.exists()
+
+
+# ── the reset script, with a stand-in for docker ──
+
+def _fake_docker(tmp_path: Path) -> tuple[Path, Path]:
+    """A `docker` that records its arguments, reports the scratch container as running and
+    its schema as present, and does nothing."""
+    bin_dir, log = tmp_path / "bin", tmp_path / "docker.log"
+    bin_dir.mkdir()
+    (bin_dir / "docker").write_text(
+        f'#!/bin/bash\necho "$*" >> "{log}"\n'
+        'case "$1" in ps) echo scratch_pg ;; exec) [[ "$*" == *to_regclass* ]] && echo t ;; esac\nexit 0\n')
+    (bin_dir / "docker").chmod(0o755)
+    log.write_text("")
+    return bin_dir, log
+
+
+def _reset(tmp_path: Path, before: str, lines: dict, **environment) -> tuple[subprocess.CompletedProcess, str]:
+    bin_dir, log = _fake_docker(tmp_path)
+    env_file = tmp_path / "reset.env"
+    base = {"POSTGRES_DOCKER_CONTAINER": "scratch_pg", "POSTGRES_DB": "scratch", "POSTGRES_USER": "u",
+            "HASURA_DOCKER_CONTAINER": "scratch_hasura", "DB_DIR": tmp_path / "db",
+            "POSTGRES_DIR": tmp_path / "db" / "postgres", "OUTPUT_DIR": tmp_path / "out"}
+    env_file.write_text("".join(f"{k}={v}\n" for k, v in {**base, **lines}.items()))
+    r = subprocess.run(["bash", str(ROOT / "reset_db.sh"), "--before", before, "--env-file", str(env_file)],
+                       capture_output=True, text=True, cwd=ROOT, timeout=120,
+                       env={"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path), **environment})
+    return r, log.read_text()
+
+
+@pytest.mark.parametrize("before", ["3", "2", "1"])
+@pytest.mark.parametrize("lines", [{}, {"WORK_DIR": ""}])
+def test_a_reset_without_a_work_directory_stops_before_it_touches_the_database(tmp_path: Path, before: str, lines: dict) -> None:
+    """The check used to sit on the first `rm`, after the guide tables had been emptied."""
+    r, asked = _reset(tmp_path, before, lines)
+    assert r.returncode != 0
+    assert "WORK_DIR" in r.stderr
+    assert "TRUNCATE" not in asked and "exec" not in asked and "down" not in asked, asked
+
+
+def test_a_reset_takes_the_work_directory_from_the_file_not_from_the_shell(tmp_path: Path) -> None:
+    elsewhere = tmp_path / "another_run"
+    (elsewhere / "VEP").mkdir(parents=True)
+    (elsewhere / "VEP" / "kept.txt").write_text("x")
+    r, asked = _reset(tmp_path, "1", {}, WORK_DIR=str(elsewhere))
+    assert r.returncode != 0
+    assert (elsewhere / "VEP" / "kept.txt").exists()
+    assert "TRUNCATE" not in asked
+
+
+def test_a_reset_removes_files_from_the_work_directory_only(tmp_path: Path) -> None:
+    work, out = tmp_path / "work", tmp_path / "out"
+    for rel in ("blat_results/a.psl", "plots/a.svg", "logs/guides.log", "logs/preprocess.log", "VEP/a.txt"):
+        (work / rel).parent.mkdir(parents=True, exist_ok=True)
+        (work / rel).write_text("x")
+    for rel in ("Figures/Figure_1.pdf", "TableS1_Fixable_variants.csv", "plots/a.svg", "logs/guides.log"):
+        (out / rel).parent.mkdir(parents=True, exist_ok=True)
+        (out / rel).write_text("x")
+    r, asked = _reset(tmp_path, "3", {"WORK_DIR": work})
+    assert r.returncode == 0, r.stderr
+    assert "TRUNCATE guides CASCADE" in asked
+    gone = [rel for rel in ("blat_results/a.psl", "plots/a.svg", "logs/guides.log") if (work / rel).exists()]
+    assert not gone, f"a phase 3 reset left {gone}"
+    assert (work / "VEP" / "a.txt").exists() and (work / "logs" / "preprocess.log").exists()   # phase 1's, kept at --before 3
+    assert sorted(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file()) == [
+        "Figures/Figure_1.pdf", "TableS1_Fixable_variants.csv", "logs/guides.log", "plots/a.svg"]
 
 
 def test_the_environment_template_names_both_directories() -> None:
@@ -64,8 +167,12 @@ def test_the_oracle_pins_no_working_file_under_output() -> None:
     pinned = [line.split(None, 2)[2] for line in (ROOT / "tests/golden/oracle/artifacts.sha256").read_text().splitlines()
               if line.strip() and not line.startswith("#")]
     assert pinned == verify_counts.GOLDEN_ARTIFACTS
-    assert not [p for p in pinned if p.startswith("Output/Intermediate_tables")]
     assert "Work/Intermediate_tables/00_db_snapshot/df_cds.csv" in pinned
+    # under Output/ only the three supplementary tables are pinned; the May baseline is archived
+    assert sorted(p for p in pinned if p.startswith("Output/")) == [
+        "Output/TableS1_Fixable_variants.csv", "Output/TableS2_Rescue_variants.csv",
+        "Output/TableS3_Missense_optimization_variants.csv"]
+    assert len([p for p in pinned if p.startswith("Archive/Figures_v1_2026-05-20/")]) == 10
 
 
 @pytest.mark.skipif(shutil.which("Rscript") is None, reason="needs R to ask the figure helpers where they point")
@@ -75,9 +182,9 @@ def test_the_figure_helpers_split_deliverables_from_working_files(tmp_path: Path
         'cat(asd_manuscript_dir(), asd_supp_tables_dir("panels"), asd_panels_dir(), asd_intermediate_dir(),'
         ' asd_db_snapshot("df_cds.csv"), asd_source("x"), sep = "\\n")'
     )
-    env = {"ASD_PAPER_ROOT": str(ROOT), "ASD_PAPER_OUT": str(tmp_path / "out"), "ASD_PAPER_WORK": str(tmp_path / "work"),
-           "PATH": "/usr/bin:/bin", "HOME": str(tmp_path)}
-    result = subprocess.run(["Rscript", "-e", code], capture_output=True, text=True, env=env, timeout=120)
+    env = {**os.environ, "ASD_PAPER_ROOT": str(ROOT), "ASD_PAPER_OUT": str(tmp_path / "out"),
+           "ASD_PAPER_WORK": str(tmp_path / "work"), "ASD_PAPER_ARCHIVE": str(tmp_path / "archive")}
+    result = subprocess.run([shutil.which("Rscript"), "-e", code], capture_output=True, text=True, env=env, timeout=120)
     assert result.returncode == 0, result.stderr
     manuscript, supp, panels, intermediate, snapshot, source = result.stdout.strip().splitlines()
     out, work = str(tmp_path / "out"), str(tmp_path / "work")
@@ -86,4 +193,26 @@ def test_the_figure_helpers_split_deliverables_from_working_files(tmp_path: Path
     assert panels == f"{work}/Figures_build/panels"
     assert intermediate == f"{work}/Intermediate_tables/panels"
     assert snapshot == f"{work}/Intermediate_tables/00_db_snapshot/df_cds.csv"
-    assert source == f"{out}/source/x"          # the recovered baseline stays where it is
+    assert source == f"{tmp_path / 'archive'}/source/x"   # the recovered baseline is an input, kept apart
+
+
+@pytest.mark.skipif(shutil.which("Rscript") is None, reason="needs R to source the figure helpers")
+def test_a_figure_build_sent_elsewhere_must_say_where_its_working_files_go(tmp_path: Path) -> None:
+    """Redirecting the output alone used to keep a whole build in one place. With two trees it
+    would write the snapshot and the caches into the checkout's own work tree, over the files
+    the oracle pins."""
+    code = 'source(file.path(Sys.getenv("ASD_PAPER_ROOT"), "figures", "_paths.R")); cat(ASD_WORK)'
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ASD_PAPER_")}
+    env.update(ASD_PAPER_ROOT=str(ROOT), ASD_PAPER_OUT=str(tmp_path / "out"))
+    result = subprocess.run([shutil.which("Rscript"), "-e", code], capture_output=True, text=True, env=env, timeout=120)
+    assert result.returncode != 0
+    assert "ASD_PAPER_WORK" in result.stderr
+    # with neither set, both default to the checkout
+    env.pop("ASD_PAPER_OUT")
+    result = subprocess.run([shutil.which("Rscript"), "-e", code], capture_output=True, text=True, env=env, timeout=120)
+    assert result.returncode == 0 and result.stdout.strip() == str(ROOT / "Work")
+    # a relative value is refused: the notebooks and the scripts of one build run from
+    # different directories, so it would name two places
+    env.update(ASD_PAPER_OUT=str(tmp_path / "out"), ASD_PAPER_WORK="rel_work")
+    result = subprocess.run([shutil.which("Rscript"), "-e", code], capture_output=True, text=True, env=env, timeout=120, cwd=tmp_path)
+    assert result.returncode != 0 and "ASD_PAPER_WORK must be an absolute path" in result.stderr

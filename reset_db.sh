@@ -39,6 +39,9 @@ set -- ${_args+"${_args[@]}"}
 # truncated the test database (docker exec uses the shell variable) while resolving
 # COMPOSE_PROJECT_NAME to the production project, so `docker compose down` would have
 # stopped the wrong stack.
+# WORK_DIR has to come from the env file itself. One left exported by an earlier command
+# would otherwise stand in for a missing line, and the reset would remove another run's files.
+unset WORK_DIR
 set -a
 source "$ENV_FILE"
 set +a
@@ -71,6 +74,10 @@ if [[ -n "${ASD_DB_HOST:-}" && "$(hostname -s)" != "${ASD_DB_HOST}" ]]; then
   echo "  Run it there:  ssh ${ASD_DB_HOST} 'cd $(pwd) && $0 $* --env-file ${ENV_FILE}'" >&2
   exit 1
 fi
+
+# Checked here, before anything is stopped, truncated or removed. It used to be noticed only
+# at the first `rm`, after the guide tables had been emptied.
+: "${WORK_DIR:?set WORK_DIR in ${ENV_FILE}, the directory the working files of this stack live in}"
 
 # ── Argument parsing ──────────────────────────────────────────────────────────
 usage() {

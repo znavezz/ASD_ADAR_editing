@@ -35,6 +35,7 @@ SRC   <- file.path(ASD_ROOT, "figures")
 
 message("ASD_PAPER_ROOT : ", ASD_ROOT)
 message("output         : ", ASD_OUT)
+message("work           : ", ASD_WORK)
 message("REGEN          : ", REGEN, "\n")
 
 # --- runners ---------------------------------------------------------------
@@ -98,4 +99,4 @@ run_r("Figure_4/05_supp_all_lollipops.R")          # Figure S1
 
 message("\nDone. Figures under: ", asd_out("Figures"))
 message("Compare against the published renders with:")
-message("  Output/source/Results_Plots_Tables/Composed/")
+message("  ", asd_source("Results_Plots_Tables", "Composed"))

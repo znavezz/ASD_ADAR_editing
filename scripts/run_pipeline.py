@@ -37,7 +37,7 @@ import logging
 import os
 import helpers as hp
 from pathlib import Path
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 import runpy
 
 
@@ -109,13 +109,22 @@ if _db_host and _socket.gethostname().split(".")[0] != _db_host:
 
 GENOME_REFERENCE_HG19     = resolve(os.environ["GENOME_REFERENCE_HG19"])
 VARICARTA_PATH = resolve(os.environ["VARICARTA_PATH"])
-# Two directories. OUTPUT_DIR holds what the paper delivers, the figures and the supplementary
-# tables, and no stage writes there: export_tables.py and the figure tree do. Everything a
-# run writes on the way goes under WORK_DIR (docs/decisions/0022).
+# Everything a run writes goes under WORK_DIR (docs/decisions/0022). It is read from the env
+# file itself, not from the process environment: a value left exported by an earlier command
+# must not stand in for a missing line, and an empty one would resolve to the repository.
+_work_dir = dotenv_values(env_path).get("WORK_DIR")
+if not _work_dir:
+    raise SystemExit(
+        f"Refusing: {env_path} names no WORK_DIR, the directory this run's working files go to.\n"
+        f"  Add a line such as WORK_DIR=./Work (see .env.example)."
+    )
+WORK_DIR = resolve(_work_dir)
+WORK_DIR.mkdir(parents=True, exist_ok=True)
+os.environ["WORK_DIR"] = str(WORK_DIR)   # the neighbor_drill modules read it from the environment
+# OUTPUT_DIR is the deliverables directory. No stage writes there: the supplementary tables
+# come from export_tables.py and the figures from the figure tree. The runner only creates it.
 OUTPUT_DIR     = resolve(os.environ["OUTPUT_DIR"])
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-WORK_DIR = resolve(os.environ["WORK_DIR"])
-WORK_DIR.mkdir(parents=True, exist_ok=True)
 PLOTS_DIR      = WORK_DIR / "plots"
 PLOTS_DIR.mkdir(parents=True, exist_ok=True)
 BLAT_RESULTS_DIR = WORK_DIR / "blat_results"

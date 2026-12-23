@@ -9,7 +9,7 @@ output:
     theme: flatly
 params:
   regenerate:        false                                   # default: read cached snapshot
-  cache_dir:        ""      # default: <out>/Intermediate_tables/00_db_snapshot
+  cache_dir:        ""      # default: <work>/Intermediate_tables/00_db_snapshot
   hasura_url:       ""   # default: asd_hasura_url() in figures/_paths.R, which ASD_HASURA_URL overrides
   env_file:         ""
 ---

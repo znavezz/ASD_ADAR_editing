@@ -28,10 +28,17 @@ Root holds only what has to live there: licence, environment and deployment conf
 pytest's own files. Everything else is a library (`pipeline/`), an entry point (`scripts/`),
 data (`queries/`, `db/`, `Resources/`), or tests.
 
-Two directories receive what is generated, and neither is tracked. `Output/` holds what the
-paper delivers: the figures and the supplementary tables. `Work/` holds everything a run
-writes on the way there (`OUTPUT_DIR` and `WORK_DIR` in the environment file,
-docs/decisions/0022).
+Three directories hold what is generated or kept, and none is tracked
+(docs/decisions/0022):
+
+| | |
+|---|---|
+| `Output/` | what the paper delivers: the figures and the supplementary tables |
+| `Work/` | what a run writes on the way there: the pipeline's working files (`WORK_DIR` in the environment file) and the figures' snapshot, caches and single panels |
+| `Archive/` | what earlier runs left and nothing regenerates: the baseline of the first figures, the superseded tables |
+
+`Work/` is not all disposable: it also holds two files no script writes, the input of the
+gnomAD figure and the cached UniProt answers behind Figure S1.
 
 ## Reproducing the published numbers
 

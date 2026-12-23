@@ -21,10 +21,14 @@ Set `REGEN=0` to reuse cached panel data where a panel supports it.
 | `ASD_PAPER_ROOT` | Repository root | derived from the script's location |
 | `ASD_PAPER_OUT` | Where the figures and supplementary tables are written | `$ASD_PAPER_ROOT/Output` |
 | `ASD_PAPER_WORK` | Where panels, caches and the database snapshot are written | `$ASD_PAPER_ROOT/Work` |
+| `ASD_PAPER_ARCHIVE` | The recovered baseline of the first figures, read only | `$ASD_PAPER_ROOT/Archive` |
+| `ASD_HASURA_URL` | The database endpoint | the published stack on this host |
 | `ASD_ENV_FILE` | File holding `HASURA_ADMIN_SECRET` | `.env.local`, else `.env` |
 
-Every path resolves through `_paths.R` and **fails loudly when unset** rather than writing
-somewhere unexpected.
+Every path resolves through `_paths.R`. To send a build somewhere else, set **both**
+`ASD_PAPER_OUT` and `ASD_PAPER_WORK`, as absolute paths: with the first alone the build stops,
+because its snapshot and caches would otherwise land in this checkout's `Work/`, over the files
+the oracle pins.
 
 ## Which directory makes which figure
 
@@ -62,8 +66,9 @@ Work/
   Intermediate_tables/             the database snapshot, cached panel data, source-data CSVs
 ```
 
-`Output/Figures/` holds one file per manuscript figure and nothing else. Everything written on
-the way to them is under `Work/` (docs/decisions/0022).
+The figure build writes one file per manuscript figure into `Output/Figures/`, and everything
+on the way to them under `Work/` (docs/decisions/0022). The gnomAD supporting figure, which
+is built by its own script, is written into `Output/Figures/` as well.
 
 ## Reproducibility
 

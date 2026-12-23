@@ -439,6 +439,7 @@ db/*
 config.yaml
 Output/
 Work/
+Archive/
 
 /db_test/
 /Output_test/

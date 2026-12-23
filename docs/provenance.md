@@ -13,7 +13,7 @@ generated Methods section are meant to close.
 
 ## Annotation - Ensembl VEP
 
-Authoritative source: the `##` header of `Output/VEP/varicarta_vepped.txt`, written by the run.
+Authoritative source: the `##` header of `Work/VEP/varicarta_vepped.txt` (`Output/VEP/` until decision 0022), written by the run.
 
 | Item | Value |
 |---|---|
@@ -152,8 +152,10 @@ base-for-base against hg19, and re-scored with the same offline VEP 113 GRCh37 c
 
 The single disagreement is variant 297884 (`chr20:35,740,753`, *MROH8*, `ENST00000343811.4`):
 REST 0.26, local 0.01 - which straddles the 0.05 cutoff. **It is outside every published
-count**: *MROH8* carries no SFARI gene score, and `rescue_sift` is used in exactly two queries
-(`queries.txt:281`, `:337`), both of which require SFARI membership.
+count**: *MROH8* carries no SFARI gene score, and everything that reads `rescue_sift` requires
+SFARI membership: the Table S2 export (`scripts/export_tables.py`) and two figure queries
+(`figures/Figure_3/00_test_queries.R`, `figures/prep/Figure_3/03_build_correctable_universe.R`).
+No query in `queries/queries.txt` reads it.
 
 So moving the rescue SIFT to the local cache changes no published number either. The 33 split
 codons are the real implementation cost, and they need genuine exon structure - the `exons`
