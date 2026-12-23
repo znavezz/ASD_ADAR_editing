@@ -1,4 +1,4 @@
-# Decision 0002 — SIFT ≤0.05 is deleterious, >0.05 is tolerated
+# Decision 0002 - SIFT ≤0.05 is deleterious, >0.05 is tolerated
 
 **Date:** 2026-08-02 · **Status:** ⚠️ **reversed 2026-08-26** · **Decided by:** the authors
 
@@ -6,7 +6,7 @@
 
 **The published convention stands: deleterious is SIFT `<0.05`, tolerated is SIFT `≥0.05`.**
 The authors chose to keep the convention the code actually ran, so the *Methods* sentence is
-the one that changes — not the Results, not the figures, not the code.
+the one that changes - not the Results, not the figures, not the code.
 
 Everything below is retained as the record of the reasoning; it is no longer the operative
 decision. Concretely, this reversal means:
@@ -15,14 +15,14 @@ decision. Concretely, this reversal means:
   (158 / 1,009 / 608 / 148) are all published as-is and stay as-is.
 - **No figure is regenerated.** The "Figure 3B must be re-plotted" consequence recorded below
   and in `manuscript_corrections.md` §6–§7 does not apply.
-- **The oracle baseline is already correct** — it pins 158 / 360 / 201 / 4,644, which is now
+- **The oracle baseline is already correct** - it pins 158 / 360 / 201 / 4,644, which is now
   both the published *and* the adopted convention.
 - **The Methods sentence is corrected instead**, in two places, from `≤0.05` to `<0.05` and
   from `≥0.05` to the tolerated side. See `manuscript_corrections.md`.
 
 The substantive finding below is unaffected and still worth reporting: the headline is
 insensitive to this choice (158 / 150 / 154 across the three defensible rules), and the real
-error was that the Methods and the Results disagreed — which this reversal fixes from the
+error was that the Methods and the Results disagreed - which this reversal fixes from the
 other side.
 
 ---
@@ -43,12 +43,12 @@ score of exactly 0.05** (750 across the whole dataset), so the boundary is load-
 
 It matters twice, with *opposite* polarity, which is why the effect is not a simple increase:
 
-1. **The variant filter** — "the variant's own residue is deleterious". Moving `<` to `≤`
+1. **The variant filter** - "the variant's own residue is deleterious". Moving `<` to `≤`
    **loosens** it and lets more variants in.
-2. **The edit scorer** — "the best edit is tolerated". Moving `≥` to `>` **tightens** it and
+2. **The edit scorer** - "the best edit is tolerated". Moving `≥` to `>` **tightens** it and
    pushes some edits out.
 
-Applying only the first (the reading quoted during review) gives 179 and is **wrong** — it is
+Applying only the first (the reading quoted during review) gives 179 and is **wrong** - it is
 the threshold half-applied. Applied consistently to both, the headline *falls*.
 
 ## The decision
@@ -62,7 +62,7 @@ convention costs eight variants and buys a threshold a reviewer will not query.
 
 The authors will inform the co-authors of the resulting number changes.
 
-## Downstream effect — every number, verified
+## Downstream effect - every number, verified
 
 Re-derived directly against the frozen analysis database, read-only. **Every published value
 below reproduced exactly before the new convention was applied**, which is what makes the new
@@ -70,8 +70,8 @@ column trustworthy.
 
 | Quantity | Published (`<` / `≥`) | Adopted (`≤` / `>`) |
 |---|---|---|
-| Improve headline — deleterious → tolerated | **158** ✅ | **150** |
-| Improve tier 3 — best edit tolerated & better | **360** ✅ | **331** |
+| Improve headline - deleterious → tolerated | **158** ✅ | **150** |
+| Improve tier 3 - best edit tolerated & better | **360** ✅ | **331** |
 | Individuals carrying an improved variant | **201** ✅ | **188** |
 | Distinct individuals, all three classes | **4,644** ✅ | **4,631** |
 | …as a share of 35,581 | 13.05% → **13.1%** | 13.02% → **13.0%** |
@@ -84,7 +84,7 @@ Splice-excluded variants of the same queries (diagnostic, not published):
 | Improve tier 3, splice variants excluded | **350** ✅ | **322** |
 | Individuals, splice variants excluded | **193** ✅ | **181** |
 
-**Unchanged** — these do not touch the threshold: 3,166 direct-repair individuals · 1,417
+**Unchanged** - these do not touch the threshold: 3,166 direct-repair individuals · 1,417
 read-through individuals · 4,879 missense pool · 1,963 editable · and the entire funnel
 329,279 → 281,812 → 190,709 → 34,292 → 9,962 → 2,650 / 2,421 / 1,092 / 894 / 681 / 404 / 891.
 
@@ -95,8 +95,8 @@ side alone is so misleading:
 
 ```
 158  published
-+ 21  variants whose OWN SIFT is exactly 0.05 — now deleterious, and their best edit improves
-− 29  variants whose BEST EDIT scores exactly 0.05 — no longer counted as tolerated
++ 21  variants whose OWN SIFT is exactly 0.05 - now deleterious, and their best edit improves
+− 29  variants whose BEST EDIT scores exactly 0.05 - no longer counted as tolerated
 = 150
 ```
 
@@ -114,9 +114,9 @@ The total is unchanged at 1,923 plottable variants.
 | total | **1,923** ✅ | **1,923** |
 
 If the figure prints its quadrant counts, it must be regenerated. If it only draws points and
-gridlines, it is unaffected — no point moves, only its label.
+gridlines, it is unaffected - no point moves, only its label.
 
-## ⚠️ Two different 150s — do not conflate them
+## ⚠️ Two different 150s - do not conflate them
 
 The Improve headline under `<=0.05` is **150**. The headline under the published `<0.05`
 with splice variants excluded is **also 150**. These are **different sets of variants** and
@@ -137,7 +137,7 @@ establish *which* 150 before concluding anything.
 
 Ensembl reports SIFT to **two decimal places**, so a stored 0.05 is any true value in
 [0.045, 0.055). Both `SIFT=deleterious(0.05)` and `SIFT=tolerated(0.05)` appear in the raw VEP
-output for this run — the annotator itself disagrees with itself at the boundary. Re-fetching
+output for this run - the annotator itself disagrees with itself at the boundary. Re-fetching
 at full precision was investigated and is not possible: Ensembl does not serve more digits.
 
 So neither convention is recoverably "correct" for the 114 boundary variants. The choice is
@@ -175,12 +175,12 @@ The published-column values are additionally re-checked by:
 python scripts/verify_counts.py verify
 ```
 
-Note that the oracle baseline still records **158 / 360 / 201 / 4,644** — it pins the analysis
+Note that the oracle baseline still records **158 / 360 / 201 / 4,644** - it pins the analysis
 *as published*, and is deliberately **not** updated by this decision. Re-baselining is a
 separate, explicit act, and would only happen if the analysis itself were re-run under the new
 convention.
 
-## Neither side is a mistake — and there is a third option
+## Neither side is a mistake - and there is a third option
 
 *Added 2026-08-16, and it bears on whether this decision should be taken at all.*
 
@@ -194,7 +194,7 @@ The question "is `<0.05` wrong?" has a definite answer: **no**. At a printed sco
 | `tolerated` | 317 |
 | `tolerated_low_confidence` | 36 |
 
-**397 deleterious and 353 tolerated, at the same printed number.** VEP is not inconsistent —
+**397 deleterious and 353 tolerated, at the same printed number.** VEP is not inconsistent -
 it decided from the full-precision value and then printed two decimals, and the printing threw
 the distinction away. So `<0.05` and `≤0.05` are two conventions applied to a value that no
 longer contains the answer, and neither recovers it.
@@ -210,8 +210,8 @@ re-deciding from a rounded number:
 
 | rule | Improve headline | what it rests on |
 |---|---|---|
-| `<0.05` deleterious, `≥0.05` tolerated — **published** | **158** | a cutoff we chose, on a value rounded to 2 dp |
-| `≤0.05` deleterious, `>0.05` tolerated — **adopted here** | **150** | the same cutoff, other side |
+| `<0.05` deleterious, `≥0.05` tolerated - **published** | **158** | a cutoff we chose, on a value rounded to 2 dp |
+| `≤0.05` deleterious, `>0.05` tolerated - **adopted here** | **150** | the same cutoff, other side |
 | **VEP's own `deleterious` / `tolerated` label** | **154** | VEP's decision, made before rounding |
 
 All three sit within eight variants of each other, which is itself worth reporting: the
@@ -223,31 +223,31 @@ judgement is explicit and small: whether `*_low_confidence` counts, and the 154 
 does.
 
 **Not adopted here, because it is the authors' call**, and because switching to labels changes
-what the Methods sentence must say — it would describe a source's classification rather than a
+what the Methods sentence must say - it would describe a source's classification rather than a
 threshold, which is a different claim about the method.
 
 ## Why the headline falls when the filter is loosened
 
 *Added 2026-08-16.* The obvious objection: if `<0.05` becomes `≤0.05`, more variants qualify as
-deleterious — so how does the count go *down*? Decomposed against the database, and the parts
+deleterious - so how does the count go *down*? Decomposed against the database, and the parts
 reconcile exactly:
 
 | | |
 |---|---|
 | published, `<0.05` deleterious and `≥0.05` tolerated | **158** ✅ reproduces |
-| **lost** — already counted, but the winning edit scored *exactly* 0.05, so it is no longer tolerated | **−29** |
-| **gained** — the variant's own SIFT is *exactly* 0.05, so it is now deleterious, and its best edit clears 0.05 outright | **+21** |
+| **lost** - already counted, but the winning edit scored *exactly* 0.05, so it is no longer tolerated | **−29** |
+| **gained** - the variant's own SIFT is *exactly* 0.05, so it is now deleterious, and its best edit clears 0.05 outright | **+21** |
 | adopted, `≤0.05` deleterious and `>0.05` tolerated | **150** ✅ |
 
 158 − 29 + 21 = 150.
 
 **Why losses outweigh gains**, which is the part worth understanding rather than tabulating:
 
-* A **gain** needs a conjunction — the variant must sit exactly on the boundary *and* have an
+* A **gain** needs a conjunction - the variant must sit exactly on the boundary *and* have an
   edit that clears it strictly.
 * A **loss** needs only that the *winning* edit landed on the boundary. And the winner is
   chosen as the best-scoring option, so for a marginal variant it is frequently the lowest
-  score that still counted as tolerated — which is exactly 0.05.
+  score that still counted as tolerated - which is exactly 0.05.
 
 The boundary value is over-represented among winners *because* it was the cheapest way to
 qualify. Tightening the tolerated side therefore bites harder than loosening the deleterious

@@ -1,6 +1,6 @@
 """
 Populate the `neighbor_edits` table for non-G>A missense variants, scored fully offline (SIFT,
-release 113 — same version as the variants' stored SIFT).
+release 113 - same version as the variants' stored SIFT).
 
 Per variant: enumerate A→G codon edits (core) → map each codon's CDS positions to genomic via the
 release-87 GTF and express each edit as a genomic delins (verified against the variant's own
@@ -9,7 +9,7 @@ coordinate + the genome FASTA) → offline VEP for SIFT → score, pick best →
 Variants we can't verify (mapper mismatch / split codon / FASTA mismatch) or that have no SIFT are
 recorded WITHOUT a score. Idempotent: variants that already have neighbor_edits are excluded.
 
-`populate_neighbor_edits()` is called by phase3 (reproducible) and by populate_now (backfill); it
+`populate_neighbor_edits()` is called by phase3; it
 reads paths from the already-loaded environment.
 """
 
@@ -35,12 +35,9 @@ log = logging.getLogger(__name__)
 # _ROOT is pipeline/ - right for the sys.path insert above, since helpers.py lives there.
 # Data paths are relative to the REPOSITORY, one level further up. Conflating the two
 # resolved Resources/... to pipeline/Resources/... once neighbor_drill moved a level deeper.
-_REPO = Path(__file__).resolve().parents[2]
+from ._repo import REPO as _REPO, resolve as _resolve
 
 
-def _resolve(p):
-    p = Path(p).expanduser()
-    return p if p.is_absolute() else (_REPO / p).resolve()
 
 
 GET_IMPROVE_VARIANTS = """
@@ -189,6 +186,7 @@ def populate_neighbor_edits(limit=None, dry_run=False, gtf=None, forks=8, insert
     vep = ov.parse_vep(out_path)
 
     # ── Phase 3: score + build insert objects ──
+    misses_before = ov.TRANSCRIPT_MISSES
     objects, stat = [], {"scored": 0, "restorers": 0, "improves": 0, "is_best": 0, "no_sift_var": 0}
     for plan in plans:
         regions_per, any_sift = [], False
@@ -222,6 +220,8 @@ def populate_neighbor_edits(limit=None, dry_run=False, gtf=None, forks=8, insert
             objects.append(obj)
 
     log.info(f"[neighbor_edits] built {len(objects)} option rows | {stat}")
+    log.info(f"[neighbor_edits] variant's transcript missing from VEP {ov.TRANSCRIPT_MISSES - misses_before} "
+             f"times; those options are left unscored")
     if dry_run:
         log.info("[neighbor_edits] --dry-run: not writing.")
         return

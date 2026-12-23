@@ -8,6 +8,10 @@
 #   PUBLISHED    the number appears in the manuscript
 #   SUPPORTING   computed and used, but not quoted
 #
+# The shared-guide fix (docs/decisions/0010) corrected three counts below: 891 became 889,
+# 404 became 403 and 315 became 314. The submitted draft still states 891 and 404; the
+# comments here keep those two figures where they quote the draft.
+#
 # One trap this file exists to prevent: 404 and 315 are parallel and nested
 # subsets of the same 894. The manuscript reports 404.
 # =============================================================================
@@ -119,13 +123,13 @@ query TreatableSubjects {
   }
 }
 
-# [PUBLISHED] 891 (37%) with no deleterious bystander; Results, Figure 1F
+# [PUBLISHED] 889 (37%) with no deleterious bystander; Results, Figure 1F (draft: 891)
 query TreatableVariants_NoDeleteriousBystander {
   # Verified count; `python scripts/verify_counts.py verify` re-checks it.
-  # expect TreatableVariants_NoDeleteriousBystander: 891
+  # expect TreatableVariants_NoDeleteriousBystander: 889
   # Treatable (Fix) variants with NO deleterious bystander event:
   # no pre_mRNA bystander (in_cds=false) with CADD_phred >= 25.
-  # (No codon-aware exclusion for Fix — it reverts to the reference codon.)
+  # (No codon-aware exclusion for Fix - it reverts to the reference codon.)
   TreatableVariants_NoDeleteriousBystander: variants_aggregate(where: {
     class: {_eq: "SNV"},
     _or: [
@@ -219,11 +223,11 @@ query NonG2A_StopGained_0offTarget_Pass{
 # published result. Both queries are now kept and labelled separately.
 # ─────────────────────────────────────────────────────────────────────────────────────────
 
-# [PUBLISHED] 404 with no deleterious bystander; Results
+# [PUBLISHED] 403 with no deleterious bystander; Results (draft: 404)
 query NonG2A_StopGained_Pass_NoDeleteriousBystander {
   # PUBLISHED NUMBER. Of the 894 NMD-passing Rescue variants, those with no pre_mRNA
   # bystander of CADD_phred >= 25 outside the variant's own codon. No off-target filter.
-  # expect: 404
+  # expect: 403
   NonG2A_StopGained_Pass_NoDeleteriousBystander: variants_aggregate(
     where: {
       class: {_eq: "SNV"},
@@ -246,12 +250,12 @@ query NonG2A_StopGained_Pass_NoDeleteriousBystander {
   }
 }
 
-# [SUPPORTING] 315 - the nested subset satisfying BOTH conditions. Not the published 404; kept because the two were once conflated
+# [SUPPORTING] 314 (was 315) - the nested subset satisfying BOTH conditions. Not the published 404; kept because the two were once conflated
 query NonG2A_StopGained_ZeroOffTarget_NoDeleteriousBystander {
   # NOT the published number. The same bystander test restricted to the 681 zero-off-target
   # subset (hits_85 = 0), i.e. the complement of 366 within 681. Kept because it is the
   # stricter, arguably more useful clinical set -- but the manuscript does not report it.
-  # expect: 315
+  # expect: 314
   NonG2A_StopGained_ZeroOffTarget_NoDeleteriousBystander: variants_aggregate(
     where: {
       class: {_eq: "SNV"},
@@ -309,7 +313,7 @@ query ImproveAnalysis {
   # expect NonG2A_Missense_Editable: 1963
   # expect NonG2A_Missense_Improve: 158
   # expect NonG2A_Missense_Improve_Simple: 360
-  # Improve (neighbor-drill) funnel — non-G>A missense in the SFARI protein-coding universe.
+  # Improve (neighbor-drill) funnel - non-G>A missense in the SFARI protein-coding universe.
   # Reported entirely on the SIFT scale (a missense carries its own SIFT; no CADD axis, unlike Rescue).
 
   # 1) Missense pool (Improve candidates), analogous to NonG2A_StopGained above.
@@ -332,7 +336,7 @@ query ImproveAnalysis {
     }
   }
 
-  # 2) ADAR-addressable — the codon contains at least one editable adenosine (ADAR edits A->I only;
+  # 2) ADAR-addressable - the codon contains at least one editable adenosine (ADAR edits A->I only;
   #    a missense whose codon has no A cannot be targeted by this strategy at all).
   NonG2A_Missense_Editable: variants_aggregate(
     where: {
@@ -355,7 +359,7 @@ query ImproveAnalysis {
     }
   }
 
-  # 3) "Simple" improves — the best edit is tolerated & better than the variant AA, but this STILL
+  # 3) "Simple" improves - the best edit is tolerated & better than the variant AA, but this STILL
   #    counts variants whose OWN residue was already tolerated (improvement present, yet not that
   #    interesting clinically).
   NonG2A_Missense_Improve_Simple: variants_aggregate(
@@ -378,7 +382,7 @@ query ImproveAnalysis {
     }
   }
 
-  # 4) Really improved — a DELETERIOUS residue (variant's own SIFT < 0.05) turned TOLERATED by the
+  # 4) Really improved - a DELETERIOUS residue (variant's own SIFT < 0.05) turned TOLERATED by the
   #    best edit (SIFT >= 0.05). This is the reportable headline (deleterious -> tolerated).
   NonG2A_Missense_Improve: variants_aggregate(
     where: {
@@ -499,7 +503,7 @@ query TreatableVariants($limit: Int!, $offset: Int!) {
 # ═══════════════════════════════════════════════════════════════════════════════════════
 # Distinct individuals across ALL THREE editing classes.
 #
-# Each per-class query above already counts DISTINCT subjects — subjects_aggregate counts
+# Each per-class query above already counts DISTINCT subjects - subjects_aggregate counts
 # subject rows, not variant-subject links. The error was at the COMBINATION step, which
 # happened outside SQL: 3,166 + 1,417 + 201 = 4,784 was computed by hand, and adding three
 # distinct-counts does not give the distinct count of their union. 140 individuals carry
@@ -657,6 +661,127 @@ query GnomadAF_MissenseOptimization {
     aggregate { count }
   }
   AF_5e2_plus: variants_aggregate(where: {_and: [{class: {_eq: "SNV"}, _not: {_or: [{ref: {_eq: "G"}, alt: {_eq: "A"}, gene: {strand: {_eq: "+"}}}, {ref: {_eq: "C"}, alt: {_eq: "T"}, gene: {strand: {_eq: "-"}}}]}, variants_features: {feature: {biotype: {name: {_eq: "protein_coding"}}}}, gene: {genes_quantitative_scores: {quantitative_score: {name: {_eq: "SFARI Gene Score"}}}}, variants_consequences: {consequence: {name: {_eq: "Missense"}}}, variants_quantitative_scores: {quantitative_score: {name: {_eq: "SIFT"}, value: {_lt: 0.05}}}, neighbor_edits: {is_best: {_eq: true}, improves: {_eq: true}}}, {allele_frequency: {gnomade_af: {_gte: 0.05}}}]}) {
+    aggregate { count }
+  }
+}
+
+# ═══════════════════════════════════════════════════════════════════════════════════════
+# Numbers the manuscript states that used to live outside this file.
+#
+# Until 2026-09-19 these five were checked once, by hand, in docs/manuscript_number_audit.md
+# and never again. A number verified once by hand is a number that can drift silently, which
+# is the failure mode this whole file exists to prevent, so they are operations now.
+# ═══════════════════════════════════════════════════════════════════════════════════════
+
+# [PUBLISHED] 1,923 of 2,421 (79%) with no off-target site at the DNA level; Results
+query TreatableVariants_NoOffTarget {
+  # The Fix set whose pre-mRNA guide aligns nowhere else in the genome at >=85% identity.
+  # Denominator is TreatableVariants (2,421) in VariantsAnalysis above; 1923/2421 = 79.4%.
+  # expect TreatableVariants_NoOffTarget: 1923
+  TreatableVariants_NoOffTarget: variants_aggregate(where: {
+    class: {_eq: "SNV"},
+    _or: [
+      {ref: {_eq: "G"}, alt: {_eq: "A"}, gene: {strand: {_eq: "+"}}},
+      {ref: {_eq: "C"}, alt: {_eq: "T"}, gene: {strand: {_eq: "-"}}}
+    ],
+    variants_features: {feature: {biotype: {name: {_eq: "protein_coding"}}}},
+    gene: {genes_quantitative_scores: {quantitative_score: {name: {_eq: "SFARI Gene Score"}}}},
+    variants_consequences: {consequence: {name: {_in: ["StopGained", "Missense", "Splice"]}}},
+    variants_guides: {edit_type: {_eq: "Fix"}, guide: {type: {_eq: "pre_mRNA"}, hits_85: {_eq: 0}}}
+  }) {
+    aggregate { count }
+  }
+}
+
+# [PUBLISHED] 138 of 606; Results and the ClinVar panel of Figure 2 (Figure 1C as submitted)
+query ClinVar_Pathogenic_SFARI1 {
+  # The grouping is the figure's own, from figures/prep/Figure_1/02_panel_C_clinvar_donut.rmd:
+  #
+  #   Pathogenic = CLIN_SIG contains "pathogenic" AND NOT "conflict" AND NOT "benign"
+  #
+  # Two details make it look stranger than it is, and both are deliberate:
+  #   * "conflicting_interpretations_of_pathogenicity" contains the substring "pathogenic",
+  #     so it MUST be excluded explicitly or it lands in the Pathogenic group.
+  #   * In the database one variant can carry several ClinVar values as separate rows, so
+  #     "NOT benign" has to be a _not over the whole relationship, not a per-row test.
+  #
+  # Reproduces the figure's own source data exactly (606 / 138); see the Pathogenic row for
+  # SFARI score 1 in Supp_Table_F1C_Figure_1C_clinvar_donut_summary.csv.
+  # expect Pathogenic_SFARI1: 606
+  # expect Pathogenic_SFARI1_G2A: 138
+  Pathogenic_SFARI1: variants_aggregate(where: {
+    class: {_eq: "SNV"},
+    variants_features: {feature: {biotype: {name: {_eq: "protein_coding"}}}},
+    variants_consequences: {consequence: {name: {_in: ["StopGained", "Missense", "Splice", "Frameshift", "Synonymous", "StartLost", "StopRetained"]}}},
+    gene: {genes_quantitative_scores: {quantitative_score: {name: {_eq: "SFARI Gene Score"}, value: {_eq: 1}}}},
+    variants_qualitative_scores: {qualitative_score: {name: {_eq: "ClinVar"}, value: {_ilike: "%pathogenic%"}}},
+    _not: {variants_qualitative_scores: {qualitative_score: {name: {_eq: "ClinVar"}, _or: [{value: {_ilike: "%conflict%"}}, {value: {_ilike: "%benign%"}}]}}}
+  }) {
+    aggregate { count }
+  }
+
+  Pathogenic_SFARI1_G2A: variants_aggregate(where: {
+    class: {_eq: "SNV"},
+    _or: [
+      {ref: {_eq: "G"}, alt: {_eq: "A"}, gene: {strand: {_eq: "+"}}},
+      {ref: {_eq: "C"}, alt: {_eq: "T"}, gene: {strand: {_eq: "-"}}}
+    ],
+    variants_features: {feature: {biotype: {name: {_eq: "protein_coding"}}}},
+    variants_consequences: {consequence: {name: {_in: ["StopGained", "Missense", "Splice", "Frameshift", "Synonymous", "StartLost", "StopRetained"]}}},
+    gene: {genes_quantitative_scores: {quantitative_score: {name: {_eq: "SFARI Gene Score"}, value: {_eq: 1}}}},
+    variants_qualitative_scores: {qualitative_score: {name: {_eq: "ClinVar"}, value: {_ilike: "%pathogenic%"}}},
+    _not: {variants_qualitative_scores: {qualitative_score: {name: {_eq: "ClinVar"}, _or: [{value: {_ilike: "%conflict%"}}, {value: {_ilike: "%benign%"}}]}}}
+  }) {
+    aggregate { count }
+  }
+}
+
+# [PUBLISHED] CHD8: 156 variants, 35 (22%) G>A, 40 (26%) nonsense; Results, Figure 4C
+query CHD8_Breakdown {
+  # 156 is the CDS universe restricted to CHD8 - the same consequence list the funnel's
+  # CDSVariants step uses. 35/156 = 22.4% and 40/156 = 25.6%, the two percentages quoted.
+  #
+  # The 40 counts StopGained ONLY, and non-G>A, since the sentence reads "an ADDITIONAL 40"
+  # after the 35 G>A. Folding in Splice+StopGained dual annotations would give 43 (28%).
+  # That was raised as audit item 8 and settled: 40 is the intended convention. Do not
+  # "fix" this query to return 43.
+  # expect CHD8_Variants: 156
+  # expect CHD8_G2A: 35
+  # expect CHD8_NonG2A_StopGained: 40
+  CHD8_Variants: variants_aggregate(where: {
+    class: {_eq: "SNV"},
+    variants_features: {feature: {biotype: {name: {_eq: "protein_coding"}}}},
+    variants_consequences: {consequence: {name: {_in: ["StopGained", "Missense", "Splice", "Frameshift", "Synonymous", "StartLost", "StopRetained"]}}},
+    gene: {symbol: {_eq: "CHD8"}}
+  }) {
+    aggregate { count }
+  }
+
+  CHD8_G2A: variants_aggregate(where: {
+    class: {_eq: "SNV"},
+    _or: [
+      {ref: {_eq: "G"}, alt: {_eq: "A"}, gene: {strand: {_eq: "+"}}},
+      {ref: {_eq: "C"}, alt: {_eq: "T"}, gene: {strand: {_eq: "-"}}}
+    ],
+    variants_features: {feature: {biotype: {name: {_eq: "protein_coding"}}}},
+    variants_consequences: {consequence: {name: {_in: ["StopGained", "Missense", "Splice", "Frameshift", "Synonymous", "StartLost", "StopRetained"]}}},
+    gene: {symbol: {_eq: "CHD8"}}
+  }) {
+    aggregate { count }
+  }
+
+  CHD8_NonG2A_StopGained: variants_aggregate(where: {
+    class: {_eq: "SNV"},
+    _not: {
+      _or: [
+        {ref: {_eq: "G"}, alt: {_eq: "A"}, gene: {strand: {_eq: "+"}}},
+        {ref: {_eq: "C"}, alt: {_eq: "T"}, gene: {strand: {_eq: "-"}}}
+      ]
+    },
+    variants_features: {feature: {biotype: {name: {_eq: "protein_coding"}}}},
+    variants_consequences: {consequence: {name: {_eq: "StopGained"}}},
+    gene: {symbol: {_eq: "CHD8"}}
+  }) {
     aggregate { count }
   }
 }

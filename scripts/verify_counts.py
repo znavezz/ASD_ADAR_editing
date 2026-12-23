@@ -30,6 +30,7 @@ import argparse
 import hashlib
 import json
 import os
+import decimal
 import re
 import sys
 from dataclasses import dataclass, field
@@ -77,7 +78,22 @@ GOLDEN_ARTIFACTS = [
 # --------------------------------------------------------------------------------------
 
 _QUERY_START = re.compile(r"^\s*(?:query|mutation)\s+(\w+)\s*[({]")
-_EXPECT = re.compile(r"#\s*expect\s*(?:\s(\w+))?\s*:\s*([\d,_]+)\s*$")
+_EXPECT = re.compile(r"#\s*expect\s*(?:\s(\w+))?\s*:\s*([\d,_]+(?:\.\d+)?)\s*$")
+
+# Aggregate operations that carry a number the manuscript might quote. `count` is handled
+# separately because it names the node itself rather than a field under it.
+_AGG_OPS = ("avg", "stddev", "stddev_pop", "stddev_samp", "variance", "sum", "max", "min")
+
+
+def _decimals(value: float) -> int:
+    """How many decimal places an expectation was written to.
+
+    A mean in the manuscript is a claim at a stated precision: "5.08" asserts the value
+    rounds to 5.08, not that it equals it. The annotation therefore carries its own
+    tolerance, and a fixed epsilon would be an arbitrary second one.
+    """
+    exponent = decimal.Decimal(str(value)).as_tuple().exponent
+    return -exponent if isinstance(exponent, int) and exponent < 0 else 0
 
 
 @dataclass
@@ -87,10 +103,10 @@ class Query:
     name: str
     text: str
     line: int
-    expect: dict[str | None, int] = field(default_factory=dict)
+    expect: dict[str | None, int | float] = field(default_factory=dict)
     has_variables: bool = False
 
-    def check(self, counts: dict[str, int]) -> list[str]:
+    def check(self, counts: dict[str, float]) -> list[str]:
         """Return a list of human-readable problems; empty means the query agrees with
         its own ``# expect:`` annotations."""
         problems: list[str] = []
@@ -115,7 +131,12 @@ class Query:
                     )
                     continue
                 actual = counts[key]
-            if actual != expected:
+            if isinstance(expected, float):
+                agrees = round(float(actual), _decimals(expected)) == expected
+            else:
+                agrees = isinstance(actual, int) or float(actual).is_integer()
+                agrees = agrees and actual == expected
+            if not agrees:
                 problems.append(
                     f"{self.name}.{key} (queries.txt:{self.line}): expected {expected:,}, "
                     f"got {actual:,}."
@@ -192,12 +213,13 @@ def parse_queries(text: str) -> list[Query]:
                 break
 
         body = "\n".join(block)
-        expect: dict[str | None, int] = {}
+        expect: dict[str | None, int | float] = {}
         for raw in block:
             found = _EXPECT.search(raw)
             if found:
                 alias, value = found.groups()
-                expect[alias] = int(value.replace(",", "").replace("_", ""))
+                literal = value.replace(",", "").replace("_", "")
+                expect[alias] = float(literal) if "." in literal else int(literal)
 
         queries.append(
             Query(
@@ -216,18 +238,35 @@ def parse_queries(text: str) -> list[Query]:
 # --------------------------------------------------------------------------------------
 
 
-def extract_counts(data: object, prefix: str = "") -> dict[str, int]:
+def extract_counts(data: object, prefix: str = "") -> dict[str, float]:
     """Reduce a GraphQL response to ``{path: count}``.
 
-    An ``{"aggregate": {"count": N}}`` node contributes its parent path; a list
-    contributes its length. Everything else is walked through.
+    An ``{"aggregate": {"count": N}}`` node contributes its parent path; ``avg``,
+    ``stddev``, ``max`` and the other aggregate operations contribute one entry each, keyed
+    ``<path>.<op>.<field>``, so a published mean or protein length can be pinned like any
+    count. A list contributes its length. Everything else is walked through.
     """
-    counts: dict[str, int] = {}
+    counts: dict[str, float] = {}
     if isinstance(data, dict):
         agg = data.get("aggregate")
-        if isinstance(agg, dict) and isinstance(agg.get("count"), int):
-            counts[prefix] = agg["count"]
-            return counts
+        if isinstance(agg, dict):
+            found = False
+            if isinstance(agg.get("count"), int):
+                counts[prefix] = agg["count"]
+                found = True
+            for op in _AGG_OPS:
+                fields = agg.get(op)
+                if not isinstance(fields, dict):
+                    continue
+                for field_name, value in fields.items():
+                    # A null is an empty result set, not a zero. Recording it as 0.0 would
+                    # let "# expect: 0" pass against a query that matched nothing.
+                    if isinstance(value, bool) or not isinstance(value, (int, float)):
+                        continue
+                    counts[f"{prefix}.{op}.{field_name}"] = value
+                    found = True
+            if found:
+                return counts
         for key, value in data.items():
             path = f"{prefix}.{key}" if prefix else key
             counts.update(extract_counts(value, path))
@@ -469,10 +508,10 @@ _BYSTANDER_CADD = re.compile(r";[^;()]*;[^;()]*;[^;()]*;\s*([0-9.]+)\s*;")
 DERIVED_STATS = {
     "variants": (2421, 0),
     "adenosines_per_variant_mean": (5.08, 0.005),
-    "adenosines_per_variant_sd": (2.30, 0.005),
+    "adenosines_per_variant_sd": (2.29, 0.005),
     "deleterious_per_variant_mean": (1.35, 0.005),
-    "deleterious_per_variant_sd": (1.47, 0.005),
-    "variants_without_deleterious_bystander": (891, 0),
+    "deleterious_per_variant_sd": (1.46, 0.005),
+    "variants_without_deleterious_bystander": (889, 0),
 }
 
 

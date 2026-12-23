@@ -1,5 +1,5 @@
 """
-Build guides + bystanders for the "Improve" editing class — SFARI protein-coding non-G>A missense
+Build guides + bystanders for the "Improve" editing class - SFARI protein-coding non-G>A missense
 variants that have a scored best neighbor-drill edit (is_best).
 
 Scope + scoring (locked spec):
@@ -8,16 +8,16 @@ Scope + scoring (locked spec):
   * Bystanders: ±10 nt editable A's, EXCLUDING the best edit's intended edit positions (those are
     the therapy, not bystander events).
   * Bystander scoring is ONLINE (Ensembl GRCh37 VEP REST, ?CADD=1&pick=1), exactly like Fix/Rescue:
-      - CADD (cadd_raw/cadd_phred): the lone A→G SNV — nucleotide level.
-      - SIFT (sift_score/sift_prediction): the amino-acid consequence of the lone A→G — EXCEPT for
+      - CADD (cadd_raw/cadd_phred): the lone A→G SNV - nucleotide level.
+      - SIFT (sift_score/sift_prediction): the amino-acid consequence of the lone A→G - EXCEPT for
         the ≤1 bystander that sits in the variant's own codon, whose SIFT is computed codon-aware
         via a coding delins on the therapy codon (post_codon) + the bystander edit (e.g. GAA→CGG).
       - AlphaMissense is not requested/stored (am_* left null).
-  * Marginal/net SIFT is left to the analyst — derivable from the already-stored variant SIFT and
+  * Marginal/net SIFT is left to the analyst - derivable from the already-stored variant SIFT and
     the intended-edit SIFT (neighbor_edit_scores); no extra columns.
 
 The guide-extraction / bystander-finding / BLAT helpers are copied from phase3 (self-contained).
-`populate_improve_guides()` is called by phase3 (reproducible) and by populate_now (backfill).
+`populate_improve_guides()` is called by phase3.
 """
 
 import os
@@ -63,12 +63,9 @@ col_names = ['matches', 'misMatches', 'repMatches', 'nCount', 'qNumInsert', 'qBa
 # _ROOT is pipeline/ - right for the sys.path insert above, since helpers.py lives there.
 # Data paths are relative to the REPOSITORY, one level further up. Conflating the two
 # resolved Resources/... to pipeline/Resources/... once neighbor_drill moved a level deeper.
-_REPO = Path(__file__).resolve().parents[2]
+from ._repo import REPO as _REPO, resolve as _resolve
 
 
-def _resolve(p):
-    p = Path(p).expanduser()
-    return p if p.is_absolute() else (_REPO / p).resolve()
 
 
 # ── guide extraction + bystander finding (verbatim from phase3) ──
@@ -221,14 +218,27 @@ def _vep_hgvs(hgvs_list, batch_size=200, max_workers=8):
     return out
 
 
-def _pick_tc(entry, transcript_id=None):
+#: How often Ensembl answered for a transcript other than the variant's, per run.
+TRANSCRIPT_MISSES = 0
+
+
+def _pick_tc(entry: dict | None, transcript_id: str | None = None) -> dict:
+    """The annotation of `transcript_id` in an Ensembl response, or {} when it is absent.
+
+    The REST call uses pick=1, so the response carries one transcript, usually but not always
+    the one asked about. This used to fall back to whatever transcript came back, scoring the
+    bystander with another isoform's codon, SIFT and consequence; phase 3 leaves it blank,
+    and so does this now (docs/decisions/0013).
+    """
+    global TRANSCRIPT_MISSES
     if entry is None:
         return {}
     tcs = entry.get("transcript_consequences", []) or []
     if transcript_id:
-        m = next((t for t in tcs if t.get("transcript_id") == transcript_id), None)
-        if m:
-            return m
+        match = next((t for t in tcs if t.get("transcript_id") == transcript_id), None)
+        if match is None and tcs:
+            TRANSCRIPT_MISSES += 1
+        return match or {}
     return tcs[0] if tcs else {}
 
 
@@ -307,6 +317,7 @@ def populate_improve_guides(limit=None, dry_run=False, forks=8):
     CDS_REFERENCE = _resolve(os.environ["CDS_REFERENCE"])
     MANE_CDS_REFERENCE = _resolve(os.environ["MANE_CDS_REFERENCE"])
     BLAT_PATH = os.environ["BLAT_PATH"]
+    hp.check_pinned_binary(BLAT_PATH, "BLAT")
     BLAT_WORKERS = int(os.environ["BLAT_WORKERS"])
     VEP_SERVER = os.environ["GRCH37_VEP_SERVER"]
     OUTPUT_DIR = _resolve(os.environ["OUTPUT_DIR"])
@@ -444,33 +455,36 @@ def populate_improve_guides(limit=None, dry_run=False, forks=8):
     n_by = sum(len(g["bystanders"]) for g in all_guides)
     n_cadd = sum(1 for g in all_guides for b in g["bystanders"] if b["cadd_phred"] is not None)
     n_same = sum(1 for r in results for b in (r["pre_bystanders"] + r["rna_bystanders"]) if b.get("_delins"))
+    log.info(f"[improve_guides] Ensembl answered for another transcript {TRANSCRIPT_MISSES} times; "
+             f"those annotations are left blank")
     log.info(f"[improve_guides] guides: {len(all_guides)} | bystanders: {n_by} (cadd non-null: {n_cadd}) "
              f"| same-codon (codon-aware SIFT): {n_same}")
     if dry_run:
         log.info("[improve_guides] --dry-run: not writing.")
         return
 
-    guide_lookup = {(g["sequence"], g["type"]): g for g in all_guides}
-    bystander_objs = []
+    guide_ids: dict[tuple[str, str], int] = {}
     for i in tqdm(range(0, len(all_guides), 100), desc="Insert guides"):
         res = gql(INSERT_GUIDES, {"objects": [_prepare_guide(g) for g in all_guides[i:i + 100]]})
         for ret in res["insert_guides"]["returning"]:
-            g = guide_lookup.get((ret["sequence"], ret["type"]))
-            if not g:
-                continue
-            for b in g["bystanders"]:
-                obj = {"guide_id": ret["id"], "variant_id": g["variant_id"], "in_cds": b["in_cds"],
-                       "genomic_position": b["genomic_position"], "cds_position": b["cds_position"],
-                       "has_u_before": b["has_u_before"], "has_u_after": b["has_u_after"],
-                       "cadd_raw": b["cadd_raw"], "cadd_phred": b["cadd_phred"],
-                       "sift_score": b["sift_score"], "sift_prediction": b["sift_prediction"],
-                       "ref_codon_id": b["ref_codon_id"], "alt_codon_id": b["alt_codon_id"]}
-                if b["consequence_names"]:
-                    obj["bystanders_consequences"] = {"data": [
-                        {"consequence": {"data": {"name": n}, "on_conflict": {"constraint": "consequences_name_key", "update_columns": ["name"]}}}
-                        for n in b["consequence_names"]],
-                        "on_conflict": {"constraint": "bystanders_consequences_pkey", "update_columns": []}}
-                bystander_objs.append(obj)
+            guide_ids[(ret["sequence"], ret["type"])] = ret["id"]
+    # Linked from every guide object, so variants sharing a guide each keep their own
+    # bystanders (hp.guide_links, docs/decisions/0010).
+    bystander_objs = []
+    for guide_id, g in hp.guide_links(all_guides, guide_ids):
+        for b in g["bystanders"]:
+            obj = {"guide_id": guide_id, "variant_id": g["variant_id"], "in_cds": b["in_cds"],
+                   "genomic_position": b["genomic_position"], "cds_position": b["cds_position"],
+                   "has_u_before": b["has_u_before"], "has_u_after": b["has_u_after"],
+                   "cadd_raw": b["cadd_raw"], "cadd_phred": b["cadd_phred"],
+                   "sift_score": b["sift_score"], "sift_prediction": b["sift_prediction"],
+                   "ref_codon_id": b["ref_codon_id"], "alt_codon_id": b["alt_codon_id"]}
+            if b["consequence_names"]:
+                obj["bystanders_consequences"] = {"data": [
+                    {"consequence": {"data": {"name": n}, "on_conflict": {"constraint": "consequences_name_key", "update_columns": ["name"]}}}
+                    for n in b["consequence_names"]],
+                    "on_conflict": {"constraint": "bystanders_consequences_pkey", "update_columns": []}}
+            bystander_objs.append(obj)
 
     tot_by = 0
     for i in tqdm(range(0, len(bystander_objs), 500), desc="Insert bystanders"):

@@ -24,12 +24,11 @@ import numpy as np
 import os
 import math
 from pyfaidx import Fasta, FetchError
-from pandarallel import pandarallel
 import json
 import requests
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Optional    
+from typing import Iterable, Mapping, Optional, TypedDict    
 
 try:
     from tqdm.notebook import tqdm
@@ -42,8 +41,6 @@ except Exception:
 import threading
 _thread_local = threading.local()
 
-# Initialize pandarallel with a progress bar
-pandarallel.initialize(progress_bar=True, nb_workers=20)
 
 def _print(msg: str) -> None:
     print(msg, flush=True)
@@ -593,62 +590,58 @@ def calculate_psl_percent_identity(matches, misMatches, repMatches, qNumInsert, 
 
 
 
-# ═══════════════════════════════════════════════════════════════════
-# GENETIC CODE CONSTANTS
-# ═══════════════════════════════════════════════════════════════════
-GENETIC_CODE = {
-    'UUU':'F','UUC':'F','UUA':'L','UUG':'L',
-    'UCU':'S','UCC':'S','UCA':'S','UCG':'S',
-    'UAU':'Y','UAC':'Y','UAA':'*','UAG':'*',
-    'UGU':'C','UGC':'C','UGA':'*','UGG':'W',
-    'CUU':'L','CUC':'L','CUA':'L','CUG':'L',
-    'CCU':'P','CCC':'P','CCA':'P','CCG':'P',
-    'CAU':'H','CAC':'H','CAA':'Q','CAG':'Q',
-    'CGU':'R','CGC':'R','CGA':'R','CGG':'R',
-    'AUU':'I','AUC':'I','AUA':'I','AUG':'M',
-    'ACU':'T','ACC':'T','ACA':'T','ACG':'T',
-    'AAU':'N','AAC':'N','AAA':'K','AAG':'K',
-    'AGU':'S','AGC':'S','AGA':'R','AGG':'R',
-    'GUU':'V','GUC':'V','GUA':'V','GUG':'V',
-    'GCU':'A','GCC':'A','GCA':'A','GCG':'A',
-    'GAU':'D','GAC':'D','GAA':'E','GAG':'E',
-    'GGU':'G','GGC':'G','GGA':'G','GGG':'G'
-}
 
-GENETIC_CODE_3LETTER = {
-    'UUU':'Phe','UUC':'Phe','UUA':'Leu','UUG':'Leu',
-    'UCU':'Ser','UCC':'Ser','UCA':'Ser','UCG':'Ser',
-    'UAU':'Tyr','UAC':'Tyr','UAA':'Ter','UAG':'Ter',
-    'UGU':'Cys','UGC':'Cys','UGA':'Ter','UGG':'Trp',
-    'CUU':'Leu','CUC':'Leu','CUA':'Leu','CUG':'Leu',
-    'CCU':'Pro','CCC':'Pro','CCA':'Pro','CCG':'Pro',
-    'CAU':'His','CAC':'His','CAA':'Gln','CAG':'Gln',
-    'CGU':'Arg','CGC':'Arg','CGA':'Arg','CGG':'Arg',
-    'AUU':'Ile','AUC':'Ile','AUA':'Ile','AUG':'Met',
-    'ACU':'Thr','ACC':'Thr','ACA':'Thr','ACG':'Thr',
-    'AAU':'Asn','AAC':'Asn','AAA':'Lys','AAG':'Lys',
-    'AGU':'Ser','AGC':'Ser','AGA':'Arg','AGG':'Arg',
-    'GUU':'Val','GUC':'Val','GUA':'Val','GUG':'Val',
-    'GCU':'Ala','GCC':'Ala','GCA':'Ala','GCG':'Ala',
-    'GAU':'Asp','GAC':'Asp','GAA':'Glu','GAG':'Glu',
-    'GGU':'Gly','GGC':'Gly','GGA':'Gly','GGG':'Gly'
-}
 
-STOP_CODONS = ['UAA', 'UAG', 'UGA']
 
-# Ensembl REST API configuration
-ENSEMBL_SERVER_38 = "https://rest.ensembl.org"
-ENSEMBL_SERVER_37 = "https://grch37.rest.ensembl.org"
+# ── Guides shared by several variants ──
+class GuideRecord(TypedDict, total=False):
+    """The fields of a pipeline guide object that linking bystanders reads."""
+    sequence: str
+    type: str
+    variant_id: int
+    bystanders: list
 
-# VEP API configuration
-VEP_SERVER = ENSEMBL_SERVER_37
-VEP_HEADERS = {"Content-Type": "application/json", "Accept": "application/json"}
-VEP_EXT = "/vep/human/hgvs"
 
-# ═══════════════════════════════════════════════════════════════════
-# PROTEIN SEQUENCE FETCHING FUNCTIONS
-# ═══════════════════════════════════════════════════════════════════
+def guide_links(guides: Iterable[GuideRecord],
+                guide_ids: Mapping[tuple[str, str], int]) -> list[tuple[int, GuideRecord]]:
+    """Pair every guide object with the id its guide was stored under.
 
+    Guides are stored once per (sequence, type), and several variants can share one
+    (repeat elements put the same 41 nt around different variants). Each variant still
+    has its own bystanders, at positions computed from its own location. Pairing from
+    the guide objects, not from the rows the insert returned, gives every variant its
+    bystanders exactly once. Keying the objects by sequence instead kept only the last
+    variant per guide: the others lost their bystanders and the last one's were inserted
+    once per variant sharing it (docs/decisions/0010).
+    """
+    return [(guide_ids[(g["sequence"], g["type"])], g) for g in guides
+            if (g["sequence"], g["type"]) in guide_ids]
+
+
+# ── Pinned binaries ──
+def check_pinned_binary(path, input_name: str) -> None:
+    """Refuse to run with a binary whose checksum differs from Resources/manifest.tsv.
+
+    A different BLAT finds different off-targets, and a broken one can exit 0 with no
+    output, which reads as "no off-targets" rather than as a failure. Set
+    ASD_ALLOW_UNPINNED_<NAME>=yes to proceed with another build deliberately.
+    """
+    import csv
+    import hashlib
+    from pathlib import Path as _P
+
+    manifest = _P(__file__).resolve().parent.parent / "Resources" / "manifest.tsv"
+    with manifest.open(newline="") as handle:
+        rows = {r["input"]: r for r in csv.DictReader(handle, delimiter="\t")}
+    want = rows[input_name]["sha256"]
+    digest = hashlib.sha256(_P(path).read_bytes()).hexdigest()
+    override = f"ASD_ALLOW_UNPINNED_{input_name.upper()}"
+    if digest != want and os.environ.get(override) != "yes":
+        raise SystemExit(
+            f"Refusing: {path} is not the pinned {input_name}.\n"
+            f"  sha256 {digest}\n  pinned {want} (Resources/manifest.tsv)\n"
+            f"  To proceed with this build anyway: {override}=yes"
+        )
 
 
 # ── Consequence term → region mapping ──

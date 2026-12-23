@@ -4,7 +4,7 @@
 
 ## What happened
 
-`/private8` is shared storage mounted on several hosts. Work moved from alu17 to alu15, and both
+The project storage is shared and mounted on several hosts. Work moved from alu17 to alu15, and both
 machines ended up with their own copy of both compose stacks, each with `restart: unless-stopped`.
 After the hosts restarted on 2026-11-02, both brought both stacks back:
 

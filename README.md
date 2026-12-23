@@ -13,9 +13,10 @@ the queries that define each one, and the R code that draws every figure.
 | | |
 |---|---|
 | `pipeline/` | the analysis: three stages, plus `helpers.py` and the `neighbor_drill/` missense-optimization class |
-| `scripts/` | the things you run — `run_pipeline.py`, `export_tables.py`, `verify_counts.py` |
+| `scripts/` | the things you run - `run_pipeline.py`, `export_tables.py`, `verify_counts.py` |
+| `scripts/verify/`, `scripts/gate/` | rebuild a commit into a throwaway database and judge it; the rules a pull request to `main` must meet |
 | `queries/queries.txt` | **every published count, as a runnable query annotated with its verified value** |
-| `figures/` | R sources for all figures — see `figures/README.md` |
+| `figures/` | R sources for all figures - see `figures/README.md` |
 | `db/schema.sql` | the database schema |
 | `tests/` | the oracle baseline, a value-level subsample, and the query-parser tests |
 | `Resources/manifest.tsv` | **every external input: release, size, checksum, source URL, and what attests it** |
@@ -44,13 +45,30 @@ The counts it checks are the paper's funnel and its three editing classes:
 
 ```
 329,279 → 281,812 → 190,709 → 34,292 → 9,962      variant filtering
-2,421 directly correctable; 891 bystander-clean; 1,923 (79%) with no off-target
-1,092 → 894 nonsense → 681 no off-target → 404 no deleterious bystander
+2,421 directly correctable; 889 bystander-clean; 1,923 (79%) with no off-target
+1,092 → 894 nonsense → 681 no off-target → 403 no deleterious bystander
 4,879 → 1,963 → 360 → 158 missense optimization
 ```
 
 `queries/queries.txt` is the authority for what each number means. Every operation carries its verified
 count as an annotation, so the file self-checks.
+
+## The gate on `main`
+
+`main` only changes through pull requests, and a pull request that could move a published value
+is rejected unless a full rebuild on the lab server reproduces the manuscript from that exact
+commit (`docs/decisions/0015`).
+
+```bash
+make test                                    # the offline suite
+make gate                                    # what the gate would say about this branch
+make verify-rebuild NAME=x REF=my/branch PG_PORT=5451 HASURA_PORT=8801   # on the database host
+make verify-compare NAME=x                   # judge the finished run
+make verify-post NAME=x                      # report a passed run to GitHub
+```
+
+The rebuild tools live in `scripts/verify/` and take their paths from `verify.local.env`
+(template: `scripts/verify/verify.local.env.example`).
 
 ## Reproducing the figures
 
@@ -66,6 +84,12 @@ manuscript figure. See `figures/README.md`.
 The published numbers can be re-checked in seconds against an existing database
 (`scripts/verify_counts.py verify`). Rebuilding that database from the raw inputs is a
 different proposition, and these are the real costs.
+
+**Tools, pinned like data.** BLAT has a row in `Resources/manifest.tsv` (bioconda
+`ucsc-blat` 377, which reports itself as v36x2), and phase 3 refuses a binary whose
+checksum differs. The R packages behind the figures are pinned in `figures/R-packages.lock`:
+`Rscript figures/lock_r_packages.R check` compares what is installed, and `restore` installs
+the locked versions.
 
 **External data** (none of it is in this repository; `Resources/manifest.tsv` records each
 one's release, checksum and source):
@@ -93,16 +117,18 @@ treat them as the right order of magnitude rather than a benchmark.
 
 | stage | time | measured |
 |---|---|---|
-| Phase 1, preprocess + VEP annotation | **~6 min** | 5.7 min, 2026-09-15 |
-| Phase 2, database insertion | **8-12 h** | 7.6 h for the published run; 11.6 h rebuilding it |
-| Phase 3, guides, bystanders and BLAT off-targets | dominated by BLAT | not yet recorded |
+| Phase 1, preprocess + VEP annotation | **~5 min** | 5.1 min, 2026-12-21 |
+| Phase 2, database insertion | **~1.5 h** | 1 h 30 min, 2026-12-21: loading loops 10 and 34 min, GTEx 5 min, CADD 39 min |
+| Phase 3, guides, bystanders and BLAT off-targets | **~1.5-2 h** | 1 h 32 min, 2026-12-21 |
 | All annotated counts (`verify_counts.py`) | seconds | |
 | All five figures (`figures/run_all_figures.R`) | minutes | not timed precisely |
 
-Phase 2 is the long pole because every insert is a GraphQL mutation: one batch of 500
-variants fans out to roughly 33,000 rows across the child tables, at about 1,250 rows per
-second. The raw staging load, by contrast, uses `COPY` and finishes in seconds. CADD also
-arrives from the network in batches. Budget a day for a full rebuild.
+A full rebuild took 3 h 07 min on 2026-12-21, on a 128-core host with a second rebuild running
+beside it. Until then phase 2 alone took eight to thirteen hours, because every nested insert
+went to Postgres as a separate statement through a GraphQL mutation; it now replays the same
+statements inside the database (`pipeline/nested_insert.py`, docs/decisions/0017). What is left
+of phase 2 is mostly reading CADD: the 85 GB file is read one position at a time, and on
+network storage each read is a round-trip.
 
 It is restartable, which matters: `--start_from db` and `--start_from guides` skip completed
 stages, and a run interrupted in phase 3 does not cost the phase 2 hours again.
@@ -114,7 +140,7 @@ killed on a smaller or busier machine; lower it to suit what is free.
 ## Where the database runs
 
 Both stacks, production and scratch, run on **one host only**, named by `ASD_DB_HOST` in the
-env files (currently `alu17`). `/private8` is shared storage, so every machine sees the same
+env files (currently `alu17`). The project storage is shared, so every machine sees the same
 data directory, and Postgres cannot detect a second server on another machine. Bringing the
 stack up on two hosts runs two servers on one database; that happened for three weeks in
 November 2026 (`docs/decisions/0006`).
@@ -124,7 +150,7 @@ November 2026 (`docs/decisions/0006`).
   `127.0.0.1`, so the env files need no change.
 - **Writing** (`run_pipeline.py`, `reset_db.sh`) must run on `ASD_DB_HOST`, because both reach
   Postgres through `docker exec`. Elsewhere they refuse, and say how to run them there:
-  `ssh alu17 'cd /private8/Projects/Nave/ASD_ADAR_editing && ...'`.
+  `ssh alu17 'cd <this checkout> && ...'` (the storage is shared, so the path is the same).
 - **`docker compose up`** on any other host starts a Postgres container that refuses to open the
   data directory and exits, so a stray `up` cannot create a second server.
 
@@ -152,7 +178,7 @@ the VEP output; `--before 3` removes only guides and bystanders.
 
 `environment.yml` declares the conda environment; `environment.lock.txt` records the exact
 versions of all 287 conda and 14 pip packages used for the published run. Database credentials
-are read from a local `.env` — see `.env.example`. No credential is committed.
+are read from a local `.env` - see `.env.example`. No credential is committed.
 
 ## A note on transcript choice
 
