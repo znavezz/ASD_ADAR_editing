@@ -3,7 +3,8 @@
 `Output/` used to receive everything: the figures and supplementary tables, and beside them
 the preprocessed input, the VEP output, BLAT scratch files, logs and every figure
 intermediate. A reader could not tell which file went into the paper. The pipeline's three
-stages now write only under WORK_DIR, and the figure tree sends its intermediates there too
+stages now write under WORK_DIR and never under OUTPUT_DIR (phase 2's two staging files stay
+beside the database, under DB_DIR), and the figure tree sends its intermediates there too
 (docs/decisions/0022).
 
 The reset script and the runner are run for real, against environment files and
@@ -14,6 +15,7 @@ import builtins
 import os
 import shutil
 import subprocess
+import symtable
 import sys
 from pathlib import Path
 
@@ -42,29 +44,35 @@ def _handed_over() -> set[str]:
 
 
 def _names_a_stage_expects(source: str) -> set[str]:
-    """Every name the source reads and never binds itself, builtins aside."""
-    tree = ast.parse(source)
-    bound: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            bound.add(node.name)
-        elif isinstance(node, ast.Import):
-            bound |= {(alias.asname or alias.name).split(".")[0] for alias in node.names}
-        elif isinstance(node, ast.ImportFrom):
-            bound |= {alias.asname or alias.name for alias in node.names}
-        elif isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
-            bound.add(node.id)
-        elif isinstance(node, ast.arg):
-            bound.add(node.arg)
-        elif isinstance(node, ast.ExceptHandler) and node.name:
-            bound.add(node.name)
-    read = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)}
+    """Every name the source looks up in its module namespace and never binds there, builtins aside.
+
+    Scope by scope, so a parameter or a local of some function does not hide a read of the same
+    name at module level. Not detected: a name read at module level before a later line binds it.
+    """
+    module = symtable.symtable(source, "<stage>", "exec")
+    bound = {s.get_name() for s in module.get_symbols() if s.is_assigned() or s.is_imported() or s.is_namespace()}
+    read: set[str] = set()
+
+    def collect(scope: symtable.SymbolTable, top: bool) -> None:
+        for symbol in scope.get_symbols():
+            if symbol.is_referenced() and (top or symbol.is_global()):
+                read.add(symbol.get_name())
+        for child in scope.get_children():
+            collect(child, False)
+
+    collect(module, True)
     return {name for name in read - bound if not hasattr(builtins, name)}
 
 
-def test_a_name_a_stage_reads_and_never_binds_is_found() -> None:
-    source = "import os\nhere = WORK_DIR / 'a'\ndef f(x):\n    return x, NOT_HANDED_OVER, len(here), os.sep\n"
-    assert _names_a_stage_expects(source) == {"WORK_DIR", "NOT_HANDED_OVER"}
+@pytest.mark.parametrize("source, expected", [
+    ("import os\nhere = WORK_DIR / 'a'\ndef f(x):\n    return x, NOT_HANDED_OVER, len(here), os.sep\n", {"WORK_DIR", "NOT_HANDED_OVER"}),
+    ("def plot(output_dir):\n    return output_dir\nhere = output_dir / 'plots'\n", {"output_dir"}),
+    ("def g():\n    VEP_CACHE = 1\n    return VEP_CACHE\nuse = VEP_CACHE\n", {"VEP_CACHE"}),
+    ("def outer():\n    v = 1\n    def inner():\n        return v + DEEP\n    return inner\n", {"DEEP"}),
+    ("rows = [y * FACTOR for y in range(3)]\n", {"FACTOR"}),
+])
+def test_a_name_a_stage_reads_and_never_binds_is_found(source: str, expected: set[str]) -> None:
+    assert _names_a_stage_expects(source) == expected
 
 
 @pytest.mark.parametrize("stage", ["phase1_preprocess.py", "phase2_db.py", "phase3_guides.py"])
@@ -150,7 +158,8 @@ def _reset(tmp_path: Path, before: str, lines: dict, **environment) -> tuple[sub
     base = {"POSTGRES_DOCKER_CONTAINER": "scratch_pg", "POSTGRES_DB": "scratch", "POSTGRES_USER": "u",
             "HASURA_DOCKER_CONTAINER": "scratch_hasura", "DB_DIR": tmp_path / "db",
             "POSTGRES_DIR": tmp_path / "db" / "postgres", "OUTPUT_DIR": tmp_path / "out"}
-    env_file.write_text("".join(f"{k}={v}\n" for k, v in {**base, **lines}.items()))
+    # a value of None leaves the line out of the file
+    env_file.write_text("".join(f"{k}={v}\n" for k, v in {**base, **lines}.items() if v is not None))
     r = subprocess.run(["bash", str(ROOT / "reset_db.sh"), "--before", before, "--env-file", str(env_file)],
                        capture_output=True, text=True, cwd=ROOT, timeout=120,
                        env={"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path), **environment})
@@ -177,7 +186,27 @@ def test_a_reset_takes_the_work_directory_from_the_file_not_from_the_shell(tmp_p
     assert "TRUNCATE" not in asked
 
 
-def test_a_reset_removes_files_from_the_work_directory_only(tmp_path: Path) -> None:
+@pytest.mark.parametrize("before", ["3", "2", "1"])
+@pytest.mark.parametrize("missing", ["POSTGRES_DIR", "DB_DIR"])
+def test_a_reset_takes_the_database_directories_from_the_file_not_from_the_shell(tmp_path: Path, before: str, missing: str) -> None:
+    """The same hole as the work directory's. With the line missing from the file and a value
+    left exported in the shell, a level 2 reset emptied the other stack's data directory."""
+    other = tmp_path / "other_stack" / "db"
+    (other / "postgres" / "base").mkdir(parents=True)
+    kept = [other / "postgres" / "base" / "PG_VERSION", other / "staging_vep_annotations_raw.csv"]
+    for path in kept:
+        path.write_text("x")
+    work = tmp_path / "work"
+    work.mkdir()
+    r, asked = _reset(tmp_path, before, {"WORK_DIR": work, missing: None},
+                      POSTGRES_DIR=str(other / "postgres"), DB_DIR=str(other))
+    assert r.returncode != 0
+    assert missing in r.stderr
+    assert "TRUNCATE" not in asked and "exec" not in asked and "down" not in asked, asked
+    assert all(path.exists() for path in kept), "the reset removed another stack's files"
+
+
+def test_a_phase_3_reset_removes_working_files_and_leaves_the_output_directory_alone(tmp_path: Path) -> None:
     work, out = tmp_path / "work", tmp_path / "out"
     for rel in ("blat_results/a.psl", "plots/a.svg", "logs/guides.log", "logs/preprocess.log", "VEP/a.txt"):
         (work / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -251,8 +280,14 @@ def test_a_figure_build_sent_elsewhere_must_say_where_its_working_files_go(tmp_p
     result = subprocess.run([shutil.which("Rscript"), "-e", code], capture_output=True, text=True, env=env, timeout=120)
     assert result.returncode != 0
     assert "ASD_PAPER_WORK" in result.stderr
-    # with neither set, both default to the checkout
+    # the other way round, the figures and tables would land in the checkout's own Output/
     env.pop("ASD_PAPER_OUT")
+    env.update(ASD_PAPER_WORK=str(tmp_path / "work"))
+    result = subprocess.run([shutil.which("Rscript"), "-e", code], capture_output=True, text=True, env=env, timeout=120)
+    assert result.returncode != 0
+    assert "ASD_PAPER_OUT" in result.stderr
+    # with neither set, both default to the checkout
+    env.pop("ASD_PAPER_WORK")
     result = subprocess.run([shutil.which("Rscript"), "-e", code], capture_output=True, text=True, env=env, timeout=120)
     assert result.returncode == 0 and result.stdout.strip() == str(ROOT / "Work")
     # a relative value is refused: the notebooks and the scripts of one build run from

@@ -57,12 +57,14 @@ asd_out <- function(...) file.path(ASD_OUT, ...)
 # single panels) goes to the work tree, so a reader of Output/ sees only deliverables
 # (docs/decisions/0022).
 #
-# A build sent somewhere else with ASD_PAPER_OUT must say where its working files go as well.
-# Left to the default they would land in this checkout's own work tree, over the snapshot the
-# oracle pins.
+# A build sent somewhere else must name both trees. With ASD_PAPER_OUT alone its working files
+# would land in this checkout's own work tree, over the snapshot the oracle pins; with
+# ASD_PAPER_WORK alone its figures and tables would land in this checkout's Output/.
 ASD_WORK <- local({
-  if (nzchar(Sys.getenv("ASD_PAPER_OUT")) && !nzchar(Sys.getenv("ASD_PAPER_WORK"))) {
-    stop("ASD_PAPER_OUT is set and ASD_PAPER_WORK is not. Name both, or neither:\n",
+  out <- nzchar(Sys.getenv("ASD_PAPER_OUT")); work <- nzchar(Sys.getenv("ASD_PAPER_WORK"))
+  if (out != work) {
+    stop(if (out) "ASD_PAPER_OUT is set and ASD_PAPER_WORK is not." else "ASD_PAPER_WORK is set and ASD_PAPER_OUT is not.",
+         " Name both, or neither:\n",
          "  the figures and tables go to ASD_PAPER_OUT, the snapshot, caches and panels to ASD_PAPER_WORK.\n",
          "See figures/README.md.", call. = FALSE)
   }

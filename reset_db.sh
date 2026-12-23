@@ -39,9 +39,10 @@ set -- ${_args+"${_args[@]}"}
 # truncated the test database (docker exec uses the shell variable) while resolving
 # COMPOSE_PROJECT_NAME to the production project, so `docker compose down` would have
 # stopped the wrong stack.
-# WORK_DIR has to come from the env file itself. One left exported by an earlier command
-# would otherwise stand in for a missing line, and the reset would remove another run's files.
-unset WORK_DIR
+# The directories this script empties have to come from the env file itself. One left
+# exported by an earlier command would otherwise stand in for a missing line, and the reset
+# would remove another stack's files.
+unset WORK_DIR POSTGRES_DIR DB_DIR
 set -a
 source "$ENV_FILE"
 set +a
@@ -75,9 +76,11 @@ if [[ -n "${ASD_DB_HOST:-}" && "$(hostname -s)" != "${ASD_DB_HOST}" ]]; then
   exit 1
 fi
 
-# Checked here, before anything is stopped, truncated or removed. It used to be noticed only
-# at the first `rm`, after the guide tables had been emptied.
+# Checked here, before anything is stopped, truncated or removed. A missing one used to be
+# noticed only at its first `rm`, after the guide tables had been emptied.
 : "${WORK_DIR:?set WORK_DIR in ${ENV_FILE}, the directory the working files of this stack live in}"
+: "${POSTGRES_DIR:?set POSTGRES_DIR in ${ENV_FILE}, the data directory of this stack}"
+: "${DB_DIR:?set DB_DIR in ${ENV_FILE}, the directory the staging files of this stack live in}"
 
 # ── Argument parsing ──────────────────────────────────────────────────────────
 usage() {
@@ -213,8 +216,8 @@ echo "Removing Postgres data directory..."
 rm -rf "${POSTGRES_DIR:?}"/*
 
 echo "Removing staging CSV files..."
-rm -f "${DB_DIR}/staging_varicarta_variants_raw.csv"
-rm -f "${DB_DIR}/staging_vep_annotations_raw.csv"
+rm -f "${DB_DIR:?}/staging_varicarta_variants_raw.csv"
+rm -f "${DB_DIR:?}/staging_vep_annotations_raw.csv"
 
 rm -f "${WORK_DIR:?}/logs/db_insertion.log"
 echo "  ✓ Phase 2 outputs removed"

@@ -11,8 +11,11 @@ Rscript figures/run_all_figures.R
 
 That rebuilds every figure end to end - panels first, then composites, then the supplement -
 and needs no environment set: it derives the repository root from its own location. A run
-prints what it rebuilt. It reports `[inherited]` if a panel came from a cached artifact rather
-than being regenerated; a clean run reports none.
+prints what it rebuilt, and stops at the first step that fails: the composites read whatever
+panel files are on disk, so carrying on would draw them from an earlier run's files. It reports
+`[inherited]` where a panel file is absent and the recovered one is used instead. It does not
+say when a panel file left by an earlier run is reused, so build into an empty work tree when
+every panel has to be new.
 
 Set `REGEN=0` to reuse cached panel data where a panel supports it.
 
@@ -26,9 +29,9 @@ Set `REGEN=0` to reuse cached panel data where a panel supports it.
 | `ASD_ENV_FILE` | File holding `HASURA_ADMIN_SECRET` | `.env.local`, else `.env` |
 
 Every path resolves through `_paths.R`. To send a build somewhere else, set **both**
-`ASD_PAPER_OUT` and `ASD_PAPER_WORK`, as absolute paths: with the first alone the build stops,
-because its snapshot and caches would otherwise land in this checkout's `Work/`, over the files
-the oracle pins.
+`ASD_PAPER_OUT` and `ASD_PAPER_WORK`, as absolute paths. With one of them alone the build
+stops: its snapshot and caches would otherwise land in this checkout's `Work/`, over the files
+the oracle pins, or its figures and tables in this checkout's `Output/`.
 
 ## Which directory makes which figure
 
@@ -72,9 +75,11 @@ is built by its own script, is written into `Output/Figures/` as well.
 
 ## Reproducibility
 
-Figures are **byte-identical between runs**. `ggrepel` places labels with random jitter, so
-every call passes an explicit `seed`; without it the domain labels and their leader lines move
-between runs while the data stays put. Nothing else in these scripts is stochastic.
+The PNG and CSV files are **byte-identical between runs**. The PDFs differ in their embedded
+creation date only, and the saved plot objects in what R stores beside a plot. `ggrepel` places
+labels with random jitter, so every call passes an explicit `seed`; without it the domain
+labels and their leader lines move between runs while the data stays put. Nothing else in
+these scripts is stochastic.
 
 The SIFT boundary is a convention rather than a measurement: scores are reported to two
 decimal places, so a stored `0.05` is any true value in `[0.045, 0.055)`, and 750 variants sit
