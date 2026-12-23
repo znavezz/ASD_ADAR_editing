@@ -1,5 +1,11 @@
 # ADAR-mediated RNA base editing in Autism Spectrum Disorder
 
+> **This branch is a reference, not the study.** It keeps the repository as it was before the
+> shared-guide correction of December 2026, which moved five reported values (891 became 889,
+> among them). What changed, why, and how the new values were established:
+> [docs/values-before-the-shared-guide-correction.md](docs/values-before-the-shared-guide-correction.md).
+> The current study is the [`main`](https://github.com/znavezz/ASD_ADAR_editing/tree/main) branch.
+
 Analysis code for *"Exploring the Therapeutic Potential of ADAR-Mediated RNA Base Editors in
 Autism Spectrum Disorder"*.
 
