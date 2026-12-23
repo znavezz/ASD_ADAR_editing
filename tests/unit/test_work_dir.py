@@ -9,8 +9,9 @@ stages now write only under WORK_DIR, and the figure tree sends its intermediate
 The reset script and the runner are run for real, against environment files and
 directories of the test's own and a stand-in for `docker` that only records what it is asked.
 """
+import ast
+import builtins
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -31,10 +32,53 @@ def test_no_stage_writes_into_the_output_directory() -> None:
         assert "OUTPUT_DIR" not in path.read_text(), f"{path.name} still writes under OUTPUT_DIR"
 
 
-def test_the_runner_hands_every_stage_the_work_directory() -> None:
-    text = RUNNER.read_text()
-    assert '"WORK_DIR": WORK_DIR' in text
-    assert not re.search(r'OUTPUT_DIR\s*/', text), "the runner still builds a path under OUTPUT_DIR"
+def _handed_over() -> set[str]:
+    """The names the runner hands a stage: the keys of `stage_globals`."""
+    for node in ast.walk(ast.parse(RUNNER.read_text())):
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "stage_globals":
+            assert isinstance(node.value, ast.Dict)
+            return {key.value for key in node.value.keys if isinstance(key, ast.Constant)}
+    raise AssertionError("the runner no longer defines stage_globals")
+
+
+def _names_a_stage_expects(source: str) -> set[str]:
+    """Every name the source reads and never binds itself, builtins aside."""
+    tree = ast.parse(source)
+    bound: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bound.add(node.name)
+        elif isinstance(node, ast.Import):
+            bound |= {(alias.asname or alias.name).split(".")[0] for alias in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            bound |= {alias.asname or alias.name for alias in node.names}
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            bound.add(node.id)
+        elif isinstance(node, ast.arg):
+            bound.add(node.arg)
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            bound.add(node.name)
+    read = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)}
+    return {name for name in read - bound if not hasattr(builtins, name)}
+
+
+def test_a_name_a_stage_reads_and_never_binds_is_found() -> None:
+    source = "import os\nhere = WORK_DIR / 'a'\ndef f(x):\n    return x, NOT_HANDED_OVER, len(here), os.sep\n"
+    assert _names_a_stage_expects(source) == {"WORK_DIR", "NOT_HANDED_OVER"}
+
+
+@pytest.mark.parametrize("stage", ["phase1_preprocess.py", "phase2_db.py", "phase3_guides.py"])
+def test_the_runner_hands_a_stage_every_name_it_reads(stage: str) -> None:
+    """A stage runs with `stage_globals` and nothing else, so a name missing there is a
+    NameError when the stage reaches it, which can be hours into a run."""
+    missing = _names_a_stage_expects((ROOT / "pipeline" / stage).read_text()) - _handed_over()
+    assert not missing, f"{stage} reads {sorted(missing)}, which the runner does not hand over"
+
+
+def test_the_stages_that_write_are_handed_the_work_directory() -> None:
+    assert "WORK_DIR" in _handed_over() and "OUTPUT_DIR" not in _handed_over()
+    for stage in ("phase1_preprocess.py", "phase3_guides.py"):
+        assert "WORK_DIR" in _names_a_stage_expects((ROOT / "pipeline" / stage).read_text())
 
 
 # ── the runner, with every stage skipped ──

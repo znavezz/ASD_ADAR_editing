@@ -128,11 +128,14 @@ So `Work/` cannot be cleared wholesale. Both are open (issues 53 and 54).
 
 ## Not done here
 
-- Three figure scripts outside the build are untouched in what they write:
+- Two figure scripts outside the build are untouched in what they write (issue 55):
   `Figure_gnomAD/00_af_distribution.R` writes its supporting figure into `Output/Figures/`,
   and `Figure_4/02_top20_treatability_table.R` writes a note under the archived `source/`
-  tree, which is read-only, so it stops there. `Figure_4/06_individual_lollipops.R` now writes
-  its single panels to the work tree.
+  tree, which is read-only, so it stops there. A third, `Figure_4/06_individual_lollipops.R`,
+  now writes its single panels to the work tree.
+- The rebuild the gate asks for reads Tables S1 to S3 and the counts. It builds no figure, so
+  it does not exercise the three pinned files under `Work/`: those rest on the figure builds
+  above (decision 0015, "Not covered yet").
 
 ## Rejected
 
