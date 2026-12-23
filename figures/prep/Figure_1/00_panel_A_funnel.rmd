@@ -10,7 +10,7 @@ output:
 params:
   regenerate:        false                                                      # FALSE: reload cached counts
   panel_id:          "Figure_1A_funnel"
-  hasura_url:       "http://localhost:8789/v1/graphql"
+  hasura_url:       ""   # default: asd_hasura_url() in figures/_paths.R, which ASD_HASURA_URL overrides
   env_file:         ""
   intermediate_dir: ""
   out_main:         ""
@@ -77,7 +77,7 @@ Step 5's row count (9,632) is exactly the variant count cached by
 ```{r gql_wrapper}
 asd_hasura_secret(asd_param_path(params$env_file, asd_env_file()))
 
-HASURA_URL    <- params$hasura_url
+HASURA_URL    <- if (nzchar(params$hasura_url)) params$hasura_url else asd_hasura_url()
 HASURA_SECRET <- Sys.getenv("HASURA_ADMIN_SECRET")
 stopifnot(nchar(HASURA_SECRET) > 0)
 

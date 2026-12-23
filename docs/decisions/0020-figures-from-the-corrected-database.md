@@ -70,6 +70,23 @@ What differs is the order of rows: in the snapshot files, in one cached plot-dat
 in two of Figure S1's per-gene plot objects (SHANK2 and PTEN), which list their markers in
 another order without moving a pixel.
 
+Two scripts that the figure build does not run write a table in the snapshot's row order:
+`figures/prep/Figure_3/03_build_correctable_universe.R` and
+`figures/Lit_Search/01_build_lit_queue_top20.R`. Run again, they write the same rows in id
+order.
+
+The builds and the scripts that compared them are kept on the lab server, in the verification
+folder under `_figures/`. They are not in the repository.
+
+## Added after the author accepted this record
+
+A review of the change found that four notebooks of the figure build kept the database address
+in their own header and read that, while the scripts use `asd_hasura_url()`. A build pointed at
+another database with `ASD_HASURA_URL` therefore took its snapshot, funnel, heatmap and
+off-target panels from the default one. The notebooks now fall back to the same helper
+(`tests/unit/test_figure_endpoint.py`). A default build asks the same address as before and
+writes the same files.
+
 ## What changes in the frozen record
 
 | Artifact | Published | Now |
@@ -92,12 +109,13 @@ No count changes, and no query in `queries/queries.txt`.
 
 - **The May baseline is still pinned.** `artifacts.sha256` pins ten files under
   `Output/Figures_v1_2026-05-20/`, the frozen record of the run that produced the first
-  figures. Two of them state values from before the correction: its
-  `Source_data_Figure_1D_offtargets.csv` (the three variants above) and its copy of the
-  bystander table (891). They are left as the record of that run. Whether the oracle should pin
-  the current source data instead is open.
-- **The lists inside a row are still unordered** in the snapshot query (a variant's papers, for
-  one). The two databases return them identically, and that is not guaranteed.
+  figures. One of them states values from before the correction: its
+  `Source_data_Figure_1D_offtargets.csv` (the three variants above). The same folder holds a
+  copy of the bystander table with 891, which is not pinned. They are left as the record of
+  that run. Whether the oracle should pin the current source data instead is open.
+- **Four other queries of the figure build name no order**, and neither do the lists inside a
+  snapshot row (a variant's papers, for one). `Source_data_Figure_1D_offtargets.csv` came back
+  in another order from the replaced database for that reason, and can again (issue 52).
 - **The manuscript** still shows the earlier Figure 2E. The tracker's manuscript milestone has
   it.
 
