@@ -107,9 +107,9 @@ one's release, checksum and source):
 
 **Software**: Docker (for PostgreSQL, Hasura and VEP), BLAT on `$PATH`, and the conda
 environment in `environment.yml`. No score comes from the network: CADD is read from the
-local file and every SIFT from the pinned VEP image (docs/decisions/0021). One check in
-phase 2 still asks the Ensembl REST service about variants without a SIFT score, and only
-logs the answer.
+local file and every SIFT from the pinned VEP image (docs/decisions/0021). Network access is
+still required, by one check in phase 2 that asks the Ensembl REST service about variants
+without a SIFT score: it stores nothing, but the phase stops if the service cannot be reached.
 
 **Disk for outputs**: about 3.5 GB, split between `Output/` (~900 MB) and the PostgreSQL
 data directory (~2.4 GB).

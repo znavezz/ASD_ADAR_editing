@@ -600,10 +600,10 @@ else:
     global_vep_results = []
 
 # ═══════════════════════════════════════════════════════
-# Phase 2.5: Rescue SIFT - VEP protein HGVS queries for ref AA→Trp
+# Phase 2.5: Rescue SIFT - the reference codon recoded to TGG, annotated offline
 # ═══════════════════════════════════════════════════════
 if VERBOSE:
-    logging.info("Phase 2.5: Rescue SIFT (protein-level ref→Trp VEP queries)...")
+    logging.info("Phase 2.5: Rescue SIFT (reference codon → TGG, offline VEP)...")
 
 rescue_sift_queries = []  # list of (variant_id, hgvs_protein, transcript_id)
 rescue_sift_lookup = {}   # {variant_id: sift_score}
@@ -620,7 +620,7 @@ if rescue_sift_queries:
     rescue_transcripts = [q[2] for q in rescue_sift_queries]
 
     if VERBOSE:
-        logging.info(f"  Annotating {len(rescue_hgvs)} rescue protein-level changes offline...")
+        logging.info(f"  Annotating {len(rescue_hgvs)} read-through codon changes offline...")
 
     # Offline, like the bystanders above and for the same reason: the Ensembl service this
     # used to ask can change its answers under a pipeline whose numbers are published. A
@@ -648,7 +648,7 @@ if VERBOSE:
     logging.info("Phase 3: Building guide objects...")
 
 assembly_iter = zip(valid_results, bookkeeping)
-# Every assembled bystander, with the genomic allele its Ensembl response names, for the
+# Every assembled bystander, with the genomic allele its VEP answer names, for the
 # CADD lookup after the loop.
 bystander_records: list[dict] = []
 bystander_alleles: list[cadd_local.Allele | None] = []
@@ -699,10 +699,10 @@ for res, (start, n_pre, n_rna) in assembly_iter:
         all_guide_objects.append(res["rna_guide_obj"])
 
 # Bystander CADD comes from the checksummed local file, as variant CADD does in phase 2,
-# keyed on the genomic allele each Ensembl response names. The REST call stays for SIFT,
-# AlphaMissense, consequence and codons. Compared on every published bystander with a
-# genomic position: 272,866 identical, 10 that REST left blank now scored, none crossing
-# CADD 25 (docs/decisions/0011).
+# keyed on the genomic allele each VEP answer names. SIFT, AlphaMissense, consequence and
+# codons come from the offline annotation above. Compared on every published bystander with a
+# genomic position when this replaced the service's CADD: 272,866 identical, 10 that the
+# service left blank now scored, none crossing CADD 25 (docs/decisions/0011).
 n_scored = cadd_local.score_from_file(bystander_records, bystander_alleles, cadd_local.tabix_runner())
 logging.info(f"Bystander CADD from {os.environ.get('CADD_FILE', cadd_local.DEFAULT_CADD_FILE)}: "
              f"{n_scored:,} of {len(bystander_records):,} scored")

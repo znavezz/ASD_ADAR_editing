@@ -197,7 +197,20 @@ def _annotate_offline(hgvs_list, *, gtf, vep_cache, genome_fasta, work_dir, fork
     uniq = sorted(set(hgvs_list))
     entries = ov.vep_hgvs_offline(uniq, gtf_path=gtf, vep_cache=vep_cache, genome_fasta=genome_fasta,
                                   work_dir=work_dir, forks=forks, name="improve_bystanders")
+    n_answered = sum(1 for e in entries if e and e["transcript_consequences"])
+    log.info(f"[improve_guides] offline VEP: {n_answered:,} of {len(uniq):,} questions answered")
     return dict(zip(uniq, entries))
+
+
+def _cadd_allele(lone_entry, lone_tc):
+    """The genomic allele whose CADD a bystander gets, or None.
+
+    CADD belongs to the lone A→G base change. The Ensembl service delivered it inside the
+    annotation of the transcript it picked, so a bystander answered for another transcript had
+    no CADD. The local file knows no transcript, and that rule is kept by asking for a score
+    only where the variant's own transcript was annotated (`lone_tc` is not empty).
+    """
+    return cadd_local.vep_snv(lone_entry) if lone_tc else None
 
 
 #: How often VEP picked a transcript other than the variant's, per run.
@@ -421,9 +434,7 @@ def populate_improve_guides(limit=None, dry_run=False, forks=8):
                "alt_codon_id": codon_lookup.get(alt_c) if alt_c else None,
                "consequence_names": hp.consequence_terms_to_regions(cons)}
         bystander_records.append(obj)
-        # Scored only where the answer is for the variant's own transcript, as the service's
-        # CADD was: it arrived inside that transcript's annotation.
-        bystander_alleles.append(cadd_local.vep_snv(vep.get(b["_lone"])) if lone_tc else None)
+        bystander_alleles.append(_cadd_allele(vep.get(b["_lone"]), lone_tc))
         return obj
 
     all_guides = []
