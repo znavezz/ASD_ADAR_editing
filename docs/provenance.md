@@ -159,6 +159,11 @@ So moving the rescue SIFT to the local cache changes no published number either.
 codons are the real implementation cost, and they need genuine exon structure - the `exons`
 table in this database is empty.
 
+**Since decision 0021 (2026-12)** the rescue SIFT is annotated this way in the pipeline itself:
+phase 3 converts each codon to genomic coordinates through the release-87 GTF and scores it
+with the pinned VEP image. The section above describes the run that produced the first
+published values.
+
 ---
 
 ## Alignment - BLAT
