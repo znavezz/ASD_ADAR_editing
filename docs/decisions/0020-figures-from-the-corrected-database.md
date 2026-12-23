@@ -1,6 +1,6 @@
 # Decision 0020: the figures are regenerated from the corrected database, from a snapshot pulled in a stated order
 
-**Date:** 2026-12-23 · **Status:** proposed, awaiting the author's acceptance · **Decided by:** -
+**Date:** 2026-12-23 · **Status:** accepted by the author on 2026-12-23 · **Decided by:** the author
 
 ## Why
 
