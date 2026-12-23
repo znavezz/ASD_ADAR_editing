@@ -10,7 +10,7 @@ output:
 params:
   regenerate:        false                                   # default: read cached snapshot
   cache_dir:        ""      # default: <out>/Intermediate_tables/00_db_snapshot
-  hasura_url:       "http://localhost:8789/v1/graphql"       # check stack on alu17 (the populated one; check2 is a partial test DB)
+  hasura_url:       ""   # default: asd_hasura_url() in figures/_paths.R, which ASD_HASURA_URL overrides
   env_file:         ""
 ---
 
@@ -53,12 +53,12 @@ this notebook only ever issues read queries.  Two belts:
 ```{r gql_read_wrapper}
 # Load HASURA_ADMIN_SECRET from the .env file if not already in env.
 # We deliberately do NOT load HASURA_URL from .env - that file uses shell-style
-# `${GRAPHQL_PORT}` substitution which R doesn't expand.  The URL always comes
-# from the rmd's `params$hasura_url`.
+# `${GRAPHQL_PORT}` substitution which R doesn't expand.  The URL is the one every
+# figure script uses, asd_hasura_url(), unless the header's `hasura_url` names another.
 
 asd_hasura_secret(asd_param_path(params$env_file, asd_env_file()))
 
-HASURA_URL    <- params$hasura_url                 # always from params
+HASURA_URL    <- if (nzchar(params$hasura_url)) params$hasura_url else asd_hasura_url()
 HASURA_SECRET <- Sys.getenv("HASURA_ADMIN_SECRET")
 stopifnot(nchar(HASURA_SECRET) > 0)
 
