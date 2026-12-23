@@ -27,7 +27,7 @@ suppressPackageStartupMessages({
 })
 
 # Writes into the repository's own output tree; the recovered ver-1 tree under
-# Output/source/ is an input and is never written to.
+# Archive/source/ is an input and is never written to.
 OUT_DIR <- asd_supp_tables_dir("Correctable")
 
 secret <- asd_hasura_secret()

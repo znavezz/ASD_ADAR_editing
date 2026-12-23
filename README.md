@@ -37,8 +37,9 @@ Three directories hold what is generated or kept, and none is tracked
 | `Work/` | what a run writes on the way there: the pipeline's working files (`WORK_DIR` in the environment file) and the figures' snapshot, caches and single panels |
 | `Archive/` | what earlier runs left and nothing regenerates: the baseline of the first figures, the superseded tables |
 
-`Work/` is not all disposable: it also holds two files no script writes, the input of the
-gnomAD figure and the cached UniProt answers behind Figure S1.
+`Work/` is not all disposable: it also holds one file no script writes, the input of the
+gnomAD figure, and one written from a live service's answers, the UniProt cache behind
+Figure S1.
 
 ## Reproducing the published numbers
 
@@ -123,9 +124,10 @@ local file and every SIFT from the pinned VEP image (docs/decisions/0021). Netwo
 still required, by one check in phase 2 that asks the Ensembl REST service about variants
 without a SIFT score: it stores nothing, but the phase stops if the service cannot be reached.
 
-**Disk for outputs**: about 3 GB: the PostgreSQL data directory (~2.4 GB), `Work/` (~500 MB,
-most of it the preprocessed input and the VEP output), and `Output/` (the figures and
-tables, a few tens of MB).
+**Disk for outputs**: about 4 GB, measured on a full run: the PostgreSQL data directory
+(2.3 GB), the two staging files phase 2 writes beside it (0.7 GB), `Work/` (0.8 GB, most of it
+the bystander annotation, the preprocessed input and the VEP output), and `Output/` (the
+figures and tables, a few tens of MB).
 
 **Measured wall-clock.** Times are from this repository's own run logs, on a shared machine;
 treat them as the right order of magnitude rather than a benchmark.

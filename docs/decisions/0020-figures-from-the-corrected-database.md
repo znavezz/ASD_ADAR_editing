@@ -60,7 +60,8 @@ database returned rows as they sit on disk. The replaced database was loaded by 
 ## Decision
 
 1. The figures are regenerated from the published database. The files they replace are kept in
-   `Output/superseded_pre-0020/`.
+   `Output/superseded_pre-0020/` (decision 0022 has since moved that to
+   `Archive/superseded_pre-0020/`, and gives the order of the steps on disk).
 2. The snapshot query orders its rows by variant id, and `tests/unit/test_snapshot_order.py`
    fails if the order is dropped.
 
@@ -72,8 +73,9 @@ another order without moving a pixel.
 
 Two scripts that the figure build does not run write a table in the snapshot's row order:
 `figures/prep/Figure_3/03_build_correctable_universe.R` and
-`figures/Lit_Search/01_build_lit_queue_top20.R`. Run again, they write the same rows in id
-order.
+`figures/Lit_Search/01_build_lit_queue_top20.R`. Run again, they write the same rows with the
+snapshot's rows in id order (the first writes its repair rows and then its rescue rows, each
+group in id order).
 
 The builds and the scripts that compared them are kept on the lab server, in the verification
 folder under `_figures/`. They are not in the repository.
@@ -105,6 +107,16 @@ So the cost stated below is right for `df_cds.csv` and wrong for `manifest.json`
 holds for the present published database and changes with the next one, with nothing of
 substance changed (issue 57).
 
+**The build stops at a step that fails.** `figures/run_all_figures.R` used to carry on: an
+error inside a notebook was written into a temporary file and the next chunk ran, a script
+that died was followed by the next one, and the run ended with "Done." and status 0. Over a
+work tree that already held panel files, the composites were then drawn from the old ones, with
+new dates. That is the regeneration this record asks for, so the driver now stops
+(`tests/unit/test_figure_build_stops.py`). A full build with it writes the same files as
+before. One cached list is still reused whenever its file exists, whatever `REGEN` says
+(`nonsense_rescue_894_ids.rds`), so the regeneration starts from an empty work tree
+(decision 0022 has the steps).
+
 ## What changes in the frozen record
 
 | Artifact | Published | Now |
@@ -126,13 +138,14 @@ No count changes, and no query in `queries/queries.txt`.
 ## Not done here
 
 - **The May baseline is still pinned.** `artifacts.sha256` pins ten files under
-  `Output/Figures_v1_2026-05-20/`, the frozen record of the run that produced the first
-  figures. One of them states values from before the correction: its
+  `Output/Figures_v1_2026-05-20/` (`Archive/Figures_v1_2026-05-20/` since decision 0022), the
+  frozen record of the run that produced the first figures. One of them states values from before the correction: its
   `Source_data_Figure_1D_offtargets.csv` (the three variants above). The same folder holds a
   copy of the bystander table with 891, which is not pinned. They are left as the record of
   that run. Whether the oracle should pin the current source data instead is open.
-- **Four other queries of the figure build name no order**, and neither do the lists inside a
-  snapshot row (a variant's papers, for one). `Source_data_Figure_1D_offtargets.csv` came back
+- **Three other queries of the figure build name no order**, nor does the one in
+  `03_build_correctable_universe.R`, and neither do the lists inside a snapshot row (a
+  variant's papers, for one). `Source_data_Figure_1D_offtargets.csv` came back
   in another order from the replaced database for that reason, and can again (issue 52).
 - **The manuscript** still shows the earlier Figure 2E. The tracker's manuscript milestone has
   it.

@@ -5,7 +5,7 @@
 # host. Everything lives under $VERIFY_ROOT/NAME: a detached worktree of REF, an empty data
 # directory, an output and a work directory, and an env file derived from .env.test with its own compose
 # project, container names and ports. The published and scratch stacks are never addressed.
-# Writes run.started, run.log and, at the end, run.done. About twelve hours.
+# Writes run.started, run.log and, at the end, run.done. About three and a half hours.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 [[ $# -eq 4 ]] || { echo "usage: $0 NAME REF PG_PORT HASURA_PORT" >&2; exit 2; }

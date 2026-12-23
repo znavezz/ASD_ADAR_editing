@@ -2,7 +2,7 @@
 # rerun_phase3.sh NAME REF SOURCE_RUN - phase 3 of REF on the database of a finished run.
 #
 # Reuses SOURCE_RUN's throwaway stack, whose phases 1-2 are already built, so a phase 3 change
-# is tested in about two hours instead of twelve. SOURCE_RUN's phase 3 results are replaced:
+# is tested in about two hours instead of three and a half. SOURCE_RUN's phase 3 results are replaced:
 # only use a run whose comparison is already recorded. Valid only when REF and SOURCE_RUN's
 # commit do not differ in phases 1-2. Run on the database host.
 set -euo pipefail

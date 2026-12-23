@@ -107,8 +107,18 @@ stored today at the neighbouring base: 77 rows by placement. They will be annota
 own adenosine. None of the 14 variants is in a SFARI gene, and the supplementary tables read
 pre-mRNA bystanders only.
 
-The neighbor-edit scorer and the Improve pipeline place codons through the same function.
-They hold no variant on those transcripts, so nothing of theirs changes.
+The 62 codons that decision 0014 counted as blanks that gained a value are 62 of these 77
+rows: they are annotations of the neighbouring base, not of the bystander (corrected there).
+
+The neighbor-edit scorer places codons through the same function, and that alone is why it
+held no variant on those transcripts: its guard compares the placed position with the
+variant's own, and skipped every one of them (`'guard': 3` in the log of each run). With the
+placement right the guard passes, and the three missense variants the scorer selects there are
+scored like any other: `2:89160734 T>G` (IGKJ3), `2:89161052 T>C` (IGKJ2) and
+`9:42673497 T>C` (CBWD7), seven neighbor edits between them. None of the three genes has a
+SFARI score, and everything that reads a neighbor edit requires one (the oracle's Improve
+counts, Table S3, the figure's missense query, and the Improve pipeline's own variant set), so
+no Improve guide is built for them and no published value moves.
 
 ## What a rebuild shows
 
@@ -117,11 +127,17 @@ Not run yet. The expectation, from the comparison above:
 - Tables S1 to S3 identical byte for byte, and every oracle count unchanged;
 - `variants_guides.rescue_sift` different for the six variants above (the run's log then reads
   4,902 of 4,921 scored, where it read 4,897);
-- bystander rows different for the mature-mRNA guides of the 14 variants, and no other row.
+- bystander rows different for the mature-mRNA guides of the 14 variants (the log's count of
+  bystanders with a CADD score should then read 339,580 of 339,580, where it read 339,518: the
+  62 that stated a base the genome does not hold);
+- seven more rows in `neighbor_edits`, 11,666 where the published database holds 11,659, with
+  their score and consequence rows (the log then reads `plannable: 7946 | options: 11666` and
+  `'guard': 0`, where it read 7943, 11659 and 3);
+- and no other row.
 
-The last two are not judged by `compare_run.sh`, which reads the tables and the counts.
-`scripts/verify/natural_diff.py` lists them, and its output for the verifying rebuild is to be
-added here.
+Only the first is judged by `compare_run.sh`, which reads the tables and the counts.
+`scripts/verify/natural_diff.py` lists the guide links and the bystanders, and the neighbor
+edits are compared by hand, read-only. What the verifying rebuild showed is to be added here.
 
 ## The published database
 
@@ -129,7 +145,8 @@ Once this is on `main`, a rebuild from `main` differs from the published databas
 rows. By decision 0019 the published database is the one a rebuild from `main` produces, so the
 rebuild that verifies this change is the candidate to replace it. That is the author's
 decision, as it was then. Until it is made the published database keeps the earlier values of
-those rows, and the oracle agrees with either.
+those rows, and the oracle's counts and tables agree with either. One pinned file does not
+carry over to a replaced database: the checksum of the snapshot manifest (issue 57).
 
 ## Cost
 

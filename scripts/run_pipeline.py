@@ -4,7 +4,7 @@ Three stages, each a module under `pipeline/`, run in order and restartable with
 `--start_from`:
 
     preprocess  VariCarta VCF -> reference-validated, VEP-annotated table   (~5 min)
-    db          that table -> a populated PostgreSQL database               (~7.5 h)
+    db          that table -> a populated PostgreSQL database               (~80 min)
     guides      guides, bystanders, off-targets, read-through scores
 
 Stages receive their shared state through `runpy.run_path(init_globals=...)` rather than

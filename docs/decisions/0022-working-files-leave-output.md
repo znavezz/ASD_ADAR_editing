@@ -27,10 +27,13 @@ Three directories, none tracked.
 
 The author chose `Archive/`, beside the other two, for the baseline and the superseded files.
 
-**The pipeline.** `WORK_DIR` in the environment file is where phases 1 to 3 write, and they
-write nowhere else. It is required and has no default: the runner and `reset_db.sh` read it
-from the environment file itself, refuse a missing or empty one before anything is created,
-truncated or removed, and ignore a value left exported in the shell. Each stack needs its own.
+**The pipeline.** `WORK_DIR` in the environment file is where phases 1 to 3 write, temporary
+files aside. The one exception is older than this change: phase 2 writes its two staging files
+beside the database, under `DB_DIR`. `WORK_DIR` is required and has no default: the runner and
+`reset_db.sh` read it from the environment file itself, refuse a missing or empty one before
+anything is created, truncated or removed, and ignore a value left exported in the shell. Each
+stack needs its own. The reset reads the other two directories it empties, `POSTGRES_DIR` and
+`DB_DIR`, the same way: they had the same hole.
 
 **`OUTPUT_DIR`** is kept in the environment file as the deliverables directory, and the
 pipeline only creates it. What decides where a deliverable is written is `--out-dir` of
@@ -39,9 +42,11 @@ figures.
 
 **The figure tree** reads `ASD_PAPER_WORK` and `ASD_PAPER_ARCHIVE` beside `ASD_PAPER_OUT`,
 each defaulting to the checkout. A build sent elsewhere must name both the output and the work
-directory, as absolute paths: with `ASD_PAPER_OUT` alone it stops, because its snapshot and
-caches would otherwise land in the checkout's own `Work/`, over the files the oracle pins.
-Until this change, redirecting the output alone kept a whole build in one place.
+directory, as absolute paths. With `ASD_PAPER_OUT` alone it stops, because its snapshot and
+caches would otherwise land in the checkout's own `Work/`, over the files the oracle pins; with
+`ASD_PAPER_WORK` alone it stops too, because its figures and tables would land in the
+checkout's `Output/`. Until this change, redirecting the output alone kept a whole build in
+one place.
 
 **A verification run** gets its own work directory beside its output directory.
 
@@ -90,29 +95,48 @@ Nothing is deleted. In the main checkout:
 
 1. **The environment files.** `.env` gets `WORK_DIR=./Work` and `.env.test` gets
    `WORK_DIR=./Work_test`. They must differ, as `Output` and `Output_test` did.
-2. **The working files move.** From `Output/` into `Work/`:
-   `varicarta_standard_positive_clean_variants.vcf`, `VEP/`, `blat_results/`, `plots/`,
-   `logs/`, `neighbor_drill/`, `improve_guides/`, `Intermediate_tables/`; and
-   `Output/Figures/_build/` becomes `Work/Figures_build/`. The scratch stack's `Output_test/`,
-   which holds working files only, becomes `Work_test/`.
-3. **What nothing regenerates moves to `Archive/`:** `Output/source/`,
-   `Output/Figures_v1_2026-05-20/`, `Output/superseded_pre-0010/`,
-   `Output/superseded_pre-0012/`, the superseded fork's panel data
-   (`Intermediate_tables/superseded_fork_panels/`, 42 files), and three folders of per-figure
-   tables that no script writes any more (`Output/Supp_Tables/Figure_1_2/`, `Figure_3/`,
-   `Figure_4/`). One of those tables still states 891.
-4. **The figures are regenerated** as decision 0020 says, from the published database. The
-   files the build replaces are first copied to `Archive/superseded_pre-0020/`.
+2. **The pipeline's working files move** from `Output/` into `Work/`:
+   `varicarta_standard_positive_clean_variants.vcf`, `VEP/`, `blat_results/`,
+   `neighbor_drill/`, and from `plots/` and `logs/` what the current code still writes. The
+   scratch stack's `Output_test/`, which holds working files only, becomes `Work_test/`.
+3. **What nothing regenerates moves to `Archive/`**, each under its own name:
+
+   | From `Output/` | To `Archive/` |
+   |---|---|
+   | `source/` | `source/` |
+   | `Figures_v1_2026-05-20/` | `Figures_v1_2026-05-20/` |
+   | `superseded_pre-0010/`, `superseded_pre-0012/` | the same names |
+   | `Intermediate_tables/superseded_fork_panels/` (42 files) | `superseded_fork_panels/` |
+   | `Supp_Tables/Figure_1_2/`, `Figure_3/`, `Figure_4/`: per-figure tables no script writes any more, one of which still states 891 | `Supp_Tables/` |
+   | Working files of earlier runs that no current code writes: `improve_guides/`, eight files of `plots/` (`improve_sift_before_after.*`, its source data, `treatable_af_distribution.*`, `rescue_cadd_vs_sift*.svg`) and four logs (`improve_guides_rerun.log`, `neighbor_prod_populate.log`, `retro_bystanders_consequences.run.log`, `plots.log`) | `earlier_runs/` |
+
+   `Output/source/` is read-only: it is made writable for the move and read-only again after.
+4. **The figures are regenerated from an empty work tree**, as decision 0020 says, from the
+   published database.
+   - September's figure files go to `Archive/superseded_pre-0020/` first. The intermediates
+     are moved there, not copied (`Output/Intermediate_tables/`, `Output/Figures/_build/`), so
+     that the build can reuse none of them: one cached list is reused whenever its file exists.
+     The composed figures and `Supp_Tables/panels/` are copied.
+   - The two files of the next section are put back under `Work/Intermediate_tables/`.
+   - `Rscript figures/run_all_figures.R`, which stops at the first step that fails, and then
+     the gnomAD figure's own script.
+   - The result is compared with the build of this commit kept in the verification folder:
+     every PNG and every CSV identical.
 5. **The full oracle** is run on the database host.
 
-Run before step 4, the oracle fails on the snapshot: the one on disk is September's.
+Run before step 4, the oracle fails on the snapshot: the one on disk is September's. Steps 4
+and 5 come before any replacement of the published database: the snapshot manifest's pinned
+checksum holds for the present one only (issue 57).
 
-## What stays in `Work/` although no run writes it
+## What stays in `Work/` although no pinned input regenerates it
 
 - `Intermediate_tables/gnomad_af_by_class.csv`, the only input of the gnomAD figure. No script
   in the repository writes it.
 - `Intermediate_tables/panels/uniprot_cache_ver2.rds`, the UniProt domain annotations behind
-  Figure S1. Without it the figure asks the UniProt service again, whose answers are not pinned.
+  Figure S1. The script that draws the figure writes it, from the answers of the UniProt
+  service, which are not pinned: without the file it asks again. The builds made for this
+  record all started without it and wrote a file identical to the published one, so the
+  service answers today as it did.
 
 So `Work/` cannot be cleared wholesale. Both are open (issues 53 and 54).
 
@@ -125,17 +149,25 @@ So `Work/` cannot be cleared wholesale. Both are open (issues 53 and 54).
   `rerun_phase3.sh` gives the new run its own.
 - A figure build redirected with `ASD_PAPER_OUT` alone, as every comparison build was until
   now, stops and asks for the work directory.
+- A reset with an environment file that lacks `POSTGRES_DIR` or `DB_DIR` is refused at the
+  start. It used to stop half way, or to use a value exported in the shell.
 
 ## Not done here
 
-- Two figure scripts outside the build are untouched in what they write (issue 55):
-  `Figure_gnomAD/00_af_distribution.R` writes its supporting figure into `Output/Figures/`,
-  and `Figure_4/02_top20_treatability_table.R` writes a note under the archived `source/`
-  tree, which is read-only, so it stops there. A third, `Figure_4/06_individual_lollipops.R`,
-  now writes its single panels to the work tree.
+- Scripts outside the figure build are untouched in what they write (issue 55).
+  `Figure_gnomAD/00_af_distribution.R` writes its supporting figure into `Output/Figures/`.
+  `Figure_4/02_top20_treatability_table.R` would write a note under the archived `source/`
+  tree, and cannot run at all today: it asks the plot data for a category name the data does
+  not carry, a mismatch as old as the repository. The three scripts of the literature search write
+  under `$ASD_SOURCE`, which has to be the recovered `source/` tree, now in the archive.
+  A further one, `Figure_4/06_individual_lollipops.R`, now writes its single panels to the
+  work tree.
 - The rebuild the gate asks for reads Tables S1 to S3 and the counts. It builds no figure, so
   it does not exercise the three pinned files under `Work/`: those rest on the figure builds
   above (decision 0015, "Not covered yet").
+- The two tests that ask the figure helpers where they point need R. The runner of the
+  `offline-tests` check has none, so there they are skipped: these rules of the figure tree are
+  checked only where the suite is run on a machine with R.
 
 ## Rejected
 

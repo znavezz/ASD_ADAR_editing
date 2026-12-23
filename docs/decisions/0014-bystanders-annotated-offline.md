@@ -33,6 +33,13 @@ read-only with the published database:
   back for another transcript or empty. One newly scored bystander reaches CADD 25, on variant
   63774, which is in no published table.
 
+  **Corrected on 2026-12-23 (decision 0021).** The 62 codons are not values gained. They belong
+  to mature-mRNA bystanders on transcripts annotated without their start, which were placed one
+  or two bases off: each is the annotation of the neighbouring base, and so is the SIFT score
+  stored with some of them. The REST service had left them blank, most likely because the
+  stated reference base did not match the genome there. Decision 0021 places them on their own
+  adenosine.
+
 ## Still on REST
 
 The rescue SIFT query (ref -> Trp for Nonsense Rescue variants) and the Improve pipeline's
