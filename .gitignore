@@ -438,9 +438,11 @@ db/*
 
 config.yaml
 Output/
+Work/
 
 /db_test/
 /Output_test/
+/Work_test/
 
 # Generated figure artifacts (rendered from the R/rmd sources under figures/)
 figures/**/*.html

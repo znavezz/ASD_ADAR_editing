@@ -593,7 +593,7 @@ if global_hgvs:
         global_hgvs,
         gtf_path=resolve(os.environ.get("NEIGHBOR_DRILL_GTF", "Resources/Homo_sapiens.GRCh37.87.gtf.gz")),
         vep_cache=VEP_CACHE, genome_fasta=Path(GENOME_REFERENCE_HG19),
-        work_dir=Path(OUTPUT_DIR) / "bystander_vep", forks=int(os.environ.get("MAX_FORKS", 32)))
+        work_dir=Path(WORK_DIR) / "bystander_vep", forks=int(os.environ.get("MAX_FORKS", 32)))
     n_answered = sum(1 for e in global_vep_results if e and e["transcript_consequences"])
     logging.info(f"  Offline VEP: {n_answered:,} of {len(global_hgvs):,} bystanders annotated")
 else:
@@ -630,7 +630,7 @@ if rescue_sift_queries:
         rescue_hgvs,
         gtf_path=resolve(os.environ.get("NEIGHBOR_DRILL_GTF", "Resources/Homo_sapiens.GRCh37.87.gtf.gz")),
         vep_cache=VEP_CACHE, genome_fasta=Path(GENOME_REFERENCE_HG19),
-        work_dir=Path(OUTPUT_DIR) / "rescue_sift_vep", forks=int(os.environ.get("MAX_FORKS", 32)),
+        work_dir=Path(WORK_DIR) / "rescue_sift_vep", forks=int(os.environ.get("MAX_FORKS", 32)),
         name="rescue_sift")
     for vid, entry, transcript_id in zip(rescue_vids, rescue_vep_results, rescue_transcripts):
         # Extract SIFT using the specific transcript
@@ -1161,7 +1161,7 @@ def plot_hits_consequences(variants_with_hits: list[dict], guide_type: str, hits
 
     ax.set_ylim(0, max(bottoms) * 1.08)
     plt.tight_layout()
-    fig.savefig(f"{OUTPUT_DIR}/plots/off_target_hits_{guide_type}_{hits_threshold}.svg", format="svg", bbox_inches="tight")
+    fig.savefig(f"{WORK_DIR}/plots/off_target_hits_{guide_type}_{hits_threshold}.svg", format="svg", bbox_inches="tight")
     plt.show()
 
     logging.info(f"\nTotal variants: {len(df_plot)}")
@@ -1304,7 +1304,7 @@ def plot_bystander_burden(variants: list[dict], cadd_cutoff: int, output_dir: st
 
 
 for cutoff in [20, 25]:
-    plot_bystander_burden(good_variants, cadd_cutoff=cutoff, output_dir=str(OUTPUT_DIR))
+    plot_bystander_burden(good_variants, cadd_cutoff=cutoff, output_dir=str(WORK_DIR))
 
 # Step 1: Get SFARI gene ENSGs (small, fast)
 SFARI_GENES = """

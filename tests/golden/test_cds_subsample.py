@@ -18,7 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SUBSAMPLE = REPO_ROOT / "tests" / "data" / "golden" / "cds_subsample.csv"
 
 #: Column set and order of the snapshot, locked. A change here means the query behind
-#: `Output/Intermediate_tables/00_db_snapshot/` changed shape and the figures may move.
+#: `Work/Intermediate_tables/00_db_snapshot/` changed shape and the figures may move.
 EXPECTED_COLUMNS = [
     "id", "REF.VEP", "ALT.VEP", "class", "cds_position", "protein_position", "exon",
     "intron", "inheritance", "rs_id", "nmd_escaping_variant", "position_in_codon", "chr",

@@ -7,7 +7,8 @@
 # loudly when they cannot, rather than silently writing somewhere unexpected.
 #
 #   ASD_PAPER_ROOT   the repository root (the directory holding figures/ and Output/)
-#   ASD_PAPER_OUT    where results are written        [default: $ASD_PAPER_ROOT/Output]
+#   ASD_PAPER_OUT    where figures and tables are written  [default: $ASD_PAPER_ROOT/Output]
+#   ASD_PAPER_WORK   where intermediates are written   [default: $ASD_PAPER_ROOT/Work]
 #   ASD_ENV_FILE     file holding HASURA_ADMIN_SECRET [default: $ASD_PAPER_ROOT/.env.local]
 #
 # Only the first is required. Source this file as:
@@ -41,6 +42,26 @@ asd_code <- function(...) file.path(ASD_ROOT, "figures", ...)
 
 #' A path under the output tree. Creates nothing; see `asd_out_dir()`.
 asd_out <- function(...) file.path(ASD_OUT, ...)
+
+# The output tree holds what the paper delivers: the composed figures and the supplementary
+# tables. Everything written on the way there (the database snapshot, cached panel data,
+# single panels) goes to the work tree, so a reader of Output/ sees only deliverables
+# (docs/decisions/0022).
+ASD_WORK <- local({
+  work <- Sys.getenv("ASD_PAPER_WORK")
+  normalizePath(if (nzchar(work)) work else file.path(ASD_ROOT, "Work"),
+                mustWork = FALSE)
+})
+
+#' A path under the work tree. Creates nothing; see `asd_work_dir()`.
+asd_work <- function(...) file.path(ASD_WORK, ...)
+
+#' A path under the work tree, with the directory created.
+asd_work_dir <- function(...) {
+  p <- asd_work(...)
+  dir.create(p, showWarnings = FALSE, recursive = TRUE)
+  p
+}
 
 #' A path under the output tree, with the directory created.
 #' Panels write their intermediates and PDFs on first use, so the alternative is
@@ -106,25 +127,26 @@ asd_hasura_secret <- function(env_file = asd_env_file()) {
 # them; panel intermediates are not, because their filenames carry the v1 panel
 # lettering and renaming them would orphan every cached .rds (see figures/README.md).
 #
-#   Figures/Figure_<n>/     the composed figure, as .pdf/.png/.rds
-#   Figures/Supplementary/  supplementary figures
-#   Figures/panels/         individual panels, for review
-#   Intermediate_tables/    cached .rds and Source_data_*.csv per panel
+# Under the output tree:
+#   Figures/                the composed figures, as .pdf/.png/.rds
 #   Supp_Tables/            per-figure supplementary tables
+# Under the work tree:
+#   Figures_build/panels/   individual panels, for review
+#   Intermediate_tables/    the database snapshot, cached .rds and Source_data_*.csv per panel
 
 #' Where individual panel PDFs/PNGs go.
-asd_panels_dir <- function() asd_out_dir("Figures", "_build", "panels")
+asd_panels_dir <- function() asd_work_dir("Figures_build", "panels")
 
 #' Where a panel's cached .rds and source-data CSV go.
 asd_intermediate_dir <- function(name = "panels") {
-  asd_out_dir("Intermediate_tables", name)
+  asd_work_dir("Intermediate_tables", name)
 }
 
 #' Where a figure's supplementary tables go.
 asd_supp_tables_dir <- function(name) asd_out_dir("Supp_Tables", name)
 
 #' The database snapshot every panel reads.
-asd_db_snapshot <- function(...) asd_out("Intermediate_tables", "00_db_snapshot", ...)
+asd_db_snapshot <- function(...) asd_work("Intermediate_tables", "00_db_snapshot", ...)
 
 #' Use a caller-supplied override when there is one, else the default.
 #'
@@ -161,15 +183,11 @@ asd_panel <- function(name, recovered_dir) {
 
 # --- The manuscript view ---------------------------------------------------
 # `Figures/` is what a reader opens: one file per manuscript figure, named as the
-# manuscript names it, and nothing else. Panels, intermediates and the recovered
-# source artifacts all stay on disk -- reproducibility needs them -- but under
-# `Figures/_build/` so they do not clutter the thing being looked at.
+# manuscript names it, and nothing else. Panels and intermediates stay on disk, because
+# reproducing a figure needs them, but in the work tree.
 #
 # The separation is deliberate: a directory that mixes "the figure" with forty
 # intermediates is one where nobody can tell which file went into the paper.
 
 #' The clean, manuscript-facing figure directory.
 asd_manuscript_dir <- function() asd_out_dir("Figures")
-
-#' Build artifacts: panels, per-panel PDFs, caches. Present, but not in the way.
-asd_build_dir <- function(...) asd_out_dir("Figures", "_build", ...)

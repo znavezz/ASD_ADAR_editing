@@ -1,9 +1,9 @@
 # sha256  lines  path
-# Checksums of the Output/ artifacts that back the published figures and tables.
-# Output/ is gitignored, so these checksums are the committed record.
+# Checksums of the Output/ and Work/ artifacts that back the published figures and tables.
+# Both are gitignored, so these checksums are the committed record.
 # Regenerate with: python scripts/verify_counts.py capture
-67de0046bac156978b60e75dfad8e44b8d0d184fefdee275f3a618044b2b62bb  9963  Output/Intermediate_tables/00_db_snapshot/df_cds.csv
-15464f0d27bf259c5d105444e5a75bd62158b3255f57e9c4faec1028ed8a0ce3  19  Output/Intermediate_tables/00_db_snapshot/manifest.json
+67de0046bac156978b60e75dfad8e44b8d0d184fefdee275f3a618044b2b62bb  9963  Work/Intermediate_tables/00_db_snapshot/df_cds.csv
+15464f0d27bf259c5d105444e5a75bd62158b3255f57e9c4faec1028ed8a0ce3  19  Work/Intermediate_tables/00_db_snapshot/manifest.json
 9ccead4c0d5c03badfd2eab0aa33337b5dd3337c4b641706da9b7f2325a43434  7  Output/Figures_v1_2026-05-20/Figure1/Source_data_Figure_1A_funnel.csv
 d00f9bc41b6bf90f561f2cae40acc80a3604a7888e24ebc42809078dab0e17e9  50  Output/Figures_v1_2026-05-20/Figure1/Source_data_Figure_1B_mismatch.csv
 64e5b076b07a491cfb9f62e22b0105baf61ba736a438957455af36c0eca1f6a7  10  Output/Figures_v1_2026-05-20/Figure1/Source_data_Figure_1C_clinvar_donut.csv
@@ -17,4 +17,4 @@ df61f8c6845330bbfec1fdd28117ef01c9d51a2a0fe284075bde1e45cdc8dc9c  61  Output/Fig
 351f32590a6c74a4539c1850b4e0b7f6b4b00ece78e47d4bf72931b0ed456c22  2422  Output/TableS1_Fixable_variants.csv
 d7f6e4e4170d075d370050e0a2164965b39259bf13e449208f9e9a8f87592f40  895  Output/TableS2_Rescue_variants.csv
 a6bd304bedb535c37cef8bf70a9c0e0cf7c6031f3e39e00e02d1cca6ff73f30f  159  Output/TableS3_Missense_optimization_variants.csv
-c0546cd505af973a8f290d6becd7601d7ffe3fa21b977b9fff3af2c19e613b94  1924  Output/Intermediate_tables/panels/MissenseOptimization_full_flat.csv
+c0546cd505af973a8f290d6becd7601d7ffe3fa21b977b9fff3af2c19e613b94  1924  Work/Intermediate_tables/panels/MissenseOptimization_full_flat.csv

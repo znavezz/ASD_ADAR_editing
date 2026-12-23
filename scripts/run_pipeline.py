@@ -109,11 +109,16 @@ if _db_host and _socket.gethostname().split(".")[0] != _db_host:
 
 GENOME_REFERENCE_HG19     = resolve(os.environ["GENOME_REFERENCE_HG19"])
 VARICARTA_PATH = resolve(os.environ["VARICARTA_PATH"])
+# Two directories. OUTPUT_DIR holds what the paper delivers, the figures and the supplementary
+# tables, and no stage writes there: export_tables.py and the figure tree do. Everything a
+# run writes on the way goes under WORK_DIR (docs/decisions/0022).
 OUTPUT_DIR     = resolve(os.environ["OUTPUT_DIR"])
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-PLOTS_DIR      = OUTPUT_DIR / "plots"
+WORK_DIR = resolve(os.environ["WORK_DIR"])
+WORK_DIR.mkdir(parents=True, exist_ok=True)
+PLOTS_DIR      = WORK_DIR / "plots"
 PLOTS_DIR.mkdir(parents=True, exist_ok=True)
-BLAT_RESULTS_DIR = OUTPUT_DIR / "blat_results"
+BLAT_RESULTS_DIR = WORK_DIR / "blat_results"
 BLAT_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 VEP_CACHE      = resolve(os.environ["VEP_CACHE"])
 DB_DIR         = resolve(os.environ["DB_DIR"])
@@ -130,7 +135,7 @@ HASURA_DOCKER_CONTAINER = os.environ["HASURA_DOCKER_CONTAINER"]
 
 
 # ── Logging Setup ──
-LOG_DIR = OUTPUT_DIR / "logs"
+LOG_DIR = WORK_DIR / "logs"
 os.makedirs(LOG_DIR, exist_ok=True)
 PREPROCESS_LOG_FILE = LOG_DIR / "preprocess.log"
 
@@ -170,9 +175,9 @@ gql = hp.gql
 logging.info(f"Pipeline starting from phase: {args.start_from}")
 
 # ── Shared paths (needed by multiple phases) ──
-path_varicarta_standard_positive = OUTPUT_DIR / "varicarta_standard_positive_clean_variants.vcf"
+path_varicarta_standard_positive = WORK_DIR / "varicarta_standard_positive_clean_variants.vcf"
 vep_output_file_name = "varicarta_vepped"
-vep_output_dir = OUTPUT_DIR / "VEP"
+vep_output_dir = WORK_DIR / "VEP"
 vep_output_dir.mkdir(parents=True, exist_ok=True)
 
 # --- the contract between the runner and a stage -----------------------------
@@ -189,7 +194,7 @@ stage_globals = {
     "hp": hp,
     "gql": gql,
     "PROJECT_ROOT": PROJECT_ROOT,
-    "OUTPUT_DIR": OUTPUT_DIR,
+    "WORK_DIR": WORK_DIR,
     "DB_DIR": DB_DIR,
     "BLAT_RESULTS_DIR": BLAT_RESULTS_DIR,
     "VARICARTA_PATH": VARICARTA_PATH,

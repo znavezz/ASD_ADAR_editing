@@ -28,6 +28,11 @@ Root holds only what has to live there: licence, environment and deployment conf
 pytest's own files. Everything else is a library (`pipeline/`), an entry point (`scripts/`),
 data (`queries/`, `db/`, `Resources/`), or tests.
 
+Two directories receive what is generated, and neither is tracked. `Output/` holds what the
+paper delivers: the figures and the supplementary tables. `Work/` holds everything a run
+writes on the way there (`OUTPUT_DIR` and `WORK_DIR` in the environment file,
+docs/decisions/0022).
+
 ## Reproducing the published numbers
 
 The analysis reads from a PostgreSQL database exposed through Hasura. With that stack running:
@@ -111,8 +116,9 @@ local file and every SIFT from the pinned VEP image (docs/decisions/0021). One c
 phase 2 still asks the Ensembl REST service about variants without a SIFT score, and only
 logs the answer.
 
-**Disk for outputs**: about 3.5 GB, split between `Output/` (~900 MB) and the PostgreSQL
-data directory (~2.4 GB).
+**Disk for outputs**: about 3 GB: the PostgreSQL data directory (~2.4 GB), `Work/` (~500 MB,
+most of it the preprocessed input and the VEP output), and `Output/` (the figures and
+tables, a few tens of MB).
 
 **Measured wall-clock.** Times are from this repository's own run logs, on a shared machine;
 treat them as the right order of magnitude rather than a benchmark.

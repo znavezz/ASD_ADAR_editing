@@ -26,8 +26,8 @@ from pathlib import Path
 import pandas as pd
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SNAPSHOT = REPO_ROOT / "Output" / "Intermediate_tables" / "00_db_snapshot" / "df_cds.csv"
-VEP_OUTPUT = REPO_ROOT / "Output" / "VEP" / "varicarta_vepped.txt"
+SNAPSHOT = REPO_ROOT / "Work" / "Intermediate_tables" / "00_db_snapshot" / "df_cds.csv"
+VEP_OUTPUT = REPO_ROOT / "Work" / "VEP" / "varicarta_vepped.txt"
 TARGET_DIR = REPO_ROOT / "tests" / "data" / "fixtures"
 
 MAX_BYTES = 1_000_000  # fixtures must stay tiny; CI fails above 5x this

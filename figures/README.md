@@ -19,7 +19,8 @@ Set `REGEN=0` to reuse cached panel data where a panel supports it.
 | Variable | What it is | Default |
 |---|---|---|
 | `ASD_PAPER_ROOT` | Repository root | derived from the script's location |
-| `ASD_PAPER_OUT` | Where results are written | `$ASD_PAPER_ROOT/Output` |
+| `ASD_PAPER_OUT` | Where the figures and supplementary tables are written | `$ASD_PAPER_ROOT/Output` |
+| `ASD_PAPER_WORK` | Where panels, caches and the database snapshot are written | `$ASD_PAPER_ROOT/Work` |
 | `ASD_ENV_FILE` | File holding `HASURA_ADMIN_SECRET` | `.env.local`, else `.env` |
 
 Every path resolves through `_paths.R` and **fails loudly when unset** rather than writing
@@ -53,13 +54,16 @@ about the analysis.
 ## Output
 
 ```
-Output/Figures/
-  Figure_1.{pdf,png,rds}   … Figure_4, Figure_S1
-  _build/                  panels, per-panel PDFs, caches
+Output/
+  Figures/Figure_1.{pdf,png,rds}   … Figure_4, Figure_S1
+  Supp_Tables/                     per-figure supplementary tables
+Work/
+  Figures_build/panels/            single panels
+  Intermediate_tables/             the database snapshot, cached panel data, source-data CSVs
 ```
 
-`Figures/` holds one file per manuscript figure and nothing else. Everything needed to
-reproduce is under `_build/` and `Output/Intermediate_tables/`.
+`Output/Figures/` holds one file per manuscript figure and nothing else. Everything written on
+the way to them is under `Work/` (docs/decisions/0022).
 
 ## Reproducibility
 

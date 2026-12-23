@@ -179,12 +179,12 @@ fi
 echo "  ✓ guides, variants_guides, bystanders, bystanders_consequences, neighbor_edits (+ scores/consequences) cleared"
 
 echo "Removing BLAT results..."
-rm -rf "${OUTPUT_DIR}/blat_results/"*
+rm -rf "${WORK_DIR:?set WORK_DIR in the env file}/blat_results/"*
 
 echo "Removing plots..."
-rm -rf "${OUTPUT_DIR}/plots/"*
+rm -rf "${WORK_DIR:?}/plots/"*
 
-rm -f "${OUTPUT_DIR}/logs/guides.log"
+rm -f "${WORK_DIR:?}/logs/guides.log"
 echo "  ✓ Phase 3 file outputs removed"
 
 if [[ "${BEFORE}" == "3" ]]; then
@@ -209,7 +209,7 @@ echo "Removing staging CSV files..."
 rm -f "${DB_DIR}/staging_varicarta_variants_raw.csv"
 rm -f "${DB_DIR}/staging_vep_annotations_raw.csv"
 
-rm -f "${OUTPUT_DIR}/logs/db_insertion.log"
+rm -f "${WORK_DIR:?}/logs/db_insertion.log"
 echo "  ✓ Phase 2 outputs removed"
 
 if [[ "${BEFORE}" == "2" ]]; then
@@ -225,12 +225,12 @@ echo ""
 echo "=== Reverting Phase 1 outputs ==="
 
 echo "Removing preprocessed VCF..."
-rm -f "${OUTPUT_DIR}/varicarta_standard_positive_clean_variants.vcf"
+rm -f "${WORK_DIR:?}/varicarta_standard_positive_clean_variants.vcf"
 
 echo "Removing VEP output directory..."
-rm -rf "${OUTPUT_DIR}/VEP"
+rm -rf "${WORK_DIR:?}/VEP"
 
-rm -f "${OUTPUT_DIR}/logs/preprocess.log"
+rm -f "${WORK_DIR:?}/logs/preprocess.log"
 echo "  ✓ Phase 1 outputs removed"
 
 echo ""

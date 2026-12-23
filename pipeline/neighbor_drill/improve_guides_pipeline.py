@@ -303,8 +303,8 @@ def populate_improve_guides(limit=None, dry_run=False, forks=8):
     hp.check_pinned_binary(BLAT_PATH, "BLAT")
     BLAT_WORKERS = int(os.environ["BLAT_WORKERS"])
     VEP_CACHE = _resolve(os.environ["VEP_CACHE"])
-    OUTPUT_DIR = _resolve(os.environ["OUTPUT_DIR"])
-    BLAT_DIR = OUTPUT_DIR / "blat_results"
+    WORK_DIR = _resolve(os.environ["WORK_DIR"])
+    BLAT_DIR = WORK_DIR / "blat_results"
     BLAT_DIR.mkdir(parents=True, exist_ok=True)
     gtf = _resolve(os.environ.get("NEIGHBOR_DRILL_GTF", "Resources/Homo_sapiens.GRCh37.87.gtf.gz"))
 
@@ -396,7 +396,7 @@ def populate_improve_guides(limit=None, dry_run=False, forks=8):
     n_rna = sum(len(r["rna_bystanders"]) for r in results)
     log.info(f"[improve_guides] bystanders: pre={n_pre} mature={n_rna} | VEP HGVS queries: {len(set(all_hgvs))}")
     vep = _annotate_offline(all_hgvs, gtf=gtf, vep_cache=VEP_CACHE, genome_fasta=GENOME,
-                            work_dir=OUTPUT_DIR / "improve_bystander_vep", forks=forks) if all_hgvs else {}
+                            work_dir=WORK_DIR / "improve_bystander_vep", forks=forks) if all_hgvs else {}
     # Every bystander built below, with the genomic allele of its lone A→G, for the CADD
     # lookup after the loop.
     bystander_records: list[dict] = []

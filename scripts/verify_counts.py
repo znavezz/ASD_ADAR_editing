@@ -10,7 +10,7 @@ recorded in its own comments -- and it had: the off-target filter in
 This tool makes the oracle executable:
 
 * ``capture``  runs every named operation and writes ``tests/golden/oracle/counts.json``
-  plus ``tests/golden/oracle/artifacts.sha256`` (checksums of the gitignored Output/ CSVs).
+  plus ``tests/golden/oracle/artifacts.sha256`` (checksums of the gitignored Output/ and Work/ CSVs).
 * ``verify``   re-runs everything and fails if any count moved, or if any ``# expect:``
   annotation in queries.txt disagrees with the live result.
 
@@ -42,8 +42,9 @@ ORACLE_DIR = REPO_ROOT / "tests" / "golden" / "oracle"
 COUNTS_FILE = ORACLE_DIR / "counts.json"
 ARTIFACTS_FILE = ORACLE_DIR / "artifacts.sha256"
 
-#: Output/ artifacts that back published figures and supplementary tables. These are
-#: gitignored (they are large and regenerable), so we commit their checksums instead.
+#: Artifacts that back published figures and supplementary tables: the tables under Output/,
+#: and the figures' snapshot and source data under Work/. These are gitignored (they are large
+#: and regenerable), so we commit their checksums instead.
 #:
 #: The figure source-data files live under ``Output/Figures_v1_2026-05-20/``, whose
 #: directory names carry the figure numbers *as of that run* -- Figure2 there is the
@@ -53,9 +54,9 @@ ARTIFACTS_FILE = ORACLE_DIR / "artifacts.sha256"
 #: checksum claim about a file that run never wrote. Current-generation output goes to
 #: ``Output/Figures/Figure_<n>/`` instead, so the two never collide.
 GOLDEN_ARTIFACTS = [
-    "Output/Intermediate_tables/00_db_snapshot/df_cds.csv",
+    "Work/Intermediate_tables/00_db_snapshot/df_cds.csv",
     # Hashed over its content, not its bytes -- see hash_file().
-    "Output/Intermediate_tables/00_db_snapshot/manifest.json",
+    "Work/Intermediate_tables/00_db_snapshot/manifest.json",
     "Output/Figures_v1_2026-05-20/Figure1/Source_data_Figure_1A_funnel.csv",
     "Output/Figures_v1_2026-05-20/Figure1/Source_data_Figure_1B_mismatch.csv",
     "Output/Figures_v1_2026-05-20/Figure1/Source_data_Figure_1C_clinvar_donut.csv",
@@ -69,7 +70,7 @@ GOLDEN_ARTIFACTS = [
     "Output/TableS1_Fixable_variants.csv",
     "Output/TableS2_Rescue_variants.csv",
     "Output/TableS3_Missense_optimization_variants.csv",
-    "Output/Intermediate_tables/panels/MissenseOptimization_full_flat.csv",
+    "Work/Intermediate_tables/panels/MissenseOptimization_full_flat.csv",
 ]
 
 
@@ -368,8 +369,8 @@ def hash_file(path: Path) -> tuple[str, int]:
 def capture_artifacts() -> list[str]:
     rows = [
         "# sha256  lines  path",
-        "# Checksums of the Output/ artifacts that back the published figures and tables.",
-        "# Output/ is gitignored, so these checksums are the committed record.",
+        "# Checksums of the Output/ and Work/ artifacts that back the published figures and tables.",
+        "# Both are gitignored, so these checksums are the committed record.",
         "# Regenerate with: python scripts/verify_counts.py capture",
     ]
     for rel in GOLDEN_ARTIFACTS:
