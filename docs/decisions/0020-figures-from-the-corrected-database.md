@@ -1,0 +1,109 @@
+# Decision 0020: the figures are regenerated from the corrected database, from a snapshot pulled in a stated order
+
+**Date:** 2026-12-23 · **Status:** proposed, awaiting the author's acceptance · **Decided by:** -
+
+## Why
+
+Decision 0019 replaced the published database with the rebuild that carries the shared-guide
+correction, and left the figures as they were: built on 2026-09-06 from the May database. The
+bystander bar chart (Figure 2E here, cited as Figure 1F in the records) prints the counts that
+decision 0010 corrected, so the figures and the database disagreed.
+
+## What a rebuild of the figures changes
+
+Every figure was built from `main` against the replaced database and compared with the
+published tree, file by file. Of 111 files, 47 are identical byte for byte. The 64 that differ:
+
+| What | Files | Cause |
+|---|---|---|
+| The bystander bar chart: `Figure_2` (pdf, png, rds), its three panel PDFs and one panel PNG, three plot objects, `Supp_Table_F1E_Figure_1D_offtargets_bystander_cadd25_wide.csv` | 11 | decision 0010 |
+| `Source_data_Figure_1D_offtargets.csv`, `Figure_1D_offtargets_variants.rds` | 2 | decision 0010: the rows of variants 276683, 276695 and 276892. Every other row is equal, in another order |
+| `Figure_S1` (pdf, png, rds) and 14 of its 20 per-gene plot objects | 17 | row order |
+| The snapshot: `df_cds.csv`, `df_cds.rds`, `df_raw.rds.gz`, `manifest.json` | 4 | row order: the same 9,962 rows |
+| `MissenseOptimization_raw.rds`, `RescueVariants_raw.rds` | 2 | bystander row ids, and the bystanders decision 0010 corrected. The flattened tables the figure reads are identical |
+| `nonsense_rescue_894_ids.rds`, `brain_expr.rds`, `Figure_1C_clinvar_donut_plotdata.rds` | 3 | row order |
+| 16 PDFs | 16 | the embedded creation date. With it masked they are identical byte for byte |
+| 8 plot objects and `Figure_4.rds` | 9 | what R stores beside a plot. Data, layers, labels, theme and built data are identical |
+
+So no figure changes except Figure 2E and Figure S1.
+
+**Figure 2E.** Four of the six printed counts change, and the axis, which is scaled to the
+tallest bar, moves with them:
+
+| Deleterious bystanders | Published | Now |
+|---|---|---|
+| 0 | 891 | 889 |
+| 1 | 636 | 638 |
+| 2 | 425 | 425 |
+| 3 | 246 | 246 |
+| 4 | 130 | 131 |
+| 5+ | 93 | 92 |
+
+Variants 276683 and 276695 move from the first bar to the second, and 276892 from the last to
+the fifth.
+
+**Figure S1.** No value changes. At 300 dpi, 651 of 97.2 million pixels differ, all of them in
+the SCN2A panel, where overlapping markers are stacked in another order. Building the figure
+from the new rows put back in the May order reproduces the published file byte for byte, and
+from the May rows in the new order reproduces the new one, so row order is the only cause.
+
+**Outside the tables.** The raw answer kept beside Figure 3 shows one more pair the correction
+reached: variants 301110 and 301118, two changes at one position in ADNP. They escape NMD, so
+they are in no supplementary table, and the figure does not read their bystanders.
+
+## Why the order moved
+
+`figures/prep/00_prep_data.rmd` pulled the snapshot with a query that named no order, so the
+database returned rows as they sit on disk. The replaced database was loaded by different code
+(decision 0017) and holds the same rows in another physical order.
+
+## Decision
+
+1. The figures are regenerated from the published database. The files they replace are kept in
+   `Output/superseded_pre-0020/`.
+2. The snapshot query orders its rows by variant id, and `tests/unit/test_snapshot_order.py`
+   fails if the order is dropped.
+
+The order costs nothing visible. Built with and without it against the replaced database:
+every PNG and every source-data CSV is identical, and Figure S1 differs in no pixel at 300 dpi.
+What differs is the order of rows: in the snapshot files, in one cached plot-data object, and
+in two of Figure S1's per-gene plot objects (SHANK2 and PTEN), which list their markers in
+another order without moving a pixel.
+
+## What changes in the frozen record
+
+| Artifact | Published | Now |
+|---|---|---|
+| `df_cds.csv` | `83c86137163c400c8686eddb76f4dbd8316d942002a3f19b1a0c8692c6690708` | `67de0046bac156978b60e75dfad8e44b8d0d184fefdee275f3a618044b2b62bb` |
+| `manifest.json` | `8461d3381d1bd112ee81ddf0e23da9f99840f486767efd9efa2b5f56a1cfc2dd` | `15464f0d27bf259c5d105444e5a75bd62158b3255f57e9c4faec1028ed8a0ce3` |
+
+Both hold the same 9,962 variants as before. `df_cds.csv` changes in row order only. In
+`manifest.json` the query's own checksum changes, because the query now names an order, and so
+does the size of the compressed raw answer.
+
+No count changes, and no query in `queries/queries.txt`.
+
+## Cost
+
+- Figure S1 differs from the render of September in the stacking of a few overlapping markers.
+- The two checksums change once.
+
+## Not done here
+
+- **The May baseline is still pinned.** `artifacts.sha256` pins ten files under
+  `Output/Figures_v1_2026-05-20/`, the frozen record of the run that produced the first
+  figures. Two of them state values from before the correction: its
+  `Source_data_Figure_1D_offtargets.csv` (the three variants above) and its copy of the
+  bystander table (891). They are left as the record of that run. Whether the oracle should pin
+  the current source data instead is open.
+- **The lists inside a row are still unordered** in the snapshot query (a variant's papers, for
+  one). The two databases return them identically, and that is not guaranteed.
+- **The manuscript** still shows the earlier Figure 2E. The tracker's manuscript milestone has
+  it.
+
+## Rejected
+
+- **Leaving the order unstated.** The snapshot's checksum would then be reproducible only from
+  the one database it was pulled from.
+- **Putting the new rows back in the May order.** It reproduces the September Figure S1 exactly,
+  but only by keeping the May order as data nothing else produces.

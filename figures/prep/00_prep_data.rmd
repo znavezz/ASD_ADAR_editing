@@ -139,9 +139,14 @@ Frameshift, Synonymous, StartLost, StopRetained}.
 ```{r pull_raw, eval = params$regenerate}
 message("Pulling from: ", HASURA_URL)
 
+# Ordered by id. With no order the database returns rows as they sit on disk, which a
+# rebuild changes: the same 9,962 rows came back in another order after the database was
+# replaced on 2026-12-22, moving this snapshot's checksum and the stacking of overlapping
+# points in Figure S1 (docs/decisions/0020).
 variants_query <- '
 {
   variants(
+    order_by: { id: asc }
     where: {
       class: { _eq: "SNV" }
       variants_features: {
