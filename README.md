@@ -106,8 +106,10 @@ one's release, checksum and source):
 | SFARI gene scores | 136 KB |
 
 **Software**: Docker (for PostgreSQL, Hasura and VEP), BLAT on `$PATH`, and the conda
-environment in `environment.yml`. Network access is required: CADD and the read-through
-SIFT scores are fetched from the Ensembl REST API.
+environment in `environment.yml`. No score comes from the network: CADD is read from the
+local file and every SIFT from the pinned VEP image (docs/decisions/0021). One check in
+phase 2 still asks the Ensembl REST service about variants without a SIFT score, and only
+logs the answer.
 
 **Disk for outputs**: about 3.5 GB, split between `Output/` (~900 MB) and the PostgreSQL
 data directory (~2.4 GB).
