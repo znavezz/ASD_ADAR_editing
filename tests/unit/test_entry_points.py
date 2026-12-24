@@ -116,7 +116,6 @@ def test_reset_wait_loop_survives_set_e():
     assert not offenders, f"post-increment in a set -e script aborts at 0: {offenders}"
 
 
-@needs_env
 def test_table_export_starts():
     """`export_tables.py` is the third script README.md names, and it was broken.
 

@@ -11,8 +11,9 @@ Everything downstream of annotation that concerns the edit itself:
     PHRED >= 25 count as potentially deleterious.
   * **Off-targets.** Each guide is aligned to hg19 with BLAT using the UCSC web tool's
     parameters (`-stepSize=5 -repMatch=2253 -minScore=20 -minIdentity=0`). Percent
-    identity is computed as UCSC does, over the aligned region, and hits at >= 85%
-    identity outside the variant's own locus are counted as off-target.
+    identity is computed as UCSC does, over the aligned region. The off-target count at
+    a threshold is the number of alignments at or above it, less one for the guide's own
+    locus: the code does not look at where an alignment lies.
   * **Read-through scores.** For nonsense variants, the SIFT score of recoding the stop
     to TGG (tryptophan). That substitution does not exist in the input, so it has no row
     in the phase 1 VEP output. It is annotated here with the same pinned VEP image, as a
@@ -797,10 +798,11 @@ def _run_blat_chunk(chunk_guides: list[dict], reference: str, chunk_id: int, gui
     return df
 
 
-def _blat_all_guides(guides: list[dict], reference: str, guide_type: str, verbose: bool = False) -> dict[int, dict]:
+def _blat_all_guides(guides: list[dict], reference: str, guide_type: str, verbose: bool = False) -> dict[str, dict]:
     """
     Run BLAT for a list of guide objects against `reference`.
-    Returns {variant_id: {"hits_85": N, "hits_90": N, "hits_95": N, "hits_100": N}}.
+    Returns {variant_id: {"hits_85": N, "hits_90": N, "hits_95": N, "hits_100": N}}, keyed
+    on the variant id as text.
     """
     if not guides:
         return {}
@@ -835,7 +837,7 @@ def _blat_all_guides(guides: list[dict], reference: str, guide_type: str, verbos
         ), axis=1
     )
 
-    # Convert qName to int (variant_id)
+    # qName is the variant id; keep it as text, which is how the callers look it up
     blat_df['qName'] = blat_df['qName'].astype(str)
 
     # Count hits per variant_id per threshold
@@ -1152,7 +1154,7 @@ def plot_hits_consequences(variants_with_hits: list[dict], guide_type: str, hits
         # Bin: 0, 1, 2, 3, 4, 5+
         hits_bin = str(hits) if hits < 5 else "5+"
         
-        # Get consequence (pick the one matching our filter)
+        # Take the last consequence the query returned for the variant
         consequence = None
         for vc in v.get("variants_consequences", []):
             consequence = vc["consequence"]["name"]

@@ -9,10 +9,11 @@ source(asd_code("_theme.R"))   # SIFT_CUT
 #
 #   CDS group (Direct Repair) : 2,421 gene-sense G>A SFARI SNVs in
 #                                {Missense, Nonsense, Splice} with a Fix guide
-#                                - same scope as Figure 1D/1E
+#                                - same scope as Figure 2D/2E
 #   Rescue group              :   81 NonG2A StopGained SFARI SNVs passing
 #                                CADD ≥ 25 AND rescue_sift ≥ 0.05
-#                                - pass quadrant of Figure 2
+#                                - the two cuts of the nonsense-rescue analysis
+#                                  (no panel of the build draws that scatter)
 #
 # Total Correctable = 2,502 (no overlap by definition: 94 G>A nonsense are in
 # the CDS group as Direct Repair; the 81 Rescue are non-G>A stop-gained).

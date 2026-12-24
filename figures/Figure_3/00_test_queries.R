@@ -3,7 +3,7 @@ if (!nzchar(root)) stop("ASD_PAPER_ROOT is unset -- see figures/README.md")
 source(file.path(root, "figures", "_paths.R"))
 
 # =============================================================================
-# Figure 3/4 combined (ver-2) - test the MissenseOptimization + RescueVariants
+# Figure 3 and Figure 4 - test the MissenseOptimization + RescueVariants
 # queries against the published database (asd_hasura_url() in _paths.R).
 #
 # Reports row counts, gene / consequence breakdowns, SIFT distributions,
@@ -199,18 +199,17 @@ pick_best_edit_row <- function(be_df) {
 }
 #' One score of a variant's best neighbor edit, as a number.
 #'
-#' Without `label_re`: the first score listed. With it: the first score whose
-#' lower-cased `label` matches the pattern. The label holds the predictor's
-#' verdict (for SIFT: tolerated, deleterious, ...); the predictor's name is in
-#' `source`. NA when the variant has no best edit, the edit has no score, or
-#' no label matches.
-extract_neighbor_score <- function(be_df, label_re = NULL) {
+#' Without `source_re`: the first score listed. With it: the first score whose
+#' lower-cased `source`, the predictor's name, matches the pattern. (`label`
+#' holds the predictor's verdict: tolerated, deleterious, ...) NA when the
+#' variant has no best edit, the edit has no score, or no source matches.
+extract_neighbor_score <- function(be_df, source_re = NULL) {
   be <- pick_best_edit_row(be_df)
   if (is.null(be)) return(NA_real_)
   sc <- be$neighbor_edit_scores[[1]]
   if (is.null(sc) || nrow(sc) == 0) return(NA_real_)
-  if (!is.null(label_re)) {
-    hit <- grep(label_re, tolower(sc$label))
+  if (!is.null(source_re)) {
+    hit <- grep(source_re, tolower(sc$source))
     if (length(hit) == 0) return(NA_real_)
     return(as.numeric(sc$value[hit[1]]))
   }
@@ -253,7 +252,7 @@ missense_df <- tibble(
   best_edit_score_first    = vapply(m_raw$best_edit, extract_neighbor_score, numeric(1)),
   best_edit_improvement    = vapply(m_raw$best_edit, extract_be_improvement, numeric(1)),
   best_edit_score_sift     = vapply(m_raw$best_edit, extract_neighbor_score, numeric(1),
-                                    label_re = "sift"),
+                                    source_re = "sift"),
   n_improve_guides         = vapply(m_raw$variants_guides,
                                     function(g) if (is.null(g)) 0L else as.integer(nrow(g)),
                                     integer(1))

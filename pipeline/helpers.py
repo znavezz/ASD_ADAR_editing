@@ -1,9 +1,10 @@
 """Utilities shared by the pipeline stages.
 
-Deliberately small, and deliberately free of import-time side effects: an earlier version
-spawned twenty worker processes and committed to a matplotlib backend simply by being
-imported, which is why three modules once wrote their own copy of `gql` rather than
-import this file.
+Deliberately small, and light to import: an earlier version spawned twenty worker processes
+and committed to a matplotlib backend simply by being imported, which is why three modules
+once wrote their own copy of `gql` rather than import this file. What importing it still
+does: it prints one line once tqdm is found, raises when tqdm is missing, and sets one
+pandas display option.
 
 What lives here:
 

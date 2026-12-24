@@ -1,5 +1,5 @@
 ---
-title: "Figure 1D - CDS+Splice G>A Variants by Off-Target Hits & Consequence"
+title: "Figure 2D and 2E - CDS+Splice G>A Variants by Off-Target Hits & Consequence"
 date: "`r Sys.Date()`"
 output:
   html_document:
@@ -56,14 +56,14 @@ source_data_csv   <- file.path(intermediate_dir, paste0("Source_data_", panel_id
 
 Stacked bars of CDS+Splice **gene-sense G>A** variants (the ADAR-treatable
 ones, in SFARI 1–3 genes), binned by **off-target hit count** (0, 1, 2, 3,
-4+) and stacked by **consequence** (Missense / Nonsense / Splice).  Two
-plots from the same variant table:
+4, 5+) and stacked by **consequence** (Missense / Nonsense / Splice).  Two
+plots from the same variant table, both counting hits at 85% identity or more:
 
-- **D - DNA off-targets**: `variants_guides{guide.type="pre_mRNA"}.hits_95`
-- **D' - RNA off-targets**: `variants_guides{guide.type="mature_mRNA"}.hits_95`
+- **D - DNA off-targets**: `variants_guides{guide.type="pre_mRNA"}.hits_85`
+- **D' - RNA off-targets**: `variants_guides{guide.type="mature_mRNA"}.hits_85`
 
-Adapted from `plots.ipynb` cells 11-14 (April 2026).  Schema diff:
-the python notebook used a 1:1 `editing_context` field; this DB exposes a
+Adapted from the pipeline's plotting notebook of April 2026.  Schema diff:
+that notebook used a 1:1 `editing_context` field; this DB exposes a
 1:N `variants_guides` relationship with `guide.type` ∈ {pre_mRNA,
 mature_mRNA}.
 
@@ -212,23 +212,14 @@ if (!params$regenerate && have_cache) {
                                          target_type = "pre_mRNA",   field = "guide.hits_85")
   variants_long$rna_hits_85    <- vapply(variants_raw$variants_guides, pick_guide_field, integer(1),
                                          target_type = "mature_mRNA", field = "guide.hits_85")
-  #' The bystander count in column `col` of the variant's first guide of type
-  #' `target_type`, or NA when it has no such guide. The same lookup as
-  #' `pick_guide_field()`.
-  pick_bystander <- function(g, target_type, col) {
-    if (is.null(g) || nrow(g) == 0) return(NA_integer_)
-    m <- g[g$guide.type == target_type, , drop = FALSE]
-    if (nrow(m) == 0) return(NA_integer_)
-    as.integer(m[[col]][1])
-  }
-  variants_long$dna_bystanders         <- vapply(variants_raw$variants_guides, pick_bystander, integer(1),
-                                                 "pre_mRNA",   "bystanders_aggregate.aggregate.count")
-  variants_long$rna_bystanders         <- vapply(variants_raw$variants_guides, pick_bystander, integer(1),
-                                                 "mature_mRNA","bystanders_aggregate.aggregate.count")
-  variants_long$dna_bystanders_cadd25  <- vapply(variants_raw$variants_guides, pick_bystander, integer(1),
-                                                 "pre_mRNA",   "hi_cadd_bystanders.aggregate.count")
-  variants_long$rna_bystanders_cadd25  <- vapply(variants_raw$variants_guides, pick_bystander, integer(1),
-                                                 "mature_mRNA","hi_cadd_bystanders.aggregate.count")
+  variants_long$dna_bystanders         <- vapply(variants_raw$variants_guides, pick_guide_field, integer(1),
+                                                 target_type = "pre_mRNA",    field = "bystanders_aggregate.aggregate.count")
+  variants_long$rna_bystanders         <- vapply(variants_raw$variants_guides, pick_guide_field, integer(1),
+                                                 target_type = "mature_mRNA", field = "bystanders_aggregate.aggregate.count")
+  variants_long$dna_bystanders_cadd25  <- vapply(variants_raw$variants_guides, pick_guide_field, integer(1),
+                                                 target_type = "pre_mRNA",    field = "hi_cadd_bystanders.aggregate.count")
+  variants_long$rna_bystanders_cadd25  <- vapply(variants_raw$variants_guides, pick_guide_field, integer(1),
+                                                 target_type = "mature_mRNA", field = "hi_cadd_bystanders.aggregate.count")
 
   saveRDS(variants_long, variants_rds)
   cat("wrote:", variants_rds, "\n")
@@ -426,7 +417,6 @@ print(wide_bys)
 
 Bars coloured by bin using `bin_gradient` (green = safe → red = dangerous).
 No consequence stacking, no fill legend - the x-axis labels are the legend.
-Patterns for consequence will be layered on later.
 
 ```{r panel_dna_gradient, fig.width=params$width, fig.height=params$height}
 #' A bar chart with one bar per bin, filled from `bin_gradient` with no

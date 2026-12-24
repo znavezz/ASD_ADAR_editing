@@ -3,7 +3,7 @@ if (!nzchar(root)) stop("ASD_PAPER_ROOT is unset -- see figures/README.md")
 source(file.path(root, "figures", "_paths.R"))
 
 # =============================================================================
-# Ver-2 Fig 3 Panel C - CHD8 domain lollipop.
+# Figure 4B - CHD8 domain lollipop.
 #
 # DESIGN (per the collaborators, 2026-07-08):
 #   SHAPE + COLOUR both by treatment class (ver-1 pairing style):

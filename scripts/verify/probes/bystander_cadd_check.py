@@ -5,7 +5,7 @@ Usage (on the database host): bystander_cadd_check.py [--nulls-only]
 Read-only on the published database. Looks every published bystander up in the local CADD
 file and counts agreement; with --nulls-only it looks at the bystanders the published database
 has no score for, and lists the ones the file does score. Evidence for docs/decisions/0011.
-Needs pipeline/cadd_local.py (feature/land-perf onwards) and CADD_FILE, and TABIX_BIN when
+Needs pipeline/cadd_local.py and CADD_FILE, and TABIX_BIN when
 tabix is not on PATH, in the main checkout's .env.test.
 """
 from __future__ import annotations
@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "pipeline"))
 try:
     import cadd_local  # noqa: E402
 except ImportError:
-    sys.exit("pipeline/cadd_local.py is not in this checkout: run this from feature/land-perf or later")
+    sys.exit("pipeline/cadd_local.py is not in this checkout: it needs a commit that has it")
 
 SQL = """
 SELECT b.id, c.chr, b.genomic_position, g.strand, b.cadd_raw, b.cadd_phred

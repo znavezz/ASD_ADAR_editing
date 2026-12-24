@@ -1183,11 +1183,6 @@ def normalize_variant_class(v):
 logging.info(f"Start inserting annotated variants data...")
 
 
-def chunked(seq, n):
-    """Yield `seq` in slices of `n` items; the last one may be shorter."""
-    for i in range(0, len(seq), n):
-        yield seq[i:i+n]
-
 BATCH_READ   = 5000
 BATCH_INSERT = 5000
 

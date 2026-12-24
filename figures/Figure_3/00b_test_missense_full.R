@@ -22,13 +22,21 @@ source(asd_code("_theme.R"))   # SIFT_CUT, sift_tolerated()
 HASURA_URL <- asd_hasura_url()
 asd_hasura_secret()
 
-#' POST one GraphQL query to Hasura and return the reply's `data`.
+#' POST one read-only GraphQL query to Hasura and return the reply's `data`.
 #'
-#' A connection error or an HTTP 502/503/504 is retried, up to `max_retries`
-#' attempts with a doubling wait; a GraphQL error stops at once. Unlike the
-#' `gql_read()` of 00_test_queries.R, this copy does not check that the text
-#' is a read query: the only query it is given is the constant `q` below.
+#' Refuses anything that is not a read: the text must start with `query` or
+#' `{` and must not contain a mutation or an `insert_`, `update_` or `delete_`
+#' field. A connection error or an HTTP 502/503/504 is retried, up to
+#' `max_retries` attempts with a doubling wait; a GraphQL error stops at once.
 gql_read <- function(query, max_retries = 5) {
+  q <- trimws(query)
+  if (!grepl("^(query\\b|\\{)", q))
+    stop("gql_read: query must start with 'query' or '{'.")
+  ql <- tolower(q)
+  for (tok in c("mutation ", "mutation{", "insert_", "update_", "delete_")) {
+    if (grepl(tok, ql, fixed = TRUE))
+      stop("gql_read: forbidden token '", tok, "' detected.")
+  }
   body <- toJSON(list(query = query), auto_unbox = TRUE)
   for (attempt in seq_len(max_retries)) {
     resp <- tryCatch(

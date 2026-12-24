@@ -3,7 +3,7 @@ if (!nzchar(root)) stop("ASD_PAPER_ROOT is unset -- see figures/README.md")
 source(file.path(root, "figures", "_paths.R"))
 
 # =============================================================================
-# Ver-2 Fig 3 Panel B - Treatability bar (top-20 SFARI-1 genes)
+# Figure 4A, right - Treatability bar (top-20 SFARI-1 genes)
 #
 # Four categories:
 #   - Direct Repair      (2,421 total)

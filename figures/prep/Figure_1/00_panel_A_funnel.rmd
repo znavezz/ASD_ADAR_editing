@@ -1,5 +1,5 @@
 ---
-title: "Figure 1A - Variant Filtering Funnel"
+title: "Figure 2A - Variant Filtering Funnel"
 date: "`r Sys.Date()`"
 output:
   html_document:
@@ -52,11 +52,11 @@ source_data_csv  <- file.path(intermediate_dir, paste0("Source_data_", panel_id,
 # Plan
 
 Sequential filter funnel - 5 levels of narrowing from VariCarta total to
-the CDS+Splice subset that drives every other Figure 1 panel.  Linear
-top-to-bottom layout ("simple list", per the collaborators' spec); each box shows
-the category, count, and percentage retained from the previous step.
-Drop annotations on the right of each arrow show how many variants were
-filtered out at each stage.
+the CDS+Splice subset that drives every other panel of Figure 2.  Linear
+top-to-bottom layout ("simple list", per the collaborators' spec): each level is a
+line of text with its category and its count, joined to the next by an arrow.
+The share retained and the number dropped at each step are computed too; they
+are in the source-data table, not in the drawing.
 
 Five filter steps (matches the exploratory notebook's main path, dropping
 its side branches):
@@ -85,8 +85,8 @@ stopifnot(nchar(HASURA_SECRET) > 0)
 #'
 #' Refuses a query that does not start with `query` or `{`, or that contains
 #' "mutation", "insert_", "update_" or "delete_" anywhere. A connection error
-#' is retried, up to `max_retries` attempts with a doubling wait; a GraphQL
-#' error stops at once.
+#' or an HTTP 502/503/504 is retried, up to `max_retries` attempts with a
+#' doubling wait; a GraphQL error stops at once.
 gql_read <- function(query, max_retries = 5) {
   q <- trimws(query)
   if (!grepl("^(query\\b|\\{)", q))
@@ -104,6 +104,7 @@ gql_read <- function(query, max_retries = 5) {
            timeout(120)),
       error = function(e) { cat("[gql_read] err: ", conditionMessage(e), "\n", sep=""); NULL })
     if (is.null(resp)) { Sys.sleep(0.5 * 2^(attempt-1)); next }
+    if (status_code(resp) %in% c(502,503,504)) { Sys.sleep(0.5 * 2^(attempt-1)); next }
     parsed <- fromJSON(content(resp, as = "text", encoding = "UTF-8"), flatten = TRUE)
     if (!is.null(parsed$errors))
       stop("GraphQL error: ", toJSON(parsed$errors, auto_unbox = TRUE))

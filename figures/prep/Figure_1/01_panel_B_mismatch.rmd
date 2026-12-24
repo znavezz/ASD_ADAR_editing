@@ -1,5 +1,5 @@
 ---
-title: "Figure 1B - Mismatch Type Distribution"
+title: "Figure 2C - Mismatch Type Distribution"
 date: "`r Sys.Date()`"
 output:
   html_document:
@@ -42,7 +42,6 @@ set.seed(42)
 source(asd_code("_theme.R"))  # theme_publication, fig_colors, mismatch_fill, consequence_fill, save_panel
 
 # Resolve paths (a `params` override when given, else the _paths.R default)
-here_rmd <- function(p) normalizePath(p, mustWork = FALSE)
 panel_id        <- params$panel_id
 db_cache_path   <- asd_param_path(params$cache_db, asd_db_snapshot("df_cds.rds"))
 intermediate_dir<- asd_param_path(params$intermediate_dir, asd_intermediate_dir())
@@ -187,10 +186,9 @@ save_panel(p, panel_id,
 # G>A-only version: single bar with in-segment count labels
 
 Requested by the collaborators: a focused version of Panel B that drops the other 11
-mismatches and shows only the G>A column.  Counts are written **inside
-each consequence rectangle** (the bar's segments).  For segments too
-small to hold a label (e.g. Start Lost = 1), `ggrepel` puts the label
-outside with a leader line.
+mismatches and shows only the G>A column.  Every count is written **above
+the bar** with `ggrepel`, joined to its segment by a leader line; nothing is
+written inside a segment.
 
 ```{r panel_b_ga_only, fig.width=8, fig.height=2.4}
 suppressPackageStartupMessages(library(ggrepel))

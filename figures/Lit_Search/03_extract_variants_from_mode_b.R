@@ -7,7 +7,7 @@ source(file.path(root, "figures", "_paths.R"))
 # (gene-level PubMed-extract) audits.
 #
 # For each of the 196 new variants, scan every mode_b_audit .txt for that
-# gene and check whether the variant name (HGVS protein, coord, rsID) appears
+# gene and check whether the variant name (HGVS protein, coordinates) appears
 # in the paper's `OTHER_GENE_VARIANTS_IN_PAPER` field or elsewhere in the text.
 # Report coverage + a per-variant PMID list so we know what still needs fresh
 # lit-search vs. what already has publication anchors.
@@ -99,7 +99,8 @@ build_patterns <- function(row) {
                         paste0(ref3, pos, alt3)))
     }
   }
-  # Coord + rsID fallbacks
+  # Coordinate fallbacks. The patterns are not anchored, so a coordinate also matches inside a
+  # longer number; they are left as they were when the committed evidence was produced.
   patterns <- c(patterns,
                 paste0("chr", row$chr, ":", row$start),
                 paste0("chr", row$chr, "_", row$start))

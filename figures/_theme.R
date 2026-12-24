@@ -67,7 +67,7 @@ consequence_fill <- c(
 )
 
 # --- ver-2 Spectral palette ----------------------------------------------
-# Requested 2026-07-08 for Figure 1 panels B, D, E.
+# Requested 2026-07-08 for the panels that are now Figure 2B, 2D and 2E.
 
 fig_palette <- c(
   red         = "#D53E4F",

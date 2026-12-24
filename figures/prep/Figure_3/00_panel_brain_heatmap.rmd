@@ -1,5 +1,5 @@
 ---
-title: "Figure 3 panel - Brain expression heatmap (top SFARI-1 genes)"
+title: "Figure 4A, left - Brain expression heatmap (top SFARI-1 genes)"
 date: "`r Sys.Date()`"
 output:
   html_document:
@@ -51,9 +51,9 @@ source_csv     <- file.path(intermediate_dir, paste0("Source_data_", panel_id, "
 # Plan
 
 Adapted from the study team's exploratory notebook, "Figure 2B" - brain
-expression heatmap of the top SFARI-score-1 genes by variant count.  Two
-versions exist in the v4 code; the collaborators asked for the **clean** one (rows
-labelled "GENE" only, no SFARI annotation).  Tag = `A` of Figure 3.
+expression heatmap of the top SFARI-score-1 genes by variant count.  The
+collaborators asked for the **clean** version (rows labelled "GENE" only, no SFARI
+annotation).  It is the left half of Figure 4A in the manuscript.
 
 Inputs:
 

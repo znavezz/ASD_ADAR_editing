@@ -3,7 +3,7 @@ if (!nzchar(root)) stop("ASD_PAPER_ROOT is unset -- see figures/README.md")
 source(file.path(root, "figures", "_paths.R"))
 
 # =============================================================================
-# Figure 1B (ver-2) - ClinVar × SFARI donut grid with the project Spectral palette.
+# Figure 2B - ClinVar × SFARI donut grid with the project Spectral palette.
 #
 # Reads the cached plotdata RDS from ver-1 (no DB hit), swaps the two slice
 # colours, and re-renders:
@@ -17,14 +17,9 @@ suppressPackageStartupMessages({
   library(scales)
   library(scatterpie)
   library(ggforce)
-  library(ggrepel)
 })
 
-# ggrepel resolves label collisions with random jitter, so an unseeded run places
-# domain labels differently every time. Nothing in the data moves -- only where a
-# label lands and how its leader line is drawn -- but it is the reason these
-# figures were not byte-reproducible. Seeded here so they are.
-set.seed(42)
+# Nothing below draws at random (the labels are placed with geom_text), so no seed is needed.
 
 VER1     <- asd_source_v1()
 VER2     <- asd_source()

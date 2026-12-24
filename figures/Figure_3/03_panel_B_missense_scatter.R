@@ -3,7 +3,7 @@ if (!nzchar(root)) stop("ASD_PAPER_ROOT is unset -- see figures/README.md")
 source(file.path(root, "figures", "_paths.R"))
 
 # =============================================================================
-# Combined Figure - Panel B  (missense optimization scatter).
+# Figure 3B (missense optimization scatter).
 #
 # x = variant SIFT (pre-edit, deleterious < 0.05)
 # y = post-edit SIFT via best neighbor-edit  (tolerated >= 0.05)
@@ -20,9 +20,7 @@ suppressPackageStartupMessages({
 VER1     <- asd_source_v1()
 VER2     <- asd_source()
 INT_DIR <- asd_intermediate_dir()
-OUT_DIR <- asd_manuscript_dir()
 OUT_MAIN <- asd_panels_dir()
-dir.create(OUT_DIR,  showWarnings = FALSE, recursive = TRUE)
 dir.create(OUT_MAIN, showWarnings = FALSE, recursive = TRUE)
 source(asd_code("_theme.R"))   # theme_publication
 

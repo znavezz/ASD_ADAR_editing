@@ -1,4 +1,4 @@
-"""Bystanders a run scores at CADD >= 25 where the published database has no score.
+"""Bystanders a run scores at CADD >= 25 with a score that differs from the published one.
 
 Usage (on the database host): new_deleterious.py NAME. Read-only on the published database.
 Evidence for docs/decisions/0011: whether a newly scored bystander reaches a published table.
