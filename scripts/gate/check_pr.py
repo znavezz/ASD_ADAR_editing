@@ -8,7 +8,8 @@
   VALUES   the committed record of what the manuscript reports. Frozen. Allowed only when ALL
            of these hold: the pull request carries the label `paper-values-change`; it adds a
            decision record whose Status is `accepted`; that record names every changed count
-           with its new value and every changed artifact; and the rebuild status is success,
+           with its new value (and with its operation, when other operations use the same
+           alias) and every changed artifact; and the rebuild status is success,
            which means a rebuild from this commit produced exactly the new values.
   GATE     the checks themselves. Allowed only with the label `gate-change`.
 
@@ -29,8 +30,10 @@ import json
 import re
 import subprocess
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TypeVar
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from verify_counts import parse_queries  # noqa: E402  (standard library only at import time)
@@ -38,6 +41,8 @@ from verify_counts import parse_queries  # noqa: E402  (standard library only at
 VALUES_LABEL = "paper-values-change"
 GATE_LABEL = "gate-change"
 REBUILD_CONTEXT = "paper-gate/rebuild"
+
+K = TypeVar("K", str, tuple[str, str])
 
 COUNTS_FILE = "tests/golden/oracle/counts.json"
 ARTIFACTS_FILE = "tests/golden/oracle/artifacts.sha256"
@@ -110,8 +115,8 @@ class PullRequest:
     changed: tuple[str, ...]
     labels: frozenset[str] = frozenset()
     rebuild_status: str | None = None
-    counts_base: dict[str, int] = field(default_factory=dict)
-    counts_head: dict[str, int] = field(default_factory=dict)
+    counts_base: dict[tuple[str, str], int] = field(default_factory=dict)
+    counts_head: dict[tuple[str, str], int] = field(default_factory=dict)
     artifacts_base: dict[str, str] = field(default_factory=dict)
     artifacts_head: dict[str, str] = field(default_factory=dict)
     queries_base: dict[str, str] = field(default_factory=dict)
@@ -119,12 +124,17 @@ class PullRequest:
     decisions_added: dict[str, str] = field(default_factory=dict)
 
 
-def parse_counts(text: str) -> dict[str, int]:
-    """Flatten counts.json to {alias: value}, the names the manuscript's numbers are pinned under."""
+def parse_counts(text: str) -> dict[tuple[str, str], int]:
+    """Flatten counts.json to {(operation, alias): value}.
+
+    An alias alone does not name a value: the three allele-frequency operations each pin an
+    `Absent` and a `Total`, and read by alias each would overwrite the one before it.
+    """
     if not text.strip():
         return {}
     results = json.loads(text).get("results", {})
-    return {alias: value for r in results.values() for alias, value in r.get("counts", {}).items()}
+    return {(operation, alias): value
+            for operation, r in results.items() for alias, value in r.get("counts", {}).items()}
 
 
 def parse_artifacts(text: str) -> dict[str, str]:
@@ -163,7 +173,7 @@ def parse_query_file(text: str) -> dict[str, str]:
     return out
 
 
-def _changed_keys(base: dict[str, object], head: dict[str, object]) -> list[str]:
+def _changed_keys(base: Mapping[K, object], head: Mapping[K, object]) -> list[K]:
     """Keys whose value differs between the two dicts, sorted; added and removed keys count."""
     return sorted(k for k in set(base) | set(head) if base.get(k) != head.get(k))
 
@@ -224,17 +234,22 @@ def evaluate(pr: PullRequest) -> list[str]:
                         f"query `{name}` in {QUERIES_FILE} changes what it asks or expects, and "
                         "the accepted decision record does not name it"
                     )
-            for alias in _changed_keys(pr.counts_base, pr.counts_head):
-                new = pr.counts_head.get(alias)
+            aliases = [alias for _, alias in set(pr.counts_base) | set(pr.counts_head)]
+            for operation, alias in _changed_keys(pr.counts_base, pr.counts_head):
+                new = pr.counts_head.get((operation, alias))
+                shared = aliases.count(alias) > 1  # then the alias alone does not say which value
                 if new is None:
                     failures.append(
-                        f"count `{alias}` is removed. A published count can be corrected, "
-                        "never dropped"
+                        f"count `{alias}` of `{operation}` is removed. A published count can be "
+                        "corrected, never dropped"
                     )
-                elif alias not in text or str(new) not in text:
+                elif alias not in text or str(new) not in text or (shared and operation not in text):
                     failures.append(
-                        f"count `{alias}` changes from {pr.counts_base.get(alias)} to {new}, and the "
-                        "accepted decision record does not name it together with its new value"
+                        f"count `{alias}` of `{operation}` changes from "
+                        f"{pr.counts_base.get((operation, alias))} to {new}, and the accepted decision "
+                        "record does not name it together with its new value"
+                        + (" and its operation, which it needs because other operations use the same alias"
+                           if shared else "")
                     )
             for path in _changed_keys(pr.artifacts_base, pr.artifacts_head):
                 if path.rsplit("/", 1)[-1] not in text:
