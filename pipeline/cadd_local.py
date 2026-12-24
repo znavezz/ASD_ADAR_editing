@@ -17,9 +17,9 @@ Reading the file therefore moves no published number and makes the Methods sente
 The file is ~85 GB, tabix-indexed, one row per (position, alternate base), read with a single
 `tabix -R` per batch.
 
-**What this actually costs, measured rather than assumed.** On this host the file sits on NFS
-(`apobec8-int:/private9/home`), so every region costs a network round-trip of about 7.9 ms.
-That, not tabix or decompression, is the whole cost:
+**What this actually costs, measured rather than assumed.** On the analysis host the file sits
+on NFS, so every region costs a network round-trip of about 7.9 ms. That, not tabix or
+decompression, is the whole cost:
 
     Ensembl REST, 1,010 batches of 200          1h 39m
     tabix, 281,627 single-base regions            37m 16s
@@ -180,6 +180,7 @@ def tabix_runner(cadd_file=None, tabix_binary=None):
     verify_cadd_file(cadd_file, expected_bytes=expected)
 
     def run(regions):
+        """The file's lines for these regions. Raises RuntimeError when tabix fails."""
         with tempfile.NamedTemporaryFile("w", suffix=".bed", delete=False) as bed:
             for chrom, start, end in regions:
                 bed.write(f"{chrom}\t{start}\t{end}\n")

@@ -4,8 +4,8 @@ Ver-2 Mode B - generate per-(gene, PMID) Sonnet audit prompts.
 
 Diffs from ver-1:
   - Reads the ver-2 candidate list (2,904 (gene, PMID) rows)
-  - Reads the ver-2 631-variant top-20 treatable queue (RDS via rpy2? No -
-    we use the CSV export written by 01_build_lit_queue_top20.R)
+  - Reads the ver-2 631-variant top-20 treatable queue (the CSV export
+    written by 01_build_lit_queue_top20.R)
   - Caches PMC full-text at Intermediate_tables/Lit_Search/text_cache/<pmid>.txt
     so a re-run doesn't re-fetch (fetch is the slow step, ~30-45 min)
   - Writes prompts to Intermediate_tables/Lit_Search/mode_b_ver2/prompts/
@@ -57,6 +57,8 @@ GENES = {"CHD8","ANK2","SCN2A","KMT2C","DSCAM","ASH1L","WDFY3","TSC2","ZNF292",
          "ARID1B","PTEN"}
 
 def to_one(name):
+    """One-letter code of an amino acid given by its full name (`*` for a stop). None when the
+    name is blank, `NA` or not in FULL_TO_ONE."""
     if not name or name == "NA":
         return None
     if name in FULL_TO_ONE:
@@ -126,6 +128,8 @@ ELINK  = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/elink.fcgi"
 EFETCH = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
 
 def pmid_to_pmcid(pmid):
+    """The PubMed Central id NCBI links to a PMID (the first one listed), or None when there
+    is none or the request fails."""
     params = {"dbfrom":"pubmed","db":"pmc","id":pmid,"retmode":"xml",
               "tool":"asd_mode_b_v2","email":NCBI_EMAIL}
     try:
@@ -140,6 +144,8 @@ def pmid_to_pmcid(pmid):
     return None
 
 def fetch_pmc(pmcid):
+    """The full text of a PubMed Central article: every piece of text in its XML, one per
+    line. None when the request fails."""
     params = {"db":"pmc","id":pmcid,"retmode":"xml","rettype":"full",
               "tool":"asd_mode_b_v2","email":NCBI_EMAIL}
     try:
@@ -151,6 +157,8 @@ def fetch_pmc(pmcid):
         return None
 
 def fetch_abstract(pmid):
+    """The title and abstract of a PubMed record as text, the title on a first line marked
+    `TITLE:`. None when the request fails."""
     params = {"db":"pubmed","id":pmid,"retmode":"xml","rettype":"abstract",
               "tool":"asd_mode_b_v2","email":NCBI_EMAIL}
     try:

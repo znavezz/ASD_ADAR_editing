@@ -78,6 +78,11 @@ mutation InsertNeighborEdits($objects: [neighbor_edits_insert_input!]!) {
 
 
 def _fetch_variants(gql, limit):
+    """The candidate variants, read 1,000 at a time, at most `limit` of them (None for all).
+
+    Candidates are missense SNVs with an adenosine in the patient's codon that are not
+    directly correctable and have no neighbor edits stored yet.
+    """
     rows, offset, page = [], 0, 1000
     while True:
         ps = page if limit is None else min(page, limit - len(rows))

@@ -41,7 +41,7 @@ set.seed(42)
 
 source(asd_code("_theme.R"))  # theme_publication, fig_colors, mismatch_fill, consequence_fill, save_panel
 
-# Resolve paths (relative to this rmd)
+# Resolve paths (a `params` override when given, else the _paths.R default)
 here_rmd <- function(p) normalizePath(p, mustWork = FALSE)
 panel_id        <- params$panel_id
 db_cache_path   <- asd_param_path(params$cache_db, asd_db_snapshot("df_cds.rds"))
@@ -216,6 +216,8 @@ ga_total <- sum(ga_only$n)
 ga_only$inside <- FALSE
 
 # Build a small dataframe for the above-the-bar leader labels.
+#' Look up one consequence in `ga_only`: its count, and the middle, the left
+#' edge and the right edge of its segment of the bar.
 get_n    <- function(nm) ga_only$n   [as.character(ga_only$Simple_consequence) == nm]
 get_xmid <- function(nm) ga_only$xmid[as.character(ga_only$Simple_consequence) == nm]
 get_xmin <- function(nm) ga_only$xmin[as.character(ga_only$Simple_consequence) == nm]

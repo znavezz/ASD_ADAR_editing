@@ -3,9 +3,10 @@ if (!nzchar(root)) stop("ASD_PAPER_ROOT is unset -- see figures/README.md")
 source(file.path(root, "figures", "_paths.R"))
 
 # =============================================================================
-# Figure 1 (ver-2) - composite v2, now with A illustration on top.
+# Figures 1 and 2 - one layout, saved as two figures: the illustration alone is
+# Figure 1, and the five data panels beneath it are Figure 2.
 #
-# Layout:
+# Layout (the letters are the variable names p_A .. p_F; Figure 2 tags B..F as A..E):
 #   ┌─────────────────────────────┐
 #   │             A               │  ADAR-mechanism illustration
 #   ├─────┬─────┬─────┤
@@ -15,7 +16,7 @@ source(file.path(root, "figures", "_paths.R"))
 #   └─────┴─────┴─────┘
 #
 # Sources:
-#   A - Results_Plots_Tables/Figure1A_illustration.png   (external PNG)
+#   A - figures/Figure1A_illustration.png   (external PNG)
 #   B - ver-1 funnel
 #   C - ver-2 ClinVar donut (project palette)
 #   D - ver-1 G>A-only bar
@@ -39,7 +40,7 @@ dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)
 # --- Panel A: raster the illustration, preserving its aspect ratio ---------
 # We deliberately let the A-row container be WIDER than needed (equal to the
 # full composite width) and then centre the image at native aspect inside
-# that container.  Downstream, plot_layout heights control the A-row height.
+# that container.  Downstream, H_A sets the A-row height.
 img      <- readPNG(ILL_PNG)
 img_h_px <- dim(img)[1]
 img_w_px <- dim(img)[2]
@@ -50,6 +51,10 @@ img_grob <- rasterGrob(img, interpolate = TRUE)   # aspect-preserving default
 
 # Placeholders that get resolved in the "compose" block below - we need the
 # container aspect (H_A/W) to know how to inset the image.
+#' Panel A as a ggplot: the illustration centred, at its own aspect ratio, in
+#' a container of the given width and height, with no tag. Only the ratio of
+#' the two arguments is used: the image fills the side that limits it and is
+#' centred on the other.
 build_p_A <- function(W_container, H_container) {
   container_asp <- H_container / W_container
   if (img_asp > container_asp) {
@@ -100,16 +105,13 @@ p_B <- p_B + theme(plot.margin = margin(5, 0, 5, 8))
 p_C <- p_C + theme(plot.margin = margin(5, 8, 0, 0))
 
 bottom_block <- (p_B | cd_col | ef_col) +
-  plot_layout(widths = c(1.4, 3.0, 3.0))   # was 2.0 - B closer to C
+  plot_layout(widths = c(1.4, 3.0, 3.0))
 
-# Full composite: illustration on top, panels below.
-# 2026-07-08 update: shrink A row to ~2/3 of native height (was W*img_asp).
-# Image is centred inside its (now shorter) container so aspect is preserved
-# but B-F row occupies more of the total figure.
+# Sizes of the two figures: the illustration, and the block of panels.
 W          <- 18                   # composite width, inches
 H_BOTTOM   <- 9                    # B-F row height (v1 shape preserved)
 H_A_NATIVE <- W * img_asp          # A spans full width at native aspect
-# 2026-07-08 (revert): the collaborators asked for A back at full size - image spans the full
+# A at full size, as the collaborators asked (2026-07-08): the image spans the full
 # 18-in width at native aspect (12 in tall).
 H_A        <- H_A_NATIVE
 H          <- H_A + H_BOTTOM
@@ -122,6 +124,10 @@ fig2 <- bottom_block
 cat(sprintf("Figure 1: %.1f x %.1f in\nFigure 2: %.1f x %.1f in, panels A-E\n",
             W, H_A, W, H_BOTTOM))
 
+#' Write one manuscript figure to the output tree's Figures/ directory as
+#' Figure_<n>.pdf and Figure_<n>.png (150 dpi), both on a white background,
+#' and Figure_<n>.rds (the plot object). `width` and `height` are in inches.
+#' Prints the three paths.
 save_figure <- function(plot, n, width, height) {
   stem <- paste0("Figure_", n)
   dir  <- asd_manuscript_dir()

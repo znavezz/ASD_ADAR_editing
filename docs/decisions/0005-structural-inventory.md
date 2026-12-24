@@ -7,8 +7,9 @@
 The repository gets a recorded inventory of its structural problems, and they are fixed in
 risk order over separate branches. It does not get a whole-codebase refactor.
 
-The inventory below was produced by applying the problem taxonomy of the `untangle-codebase`
-skill (hidden links, needless links, surplus, special cases) and stopping at its step 3. Steps
+The inventory below was produced by applying a method for untangling a codebase, with its
+problem taxonomy (hidden links, needless links, surplus, special cases), and stopping at its
+step 3. Steps
 4 and 5, which fix everything on the list and repeat until nothing is left, were rejected.
 
 ## Why not the refactor
@@ -24,7 +25,7 @@ The same reasoning sets the order of the fixes. Each one below is marked for whe
 move a number the manuscript reports. The ones that cannot are ordinary work. The ones that
 can are not done without a verified before-and-after.
 
-Two further parts of the skill were declined outright. Deleting "tests that cannot fail" is
+Two further parts of that method were declined outright. Deleting "tests that cannot fail" is
 wrong here: `tests/golden/oracle/` is the audit trail, and a test that passes whatever the code
 does may still be the record of a value. Deleting comments that restate the implementation is
 wrong where the comment records a convention, as `figures/ver1/_helpers.R:116-124` does for the

@@ -17,16 +17,21 @@ tables, then populates the normalised model:
 Of the 525,687 staged rows, 171 fail preprocessing and are excluded, leaving the
 published 329,279 unique variants.
 
-Timings, from the run of 2026-09-15 (11h36m) and the changes since:
+Timings, from the rebuild of 2026-12-21 (docs/decisions/0017):
 
-  ingest loop 2, VEP annotations, GraphQL   2h 28m    <- now the dominant cost
-  ingest loop 1, varicarta staging, GraphQL 1h 15m
-  CADD                                         37m    was 1h 39m over Ensembl REST
-  GTEx fold                                      5m    was 6h 10m, memory-bound
-  staging COPY and setup                         4m
+  first loading loop, varicarta staging                 10 min
+  second loading loop, VEP annotations                  34 min
+  CADD, read from the local file                        39 min
+  GTEx fold                                              5 min
+  ClinVar, SFARI and allele frequencies, through Hasura  4 min
 
-This stage still reaches the network for nothing; the only remaining REST caller in the
-pipeline is the bystander and rescue-SIFT work in phase 3.
+The two loading loops and the CADD inserts go through `nested_insert`, which performs
+Hasura's single-row upserts inside the database. docs/decisions/0016 records where the
+11h36m of the 2026-09-15 run went.
+
+One request to a web service is left in the pipeline, and it is in this stage: a check that
+the missense SNVs stored without a SIFT score have none at Ensembl either. It reports what
+it finds and stores nothing.
 
 Run through `scripts/run_pipeline.py`. It writes, so the target database is an explicit
 argument; see `--env-file`.
@@ -60,7 +65,7 @@ df_varicarta_expanded = hp.parse_info_column(df_varicarta)
 df_varicarta_expanded = df_varicarta_expanded.rename(columns={"id": "varicarta_id"})
 df_varicarta_expanded = df_varicarta_expanded.rename(columns={"#CHROM": "CHROM"})
 df_varicarta_expanded = df_varicarta_expanded.rename(columns={"ID": "variant_id"})
-# Strip whitespace from REF/ALT to match preprocess.ipynb
+# Strip whitespace from REF/ALT to match phase1_preprocess.py
 df_varicarta_expanded["REF"] = df_varicarta_expanded["REF"].str.strip()
 df_varicarta_expanded["ALT"] = df_varicarta_expanded["ALT"].str.strip()
 
@@ -105,18 +110,13 @@ df_varicarta_annotated = hp.load_vcf(os.path.join(vep_output_dir, vep_output_fil
 df_varicarta_annotated_expanded = hp.parse_info_column(df_varicarta_annotated, "Extra")
 df_varicarta_annotated_expanded = df_varicarta_annotated_expanded.rename(columns={"#Uploaded_variation": "Uploaded_variation"})
 
-# df_varicarta = your DataFrame
-
 df_varicarta_expanded = hp.normalize_missing(
     df_varicarta_expanded,
     null_tokens={'.'},   # Varicarta missing marker
     strip_whitespace=True
 )
 
-# Drop the hg19 validation column before saving
 df_varicarta_expanded.to_csv(os.path.join(DB_DIR, "staging_varicarta_variants_raw.csv"), index=False, na_rep="")
-
-# df_vep = your DataFrame
 
 df_varicarta_annotated_expanded = hp.normalize_missing(
     df_varicarta_annotated_expanded,
@@ -648,7 +648,6 @@ while True:
                 variant_obj["variants_subjects"] = {
                     "data": vs_data,
                     "on_conflict": {
-                        # name from your error message
                         "constraint": "variants_subjects_pkey",
                         # any column is fine as long as it exists; this is a no-op
                         "update_columns": ["variant_id"],
@@ -659,7 +658,6 @@ while True:
                 variant_obj["variants_papers"] = {
                     "data": vp_data,
                     "on_conflict": {
-                        # name from your error message
                         "constraint": "variants_papers_pkey",
                         # same trick – no-op update
                         "update_columns": ["variant_id"],
@@ -798,6 +796,7 @@ def split_organ_tissue(label: str) -> tuple[str, str]:
     return organ, tissue
 
 def tissue_id_from_smtsd(smtsd: str) -> int | None:
+    """The id of the tissue row a GTEx SMTSD label names, or None when no such tissue is stored."""
     organ, tissue = split_organ_tissue(smtsd)
     return tissue_id_by_key.get((organ, tissue))
 
@@ -1036,6 +1035,11 @@ GENETIC_CODE = {
 
 
 def split_id_version(s):
+    """Split a versioned Ensembl identifier into (identifier, version).
+
+    `ENST00000357654.9` gives (`ENST00000357654`, 9). A version that is absent or not a number
+    is 0, and an empty input gives (None, 0).
+    """
     s = (s or "").strip()
     if not s:
         return None, 0
@@ -1087,7 +1091,6 @@ def parse_qualitative_quantitative(
     return label or None, float(value) if value is not None else None
 
 
-# use the constraint name you showed in Hasura:
 PROTEIN_DOMAINS_ON_CONFLICT = {
     "constraint": "protein_domains_source_id_accession_number_key",
     "update_columns": ["source_id"],  
@@ -1171,6 +1174,9 @@ VARIANT_CLASS_MAP = {
 }
 
 def normalize_variant_class(v):
+    """VEP's variant class in the spelling the database stores (`SNV`, `Deletion`,
+    `Insertion`, ...), whatever its case. None for a missing class or one not in
+    VARIANT_CLASS_MAP."""
     if v is None:
         return None
     s = str(v).strip()
@@ -1185,6 +1191,7 @@ logging.info(f"Start inserting annotated variants data...")
 
 
 def chunked(seq, n):
+    """Yield `seq` in slices of `n` items; the last one may be shorter."""
     for i in range(0, len(seq), n):
         yield seq[i:i+n]
 
@@ -1391,7 +1398,6 @@ while True:
             if row.get("feature_type") == "Transcript" and row.get("feature"):
                 enst, enst_ver = split_id_version(row["feature"])
 
-                # Optional fields from VEP if you have them (adjust to your columns):
                 ensembl_canonical = True if str(row.get("canonical")).upper() in ("YES","1","TRUE") else None
                 protein_obj = None
                 if row.get("ensp") is not None:
@@ -1418,7 +1424,6 @@ while True:
                                 },
                             },
 
-                            # ✅ correct: array rel insert
                             "protein_domains_proteins": {
                                 "data": domain_links,
                                 "on_conflict": {
@@ -1461,18 +1466,11 @@ while True:
                         protein_obj["data"]["proteins_annotations"]["data"] += trembl_annotation_data
 
                 transcript_data = {
-                    # If you add columns to transcripts (recommended):
                     "enst": enst,
 
-                    # Existing columns:
                     "ensembl_canonical": True if str(ensembl_canonical).upper() in ("YES","1","TRUE") else None,
 
                     "protein": protein_obj if protein_obj is not None else None,
-
-
-                    # If you want to link protein/sequence later, you can add nested objects here
-                    # protein: {...}
-                    # sequence: {...}
 
                     "transcripts_annotations": {
                         "data": [
@@ -1483,7 +1481,6 @@ while True:
                             }
                         ],
                         "on_conflict": {
-                            # use the FIXED constraint name after you create it
                             "constraint": "transcripts_annotations_source_id_identifier_version_number_key",
                             "update_columns": ["identifier", "version_number"],
                         },
@@ -1493,7 +1490,6 @@ while True:
                 transcripts_obj = {
                     "data": [transcript_data],
                     "on_conflict": {
-                        # if you added transcripts_enst_version_key:
                         "constraint": "transcripts_pkey",
                         "update_columns": ["ensembl_canonical"],
                     },
@@ -2121,6 +2117,7 @@ mutation LinkGeneQual($link: genes_qualitative_scores_insert_input!) {
 """
 
 def fetch_all_gene_ensg(limit=5000):
+    """The ENSG of every gene in the database, as a set, read `limit` genes at a time."""
     existing = set()
     last = ""
     while True:
@@ -2137,6 +2134,8 @@ def fetch_all_gene_ensg(limit=5000):
 
 
 def safe_str(x):
+    """`x` as stripped text. None for a missing or empty value and for `nan`, `na` or `none`
+    in any case."""
     if x is None:
         return None
     s = str(x).strip()
@@ -2145,6 +2144,7 @@ def safe_str(x):
     return s
 
 def safe_float(x):
+    """`x` as a float, or None when it is missing (as `safe_str` defines it) or not a number."""
     s = safe_str(x)
     if s is None:
         return None
@@ -2163,6 +2163,16 @@ query FetchGenesBySymbols($symbols: [String!]!) {
 """
 
 def load_sfari_gene_scores(sfari_csv_path: str, sfari_source_id: int, *, progress_every=2000):
+    """Store the SFARI annotation of every gene in the SFARI table and return the failures.
+
+    Three values per gene, each stored only when the table has it: the gene score and the
+    number of reports as quantitative scores, the syndromic flag as a qualitative one. A row
+    is matched to a gene by its Ensembl id, or by its symbol when the id is blank. A row whose
+    gene is not in the database, or that carries none of the three values, is skipped.
+
+    A row that fails to store does not stop the load: it is logged and collected. Returns the
+    list of those failures as {"ensg": ..., "error": ...}; empty when every row was stored.
+    """
     # 0) load existing genes once
     existing_genes = fetch_all_gene_ensg()
     logging.info(f"✅ Existing genes loaded: {len(existing_genes):,}")
@@ -2342,9 +2352,9 @@ no_gene = res["no_gene"]["aggregate"]["count"]
 
 
 # ═══════════════════════════════════════════════════════════════
-# CADD score population (ported from cadd.ipynb)
-# Queries VEP HGVS endpoint for every SNV variant and upserts
-# CADD_raw + CADD_phred into variants_quantitative_scores.
+# CADD score population
+# Reads CADD_raw + CADD_phred for every SNV variant from the local CADD
+# file and upserts them into variants_quantitative_scores.
 # ═══════════════════════════════════════════════════════════════
 
 logging.info("=" * 60)
@@ -2515,6 +2525,7 @@ VEP_HEADERS = {"Content-Type": "application/json", "Accept": "application/json"}
 VEP_BATCH_SIZE = 200
 
 def build_hgvs(chrom, pos, ref, alt):
+    """Genomic HGVS notation for a single-base substitution, e.g. `7:g.140453136A>T`."""
     return f"{chrom}:g.{pos}{ref}>{alt}"
 
 sift_results = {}  # variant_id -> {sift_prediction, sift_score}

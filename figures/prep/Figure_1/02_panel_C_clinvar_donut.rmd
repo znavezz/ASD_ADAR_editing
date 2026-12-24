@@ -182,7 +182,7 @@ p <- ggplot() +
   coord_fixed() +
   labs(x = "ClinVar classification",
        y = "SFARI gene score",
-       tag = "B") +    # was "C" - relabelled in composite v3 layout
+       tag = "B") +    # its place in the composite; the panel id keeps the earlier letter C
   theme_publication(base_size = 12, x_angle = 0, y_bold = TRUE) +
   theme(
     legend.position    = "top",

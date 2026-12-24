@@ -22,6 +22,9 @@ SUPPLEMENTARY_TABLES = (
 
 @dataclass(frozen=True)
 class Database:
+    """A Postgres database reached through `docker exec`: its container, user and database
+    name, and whether queries must run read-only."""
+
     container: str
     user: str
     name: str
@@ -29,6 +32,10 @@ class Database:
 
 
 def load_env(path: Path) -> dict[str, str]:
+    """Read the KEY=VALUE lines of an env file into a dict, skipping comment lines.
+
+    Values are taken as written: surrounding quotes and spaces are not stripped.
+    """
     lines = path.read_text().splitlines()
     return dict(l.split("=", 1) for l in lines if "=" in l and not l.startswith("#"))
 
@@ -43,6 +50,11 @@ def main_checkout() -> Path:
 
 
 def config() -> dict[str, str]:
+    """The settings of the verification tools.
+
+    Read from verify.local.env in the main checkout, or from the file VERIFY_CONF names.
+    Any VERIFY_* variable set in the environment takes precedence over the file.
+    """
     conf = Path(os.environ.get("VERIFY_CONF", main_checkout() / "verify.local.env"))
     values = load_env(conf) if conf.exists() else {}
     values.update({k: v for k, v in os.environ.items() if k.startswith("VERIFY_")})
@@ -50,24 +62,33 @@ def config() -> dict[str, str]:
 
 
 def run_dir(name: str) -> Path:
+    """The directory of the verification run called `name`, under VERIFY_ROOT."""
     return Path(config()["VERIFY_ROOT"]) / name
 
 
 def published() -> Database:
+    """The published database, as the main checkout's .env names it. Always read-only."""
     env = load_env(main_checkout() / ".env")
     return Database(env["POSTGRES_DOCKER_CONTAINER"], env["POSTGRES_USER"], env["POSTGRES_DB"], True)
 
 
 def run_database(name: str) -> Database:
+    """The throwaway database of the run called `name`, as the run's verify.env names it."""
     env = load_env(run_dir(name) / "verify.env")
     return Database(env["POSTGRES_DOCKER_CONTAINER"], env["POSTGRES_USER"], env["POSTGRES_DB"], False)
 
 
 def databases(name: str) -> dict[str, Database]:
+    """The two sides of a comparison, keyed `published` and `run`."""
     return {"published": published(), "run": run_database(name)}
 
 
 def query_text(db: Database, sql: str, sep: str = "\t") -> str:
+    """Run one SQL statement with psql inside the database's container and return its output.
+
+    The output is unaligned, without a header, one row per line, fields separated by `sep`.
+    For a read-only database the server itself refuses writes. A failing statement raises.
+    """
     cmd = ["docker", "exec"]
     if db.read_only:
         cmd += ["-e", "PGOPTIONS=-c default_transaction_read_only=on"]
@@ -76,6 +97,11 @@ def query_text(db: Database, sql: str, sep: str = "\t") -> str:
 
 
 def query(db: Database, sql: str) -> list[list[str]]:
+    """Run one SQL statement and return its rows, each a list of text fields.
+
+    psql prints a NULL as an empty field, so a query that must tell NULL from an empty string
+    selects `coalesce(column::text, 'NULL')`.
+    """
     return [line.split("\t") for line in query_text(db, sql).splitlines()]
 
 

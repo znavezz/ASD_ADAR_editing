@@ -61,5 +61,5 @@ Matched on content rather than on serial ids, three things differ. None reaches 
 
 ## Cost
 
-The comparison scripts live outside the repository (`/private8/Projects/Nave/ASD_ADAR_verify/`) and
+The comparison scripts live outside the repository, in the verification folder on the lab server, and
 carry machine-specific paths. Bringing them in is in TODO.md.

@@ -25,6 +25,14 @@ source(asd_code("_theme.R"))   # SIFT_CUT, sift_tolerated(), sift_gql_deleteriou
 HASURA_URL <- asd_hasura_url()
 asd_hasura_secret()
 
+#' POST one read-only GraphQL query to Hasura and return the reply's `data`.
+#'
+#' Refuses anything that is not a read: the text must start with `query` or
+#' `{` and must not contain a mutation or an `insert_`, `update_` or `delete_`
+#' field. A connection error or an HTTP 502/503/504 is retried, up to
+#' `max_retries` attempts with a doubling wait; a GraphQL error stops at once.
+#' Nested objects come back flattened into dotted column names
+#' (`gene.symbol`), which the code below reads.
 gql_read <- function(query, max_retries = 5) {
   q <- trimws(query)
   if (!grepl("^(query\\b|\\{)", q))
@@ -54,7 +62,7 @@ gql_read <- function(query, max_retries = 5) {
 }
 
 # =============================================================================
-# QUERY 1 - MissenseOptimization (the new panel - neighbor rescue on missense)
+# QUERY 1 - MissenseOptimization (neighbor rescue on missense)
 # =============================================================================
 q_missense <- '
 query MissenseOptimization {
@@ -178,14 +186,24 @@ saveRDS(r_raw, file.path(INT_DIR, "RescueVariants_raw.rds"))
 # =============================================================================
 # Missense: flatten SIFT + neighbor-edit best score
 # =============================================================================
+#' The variant's own SIFT score, from one cell of the `variant_sift` list
+#' column. NA when the variant has no SIFT row.
 extract_variant_sift <- function(vs_df) {
   if (is.null(vs_df) || (is.data.frame(vs_df) && nrow(vs_df) == 0)) return(NA_real_)
   as.numeric(vs_df$quantitative_score.value[1])
 }
+#' The first row of a variant's `best_edit` data frame, or NULL if it has none.
 pick_best_edit_row <- function(be_df) {
   if (is.null(be_df) || nrow(be_df) == 0) return(NULL)
   be_df[1, , drop = FALSE]
 }
+#' One score of a variant's best neighbor edit, as a number.
+#'
+#' Without `label_re`: the first score listed. With it: the first score whose
+#' lower-cased `label` matches the pattern. The label holds the predictor's
+#' verdict (for SIFT: tolerated, deleterious, ...); the predictor's name is in
+#' `source`. NA when the variant has no best edit, the edit has no score, or
+#' no label matches.
 extract_neighbor_score <- function(be_df, label_re = NULL) {
   be <- pick_best_edit_row(be_df)
   if (is.null(be)) return(NA_real_)
@@ -198,6 +216,9 @@ extract_neighbor_score <- function(be_df, label_re = NULL) {
   }
   as.numeric(sc$value[1])
 }
+#' The `improvement` stored with the first score of a variant's best neighbor
+#' edit: the gain over the patient's amino acid, positive when the edit scores
+#' better. NA when the variant has no best edit or the edit has no score.
 extract_be_improvement <- function(be_df) {
   be <- pick_best_edit_row(be_df)
   if (is.null(be)) return(NA_real_)
@@ -260,12 +281,18 @@ write.csv(missense_df, file.path(INT_DIR, "MissenseOptimization_flat.csv"),
 # =============================================================================
 # Rescue: flatten SIFT / CADD / rescue_sift for comparison against ver-1
 # =============================================================================
+#' The value of the quantitative score called `name` ("SIFT", "CADD_phred") in
+#' one cell of the `variants_quantitative_scores` list column, or NA when it
+#' is absent.
 extract_qscore <- function(vs_df, name) {
   if (is.null(vs_df) || nrow(vs_df) == 0) return(NA_real_)
   hit <- vs_df$quantitative_score.name == name
   if (!any(hit)) return(NA_real_)
   as.numeric(vs_df$quantitative_score.value[hit][1])
 }
+#' `rescue_sift` of the variant's first Rescue guide: the SIFT score of the
+#' reference amino acid replaced by tryptophan, which is what the rescue edit
+#' leaves in place of the stop codon. NA when the variant has no such guide.
 extract_rescue_sift <- function(vg_df) {
   if (is.null(vg_df) || nrow(vg_df) == 0) return(NA_real_)
   as.numeric(vg_df$rescue_sift[1])
@@ -299,7 +326,3 @@ cat("\ncandidate pass quadrant (CADD≥25 & rescue_sift≥0.05): ", n_pass_rescu
 saveRDS(rescue_df, file.path(INT_DIR, "RescueVariants_flat.rds"))
 write.csv(rescue_df, file.path(INT_DIR, "RescueVariants_flat.csv"),
           row.names = FALSE)
-
-# =============================================================================
-# Write a Markdown summary
-# =============================================================================

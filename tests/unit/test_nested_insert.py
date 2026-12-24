@@ -21,6 +21,7 @@ UPSERT = {"constraint": "k", "update_columns": ["x"]}
 
 
 def order(plan: ni.Plan) -> list[tuple[int, str]]:
+    """Every attempt of a plan as (sequence number, table), in the order the attempts run."""
     return sorted((a.seq, t) for t, attempts in plan.attempts.items() for a in attempts)
 
 

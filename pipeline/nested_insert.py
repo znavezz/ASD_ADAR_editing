@@ -116,6 +116,7 @@ class Conflict:
 
     @classmethod
     def of(cls, raw: Mapping[str, object] | None) -> "Conflict | None":
+        """A Conflict from a mutation's `on_conflict` argument; None when there is none."""
         if raw is None:
             return None
         return cls(str(raw["constraint"]), tuple(raw["update_columns"]))  # type: ignore[arg-type]
@@ -149,6 +150,11 @@ class Plan:
 
     def add(self, table: str, scalars: dict[str, Scalar], references: dict[str, Reference],
             conflict: Conflict | None) -> int:
+        """Record one attempt on `table` and return its sequence number.
+
+        The number counts attempts across every table of the batch, starting at 1, so it also
+        says in which order Hasura would have run them.
+        """
         self.total += 1
         self.attempts.setdefault(table, []).append(
             Attempt(self.total, scalars, references, conflict)
@@ -180,6 +186,13 @@ def _ordered(table: str, rels: list[tuple[str, Relationship, Mapping[str, object
 
 def _walk(catalog: Catalog, plan: Plan, table: str, obj: Mapping[str, object],
           conflict: Conflict | None, inherited: dict[str, Reference]) -> int:
+    """Record the attempts for one nested object and return the sequence number of its own row.
+
+    Hasura's order: first the rows behind the object relationships, because this row takes its
+    foreign keys from them; then the row itself; then the rows behind the array relationships,
+    which take their key from this row. `inherited` holds the key a child takes from its
+    parent. A nested value under a name that is not a known relationship raises ValueError.
+    """
     rels = catalog.relationships.get(table, {})
     scalars: dict[str, Scalar] = {}
     objects: list[tuple[str, Relationship, Mapping[str, object]]] = []
@@ -240,6 +253,7 @@ def copy_text(value: Scalar) -> str:
 
 
 def _q(name: str) -> str:
+    """`name` as a quoted SQL identifier."""
     return '"' + name.replace('"', '""') + '"'
 
 

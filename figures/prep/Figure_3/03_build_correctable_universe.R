@@ -32,6 +32,10 @@ OUT_DIR <- asd_supp_tables_dir("Correctable")
 
 secret <- asd_hasura_secret()
 HASURA <- asd_hasura_url()
+#' POST one GraphQL query to Hasura and return the reply's `data`, with nested
+#' objects flattened into dotted column names. Stops on a GraphQL error.
+#' There is no retry and no check that the query is a read: the only queries
+#' it is given are the ones written in this script.
 gql <- function(q) {
   r <- POST(HASURA, add_headers(`x-hasura-admin-secret` = secret),
             content_type_json(),

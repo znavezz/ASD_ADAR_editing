@@ -7,12 +7,12 @@ source(file.path(root, "figures", "_paths.R"))
 #
 # DESIGN (per the collaborators, 2026-07-08):
 #   SHAPE + COLOUR both by treatment class (ver-1 pairing style):
-#     Direct Repair  → circle,   #66C2A5 (teal green)
+#     Direct Repair      → square,   #66C2A5 (teal green)
 #     Nonsense Rescue    → triangle, #ABDDA4 (light green)
-#     SIFT Optimization  → diamond,  #FEE08B (yellow)      [new for ver-2]
-#     Untreatable        → square,   grey55
+#     SIFT Optimization  → diamond,  #FEE08B (yellow)
+#     Untreatable        → circle,   grey85
 #   HEIGHT = CADD PHRED score
-#   DOMAINS = alternating stripes using project palette (blue / orange)
+#   DOMAINS = uniform grey25 stripes, alpha 0.6
 # =============================================================================
 
 suppressPackageStartupMessages({
@@ -74,6 +74,15 @@ cat("counts by shape × colour:\n")
 print(table(df$consequence_simple, df$treat_class))
 
 # --- UniProt fetch ---------------------------------------------------------
+#' Fetch a human gene's reviewed UniProt entry: its length and its domains.
+#'
+#' Searches UniProt by exact gene name (organism 9606, reviewed entries only)
+#' and reads the first result. Returns `list(domain_df, p_length)`.
+#' `domain_df` has one row per feature of type Domain, Region, Zinc finger,
+#' Motif or Repeat: `domain_name` (the feature's description, or its type when
+#' it has none, without the word "domain"), and `start` and `end` in amino
+#' acids. `p_length` is the length of the sequence. Needs network access, and
+#' this script asks on every run: it keeps no cache.
 fetch_uniprot <- function(gene_symbol) {
   url <- modify_url("https://rest.uniprot.org/uniprotkb/search",
                     query = list(
@@ -127,7 +136,6 @@ treat_colors <- c(
   "Untreatable"       = "grey85"   # light grey to match Panel B fill (grey90)
 )
 # Shape by TREATMENT CLASS (paired with colour - ver-1 style).
-# Note: Direct Repair AND Untreatable both use circle now (per the collaborators, 2026-07-08).
 treat_shapes <- c(
   "Direct Repair"     = 22,   # filled square
   "Nonsense Rescue"   = 24,   # filled triangle
@@ -158,7 +166,7 @@ p <- ggplot() +
   annotate("rect", xmin = 0, xmax = up$p_length,
            ymin = y_track_bottom, ymax = y_track_top,
            fill = "gray97", colour = "gray70", linewidth = 0.3) +
-  # domain stripes - all grey25, alpha 0.6 (ymin/ymax now live in `domains`)
+  # domain stripes - all grey25, alpha 0.6 (ymin/ymax live in `domains`)
   geom_rect(data = domains,
             aes(xmin = xmin, xmax = xmax,
                 ymin = ymin,   ymax = ymax),

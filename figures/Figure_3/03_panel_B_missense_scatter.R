@@ -10,7 +10,7 @@ source(file.path(root, "figures", "_paths.R"))
 # Log10 on BOTH axes with a small pseudo-log floor for x = 0 rows.
 # Style copied from ver-1 Figure 2 (no marginals): ocean-teal pass points,
 # grey "other" points, dashed 0.05 threshold cross-hairs, quadrant n(%),
-# arrow strips ("more severe" bottom, "less deleterious" left).
+# arrow strips ("deleterious" bottom, "tolerated" left).
 # =============================================================================
 
 suppressPackageStartupMessages({
@@ -58,6 +58,10 @@ qd <- paneldata %>%
   count(qx, qy, name = "n") %>%
   mutate(pct = 100 * n / sum(n),
          lbl = sprintf("%s\n(%.1f%%)", format(n, big.mark = ","), pct))
+#' The label of one quadrant, its count over its share ("n", then "(pct%)"),
+#' read from `qd`; a zero label when the quadrant is empty. `qx` is the
+#' variant's side of the SIFT boundary and `qy` the post-edit side: "lo" is
+#' deleterious, "hi" is tolerated.
 get_lbl <- function(qx, qy) {
   v <- qd$lbl[qd$qx == qx & qd$qy == qy]
   if (length(v) == 0) "0\n(0.0%)" else v
@@ -66,8 +70,8 @@ get_lbl <- function(qx, qy) {
 # Anchor positions in original (non-transformed) coords.  Because pseudo-log
 # is symmetric around 0, we can place labels close to 0 on the variant side.
 x_lo <- 0.005     # inside deleterious column (variant_sift < 0.05)
-x_hi <- 0.30      # inside "tolerated" column (unused - all variants < 0.05)
-y_lo <- 0.005     # below post_sift = 0.05  (unused - all >= 0.05)
+x_hi <- 0.30      # inside "tolerated" column (variant_sift >= 0.05)
+y_lo <- 0.005     # below post_sift = 0.05
 y_hi <- 0.30      # above 0.05
 
 # --- Main scatter -----------------------------------------------------------

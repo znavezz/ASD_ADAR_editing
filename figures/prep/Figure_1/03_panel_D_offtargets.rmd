@@ -77,6 +77,13 @@ HASURA_URL    <- if (nzchar(params$hasura_url)) params$hasura_url else asd_hasur
 HASURA_SECRET <- Sys.getenv("HASURA_ADMIN_SECRET")
 stopifnot(nchar(HASURA_SECRET) > 0)
 
+#' POST one read-only GraphQL query to Hasura and return the reply's `data`.
+#'
+#' Refuses a query that does not start with `query` or `{`, or that contains
+#' "mutation", "insert_", "update_" or "delete_" anywhere. A connection error
+#' or an HTTP 502/503/504 is retried, up to `max_retries` attempts with a
+#' doubling wait; a GraphQL error stops at once. Nested objects come back
+#' flattened into dotted column names (`gene.symbol`).
 gql_read <- function(query, variables = NULL, max_retries = 5) {
   q <- trimws(query)
   if (!grepl("^(query\\b|\\{)", q))
@@ -167,6 +174,8 @@ if (!params$regenerate && have_cache) {
   cat("variants pulled:", nrow(variants_raw), "\n")
 
   # Flatten: one row per variant with dna_hits / rna_hits / bystanders + consequence
+  #' One consequence per variant, by precedence: Nonsense when it has
+  #' StopGained, else Splice, else Missense. NA when it has none of the three.
   pick_consequence <- function(cons_df) {
     if (is.null(cons_df) || nrow(cons_df) == 0) return(NA_character_)
     nms <- cons_df$consequence.name
@@ -175,6 +184,9 @@ if (!params$regenerate && have_cache) {
     if ("Missense"   %in% nms) return("Missense")
     NA_character_
   }
+  #' The integer in column `field` of the variant's first guide of type
+  #' `target_type` ("pre_mRNA" or "mature_mRNA"), or NA when the variant has
+  #' no guide of that type.
   pick_guide_field <- function(guides_df, target_type, field) {
     if (is.null(guides_df) || nrow(guides_df) == 0) return(NA_integer_)
     m <- guides_df[guides_df$guide.type == target_type, , drop = FALSE]
@@ -199,6 +211,9 @@ if (!params$regenerate && have_cache) {
                                          target_type = "pre_mRNA",   field = "guide.hits_85")
   variants_long$rna_hits_85    <- vapply(variants_raw$variants_guides, pick_guide_field, integer(1),
                                          target_type = "mature_mRNA", field = "guide.hits_85")
+  #' The bystander count in column `col` of the variant's first guide of type
+  #' `target_type`, or NA when it has no such guide. The same lookup as
+  #' `pick_guide_field()`.
   pick_bystander <- function(g, target_type, col) {
     if (is.null(g) || nrow(g) == 0) return(NA_integer_)
     m <- g[g$guide.type == target_type, , drop = FALSE]
@@ -227,6 +242,8 @@ cat("RNA guide coverage:", sum(!is.na(variants_long$rna_hits_95)), "/", nrow(var
 # Bin off-targets and build long table
 
 ```{r bin_and_pivot}
+#' Turn counts into bin labels: the count itself as text, and `top` or more as
+#' "<top>+" ("5+" by default). NA stays NA.
 bin_count <- function(x, top = 5L) {
   ifelse(is.na(x), NA_character_,
          ifelse(x >= top, paste0(top, "+"), as.character(x)))
@@ -411,6 +428,11 @@ No consequence stacking, no fill legend - the x-axis labels are the legend.
 Patterns for consequence will be layered on later.
 
 ```{r panel_dna_gradient, fig.width=params$width, fig.height=params$height}
+#' A bar chart with one bar per bin, filled from `bin_gradient` with no
+#' legend, and the count printed above each bar. `totals` holds the bin factor
+#' in the column named by `x_var` and the counts in `Total`. `x_lab` is the
+#' axis title, `tag_label` the panel letter and `subtitle_text` the subtitle
+#' (NULL for none). Returns the ggplot.
 make_gradient_panel <- function(totals, x_var, x_lab, tag_label, subtitle_text) {
   ggplot(totals, aes(x = .data[[x_var]], y = Total, fill = .data[[x_var]])) +
     geom_col(width = 0.6, colour = "black", linewidth = 0.4) +

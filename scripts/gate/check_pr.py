@@ -80,14 +80,21 @@ _STATUS = re.compile(r"\*\*Status:\*\*\s*([^·\n]+)")
 
 
 def _under(path: str, prefixes: tuple[str, ...]) -> bool:
+    """True when the path equals one of `prefixes`, or lies under one that ends in a slash."""
     return any(path.startswith(p) if p.endswith("/") else path == p for p in prefixes)
 
 
 def is_values(path: str) -> bool:
+    """True when the path is part of the frozen record of what the manuscript reports."""
     return _under(path, VALUES_PATHS)
 
 
 def is_gate(path: str) -> bool:
+    """True when the path is one of the checks themselves.
+
+    A path that is both under GATE_PATHS and a frozen value (the oracle files under
+    tests/golden/) counts as a value, not as a check.
+    """
     return _under(path, GATE_PATHS) and not is_values(path)
 
 
@@ -157,6 +164,7 @@ def parse_query_file(text: str) -> dict[str, str]:
 
 
 def _changed_keys(base: dict[str, object], head: dict[str, object]) -> list[str]:
+    """Keys whose value differs between the two dicts, sorted; added and removed keys count."""
     return sorted(k for k in set(base) | set(head) if base.get(k) != head.get(k))
 
 
@@ -166,6 +174,7 @@ def _digits(text: str) -> str:
 
 
 def _accepted(decision: str) -> bool:
+    """True when the decision record's `**Status:**` field begins with "accepted"."""
     m = _STATUS.search(decision)
     return bool(m) and m.group(1).strip().lower().startswith("accepted")
 
@@ -243,11 +252,14 @@ def _git(*args: str) -> str:
 
 
 def _show(sha: str, path: str) -> str:
+    """The content of a file at a commit, or an empty string when the commit has no such file."""
     r = subprocess.run(["git", "show", f"{sha}:{path}"], capture_output=True, text=True)
     return r.stdout if r.returncode == 0 else ""
 
 
 def _name_status(spec: str) -> list[tuple[str, list[str]]]:
+    """The rows of `git diff --name-status -M` as (status, paths). A rename carries two
+    paths, the old one and the new one."""
     rows = []
     for line in _git("diff", "--name-status", "-M", spec).splitlines():
         status, *paths = line.split("\t")
@@ -282,6 +294,12 @@ def same_rebuild_inputs(old: str, new: str) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run one of the two commands and return the exit status.
+
+    `check` prints every reason the pull request is rejected and returns 0 when there is none.
+    `same-rebuild-inputs` prints every path that differs between the two commits and that a
+    rebuild's verdict depends on, and returns 0 when there is none.
+    """
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="mode", required=True)
     check = sub.add_parser("check", help="judge a pull request")

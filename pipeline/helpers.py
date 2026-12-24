@@ -95,10 +95,12 @@ def parse_info_column(df: pd.DataFrame, col_to_expand: str="INFO") -> pd.DataFra
         print(f"⚠️  Column '{col_to_expand}' not found")
         return df
     
-    # CRITICAL FIX: Reset index before concatenation
+    # Reset the index before concatenation: concat(axis=1) aligns rows on it
     df_reset = df.reset_index(drop=True)
     
     def create_info_dict(info_str: str) -> dict:
+        """One `KEY=VALUE;KEY=VALUE` string as a dict. Items without `=` are dropped, and a
+        missing value or `.` gives an empty dict."""
         if pd.isna(info_str) or info_str == '.':
             return {}
         return {k: v for k, v in 
@@ -123,6 +125,8 @@ def check_columns(df: pd.DataFrame, columns: list[str]) -> None:
         raise ValueError(f"Missing columns: {', '.join(missing)}")
     
 def _get_fasta_for_thread(fasta_path: str) -> Fasta:
+    """The calling thread's own handle on the FASTA, opened on first use and kept for later
+    lookups (pyfaidx objects are not thread-safe)."""
     fa: Optional[Fasta] = getattr(_thread_local, "fasta", None)
     if fa is None or getattr(_thread_local, "fasta_path", None) != fasta_path:
         # Open read-only; pyfaidx handles its own indexing if .fai exists
@@ -131,6 +135,8 @@ def _get_fasta_for_thread(fasta_path: str) -> Fasta:
     return _thread_local.fasta
 
 def _lookup_one(fasta_path: str, genome_version: str, chrom: str, pos: int, ref: str) -> str:
+    """The genome's bases at 1-based `pos`, as many as `ref` is long, in upper case.
+    `genome_version` is not used."""
     fa = _get_fasta_for_thread(fasta_path)
     seq = fa[chrom][pos - 1 : pos - 1 + len(ref)].seq.upper()
     return seq
@@ -737,6 +743,12 @@ def normalize_missing(
 
 
 def gql(query: str, variables: dict) -> dict:
+    """Run one GraphQL operation against Hasura and return its `data`.
+
+    HASURA_URL and HASURA_ADMIN_SECRET are read from the environment at every call. A 502,
+    503 or 504 is retried, up to five attempts with a pause that doubles from half a second.
+    Any other HTTP status, or a reply that carries GraphQL errors, raises RuntimeError at once.
+    """
     hasura_url = str(os.environ.get("HASURA_URL"))
     hasura_admin_secret = str(os.environ.get("HASURA_ADMIN_SECRET"))
     headers = {"x-hasura-admin-secret": hasura_admin_secret}

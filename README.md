@@ -50,9 +50,10 @@ python scripts/verify_counts.py verify
 ```
 
 This re-runs every annotated count and fails loudly if any disagrees with the committed
-baseline: 18 values belonging to the numbers the manuscript reports, and 24 more that support
-them, across 15 operations. It never updates the baseline as a side effect; re-baselining is a separate,
-explicit command.
+baseline: 48 values across 18 operations. 25 belong to the twelve operations behind numbers the
+manuscript reports, 21 to the three allele-frequency distributions, and 2 to three operations
+that support them (one of which takes variables and records none). It never updates the
+baseline as a side effect; re-baselining is a separate, explicit command.
 
 The counts it checks are the paper's funnel and its three editing classes:
 
@@ -109,6 +110,7 @@ one's release, checksum and source):
 
 | | size |
 |---|---|
+| CADD v1.7 GRCh37, whole-genome SNV scores (read with `tabix`) | **85 GB** |
 | Ensembl VEP cache, `113_GRCh37` | **43 GB** |
 | UCSC hg19 reference FASTA | 3.0 GB |
 | GTEx v10 (TPM matrix + annotations) | 2.2 GB |
@@ -118,8 +120,8 @@ one's release, checksum and source):
 | Ensembl GRCh37.87 GTF | 41 MB |
 | SFARI gene scores | 136 KB |
 
-**Software**: Docker (for PostgreSQL, Hasura and VEP), BLAT on `$PATH`, and the conda
-environment in `environment.yml`. No score comes from the network: CADD is read from the
+**Software**: Docker (for PostgreSQL, Hasura and VEP), BLAT and `tabix` on `$PATH`, and the
+conda environment in `environment.yml`. No score comes from the network: CADD is read from the
 local file and every SIFT from the pinned VEP image (docs/decisions/0021). Network access is
 still required, by one check in phase 2 that asks the Ensembl REST service about variants
 without a SIFT score: it stores nothing, but the phase stops if the service cannot be reached.
@@ -151,8 +153,9 @@ It is restartable, which matters: `--start_from db` and `--start_from guides` sk
 stages, and a run interrupted in phase 3 does not cost the phase 2 hours again.
 
 **Memory.** `BLAT_WORKERS` controls how many `blat` processes run at once in phase 3, and
-each loads the 3.0 GB genome into its own memory. The default of 64 needs ~190 GB and will be
-killed on a smaller or busier machine; lower it to suit what is free.
+each loads the genome into its own memory: about 5 GB per process, measured. There is no
+default; the environment file sets it (the template says 4). 48 workers need about 245 GB and
+will be killed on a smaller or busier machine, so set it to suit what is free.
 
 ## Where the database runs
 
@@ -174,7 +177,7 @@ November 2026 (`docs/decisions/0006`).
 ## Choosing which database a run writes to
 
 `scripts/run_pipeline.py` and `reset_db.sh` both write, and both take `--env-file`
-(default `.env`, or `$ASD_ENV_FILE`). The env file names the target database, so a
+(default `.env.test`, or `$ASD_ENV_FILE`). The env file names the target database, so a
 verification run can be pointed at a scratch stack without editing any source:
 
 Both default to `.env.test`, the scratch stack, because both destroy or overwrite
