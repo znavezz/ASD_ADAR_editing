@@ -15,14 +15,27 @@ CONTEXT=paper-gate/rebuild
 cd "$CODE"
 repo=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 state_of() { gh api "repos/$repo/commits/$1/statuses" --jq "[.[] | select(.context == \"$CONTEXT\")][0].state // \"\""; }
+# The head branch of every open pull request whose head commit is SHA. A pull request stacked on
+# that commit contains it too, and its guard is not the one a status on SHA concerns.
+heads_at() {   # SHA
+  gh pr list --state open --limit 200 --json headRefName,headRefOid 2> /dev/null \
+    | "$VERIFY_PYTHON" -c 'import json, sys
+for pull in json.load(sys.stdin):
+    if pull["headRefOid"] == sys.argv[1]:
+        print(pull["headRefName"])' "$1" 2> /dev/null || true
+}
 post() {   # SHA DESCRIPTION
   gh api -X POST "repos/$repo/statuses/$1" -f state=success -f context="$CONTEXT" -f description="${2:0:140}" > /dev/null
   echo "posted $CONTEXT = success on ${1:0:7}: $2"
-  local branch run
-  branch=$(gh pr list --state open --search "$1" --json headRefName -q '.[0].headRefName' 2>/dev/null || true)
-  run=$([[ -n "$branch" ]] && gh run list --workflow paper-gate-guard.yml --branch "$branch" --limit 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
-  if [[ -n "$run" ]] && gh run rerun "$run" > /dev/null 2>&1; then echo "guard check re-run requested for $branch"
-  else echo "now re-run the guard check from the pull request page"; fi
+  local branch run found=0
+  while read -r branch; do
+    [[ -n "$branch" ]] || continue
+    found=1
+    run=$(gh run list --workflow paper-gate-guard.yml --branch "$branch" --limit 1 --json databaseId -q '.[0].databaseId' 2> /dev/null || true)
+    if [[ -n "$run" ]] && gh run rerun "$run" > /dev/null 2>&1; then echo "guard check re-run requested for $branch"
+    else echo "now re-run the guard check of $branch from its pull request page"; fi
+  done < <(heads_at "$1")
+  (( found )) || echo "no open pull request has ${1:0:7} as its head, so no guard check was re-run"
 }
 
 if [[ "${1:-}" == --same-as ]]; then
