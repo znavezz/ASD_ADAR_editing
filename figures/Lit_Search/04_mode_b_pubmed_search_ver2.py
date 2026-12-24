@@ -33,12 +33,14 @@ if not NCBI_EMAIL:
     raise SystemExit("set NCBI_EMAIL to a contact address before querying PubMed")
 
 VER1 = Path(os.environ["ASD_SOURCE"]) / "ver1"
-VER2 = Path(os.environ["ASD_SOURCE"])
+# ASD_SOURCE is the recovered tree of the earlier search (Archive/source): read only.
+# ASD_PAPER_WORK is the work tree, where this search writes (the figure tree's default is Work/).
+WORK = Path(os.environ["ASD_PAPER_WORK"])
 
 TRIAGE_DIR    = VER1 / "Results_Plots_Tables/Lit_Search/Correctable/by_variant"
 V1_CAND_CSV   = VER1 / "Results_Plots_Tables/Lit_Search/Correctable/ModeB_candidate_pmids.csv"
-OUT_DIR       = VER2 / "Results_Plots_Tables/Lit_Search/mode_b_ver2"
-RAW_DIR       = VER2 / "Intermediate_tables/Lit_Search"
+OUT_DIR       = WORK / "Lit_Search/mode_b_ver2"
+RAW_DIR       = WORK / "Lit_Search"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 RAW_DIR.mkdir(parents=True, exist_ok=True)
 

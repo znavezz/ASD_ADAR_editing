@@ -27,14 +27,16 @@ NCBI_EMAIL = os.environ.get("NCBI_EMAIL", "")
 if not NCBI_EMAIL:
     raise SystemExit("set NCBI_EMAIL to a contact address before querying PubMed")
 
-VER1 = Path(os.environ["ASD_SOURCE"]) / "ver1"
-VER2 = Path(os.environ["ASD_SOURCE"])
+# Everything here is read from and written to the work tree (ASD_PAPER_WORK; the figure tree's
+# default is Work/): the candidates of 04_mode_b_pubmed_search_ver2.py, the queue of
+# 01_build_lit_queue_top20.R, and this script's prompts, index and text cache.
+WORK = Path(os.environ["ASD_PAPER_WORK"])
 
-CAND_CSV    = VER2 / "Results_Plots_Tables/Lit_Search/mode_b_ver2/ModeB_candidate_pmids_ver2.csv"
-QUEUE_CSV   = VER2 / "Intermediate_tables/Lit_Search/queue_top20_treatable.csv"
-PROMPTS_DIR = VER2 / "Intermediate_tables/Lit_Search/mode_b_ver2/prompts"
-INDEX_CSV   = VER2 / "Intermediate_tables/Lit_Search/mode_b_ver2/audit_index.csv"
-TEXT_CACHE  = VER2 / "Intermediate_tables/Lit_Search/text_cache"
+CAND_CSV    = WORK / "Lit_Search/mode_b_ver2/ModeB_candidate_pmids_ver2.csv"
+QUEUE_CSV   = WORK / "Intermediate_tables/panels/queue_top20_treatable.csv"
+PROMPTS_DIR = WORK / "Lit_Search/mode_b_ver2/prompts"
+INDEX_CSV   = WORK / "Lit_Search/mode_b_ver2/audit_index.csv"
+TEXT_CACHE  = WORK / "Lit_Search/text_cache"
 
 PROMPTS_DIR.mkdir(parents=True, exist_ok=True)
 INDEX_CSV.parent.mkdir(parents=True, exist_ok=True)

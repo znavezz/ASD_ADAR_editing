@@ -46,7 +46,7 @@ message("REGEN          : ", REGEN, "\n")
 #' Run one R script, named by its path under figures/, in its own Rscript process.
 run_r <- function(rel) {
   message("\n=== ", rel)
-  status <- system2("Rscript", file.path(SRC, rel), stdout = "", stderr = "")
+  status <- system2("Rscript", shQuote(file.path(SRC, rel)), stdout = "", stderr = "")
   if (status != 0) {
     stop(rel, " failed (exit status ", status, "). The build stops here.", call. = FALSE)
   }

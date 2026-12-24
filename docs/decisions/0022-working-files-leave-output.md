@@ -159,6 +159,10 @@ After the merge, in the order above, in the main checkout:
 
 So `Work/` cannot be cleared wholesale. Both are open (issues 53 and 54).
 
+*Since closed (2026-12-24, decision 0024):* the gnomAD figure reads the oracle's pinned counts
+and the lollipop figures a tracked table of domains, so neither file is read any more and
+`Work/` can be emptied at any time.
+
 ## Cost
 
 - The pull request touches the checks themselves and the frozen record, so it carries both of

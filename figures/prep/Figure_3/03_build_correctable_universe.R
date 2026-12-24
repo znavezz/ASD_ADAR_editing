@@ -181,7 +181,7 @@ print(correctable %>% count(sfari_gene_score))
 
 # --- 5. Save ----------------------------------------------------------------
 csv_path <- file.path(OUT_DIR, "Variants_correctable_2502.csv")
-rds_path <- file.path(OUT_DIR, "Variants_correctable_2502.rds")
+rds_path <- file.path(asd_intermediate_dir(), "Variants_correctable_2502.rds")   # a cache, not a table
 write.csv(correctable, csv_path, row.names = FALSE)
 saveRDS(correctable, rds_path)
 cat("\nWrote:\n  ", csv_path, "\n  ", rds_path, "\n", sep = "")

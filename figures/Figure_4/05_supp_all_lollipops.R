@@ -19,7 +19,7 @@ source(file.path(root, "figures", "_paths.R"))
 # =============================================================================
 
 suppressPackageStartupMessages({
-  library(httr); library(jsonlite); library(dplyr); library(tidyr)
+  library(dplyr); library(tidyr)
   library(ggplot2); library(ggrepel); library(patchwork)
   library(stringr); library(scales); library(cowplot)
 })
@@ -36,12 +36,12 @@ INT_DIR <- asd_intermediate_dir()
 INT_MO   <- asd_intermediate_dir()
 OUT_MAIN <- asd_panels_dir()
 OUT_COMP <- asd_manuscript_dir()
-UP_CACHE <- file.path(INT_DIR, "uniprot_cache_ver2.rds")
 dir.create(INT_DIR,  showWarnings = FALSE, recursive = TRUE)
 dir.create(OUT_MAIN, showWarnings = FALSE, recursive = TRUE)
 dir.create(OUT_COMP, showWarnings = FALSE, recursive = TRUE)
 
 source(asd_code("_theme.R"))
+source(asd_code("Figure_4", "_uniprot.R"))   # uniprot_domains()
 
 # --- Data + classification (once) ------------------------------------------
 df_cds        <- readRDS(asd_db_snapshot("df_cds.rds"))
@@ -54,50 +54,8 @@ top_genes_tbl <- readRDS(asd_panel("top_genes.rds",
 top_genes     <- top_genes_tbl$gene_symbol
 cat("Genes to plot:", length(top_genes), "\n")
 
-# --- UniProt fetch cache ---------------------------------------------------
-#' Fetch a human gene's reviewed UniProt entry: its length and its domains.
-#'
-#' Searches UniProt by exact gene name (organism 9606, reviewed entries only)
-#' and reads the first result. Returns `list(domain_df, p_length)`.
-#' `domain_df` has one row per feature of type Domain, Region, Zinc finger,
-#' Motif or Repeat: `domain_name` (the feature's description, or its type when
-#' it has none, without the word "domain"), and `start` and `end` in amino
-#' acids. `p_length` is the length of the sequence. Needs network access; the
-#' loop below calls it only for genes missing from the cache.
-fetch_uniprot <- function(gene_symbol) {
-  url <- modify_url("https://rest.uniprot.org/uniprotkb/search",
-                    query = list(
-                      query = paste0("gene_exact:", gene_symbol,
-                                     " AND organism_id:9606 AND reviewed:true"),
-                      format = "json"))
-  resp <- GET(url, timeout(30))
-  parsed <- fromJSON(content(resp, "text", encoding = "UTF-8"), flatten = FALSE)
-  features <- parsed$results$features[[1]]
-  p_length <- as.integer(parsed$results$sequence$length[1])
-  domain_df <- features %>%
-    filter(type %in% c("Domain", "Region", "Zinc finger", "Motif", "Repeat")) %>%
-    mutate(domain_name = ifelse(!is.na(description) & description != "",
-                                description, type),
-           start = as.numeric(location$start$value),
-           end   = as.numeric(location$end$value)) %>%
-    select(domain_name, start, end)
-  domain_df$domain_name <- gsub(" domain", "", domain_df$domain_name, ignore.case = TRUE)
-  list(domain_df = domain_df, p_length = p_length)
-}
-
-up_cache <- if (file.exists(UP_CACHE)) readRDS(UP_CACHE) else list()
-for (g in top_genes) {
-  if (is.null(up_cache[[g]])) {
-    cat("  fetching UniProt:", g, "\n")
-    up_cache[[g]] <- tryCatch(fetch_uniprot(g),
-                              error = function(e) {
-                                cat("    error:", conditionMessage(e), "\n")
-                                NULL
-                              })
-    Sys.sleep(0.5)   # be nice to UniProt
-  }
-}
-saveRDS(up_cache, UP_CACHE)
+# --- Protein length and domains, from the pinned table ----------------------
+up_cache <- uniprot_domains(top_genes)
 
 # --- Aesthetic scales ------------------------------------------------------
 treat_colors <- c(
@@ -116,7 +74,7 @@ treat_shapes <- c(
 # --- Plot builder ----------------------------------------------------------
 #' One gene's lollipop panel as a ggplot, or NULL when there is nothing to draw.
 #'
-#' `up_entry` is that gene's `fetch_uniprot()` result. Every variant of the
+#' `up_entry` is that gene's entry from `uniprot_domains()`. Every variant of the
 #' gene in `df_cds` that has a protein position and a CADD score, and whose
 #' first consequence is Missense, Splice or Nonsense, becomes a stem at its
 #' amino-acid position, as tall as its CADD PHRED. The point's shape and fill
@@ -237,6 +195,12 @@ for (g in top_genes) {
   cat("ok\n")
 }
 cat("\nBuilt", length(panels), "panels.\n")
+# Figure S1 shows every one of these genes. Without this a gene that gave no panel would
+# leave the figure short, and nothing would say so.
+if (length(panels) != length(top_genes)) {
+  stop("Figure S1 needs a panel for each of its ", length(top_genes), " genes. Missing: ",
+       paste(setdiff(top_genes, names(panels)), collapse = ", "), call. = FALSE)
+}
 
 # --- Build shared legend: shape / colour chips only ------------------------
 #' The shared legend as its own ggplot: the four treatment classes in one row,

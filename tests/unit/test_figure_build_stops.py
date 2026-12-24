@@ -63,7 +63,9 @@ needs_r = pytest.mark.skipif(not _r_can_knit(), reason="needs R with knitr and r
 
 def _build(tmp_path: Path, failing: int | None = None, how: str = "error") -> tuple[subprocess.CompletedProcess, list[str]]:
     """Run the driver on a tree of stand-ins. Returns the run and the lines the stand-ins logged."""
-    figures = tmp_path / "root" / "figures"
+    # A space in the checkout's path: every R step used to fail on it, its path unquoted.
+    root = tmp_path / "check out"
+    figures = root / "figures"
     figures.mkdir(parents=True)
     shutil.copy(ROOT / "figures" / "_paths.R", figures / "_paths.R")
     for index, (kind, rel) in enumerate(STEPS):
@@ -77,7 +79,7 @@ def _build(tmp_path: Path, failing: int | None = None, how: str = "error") -> tu
             path.write_text(LOG.format(line=rel) + "\n" + failure + "\n")
     (tmp_path / "work").mkdir()
     env = {k: v for k, v in os.environ.items() if not k.startswith("ASD_")}
-    env.update(ASD_PAPER_ROOT=str(tmp_path / "root"), ASD_PAPER_OUT=str(tmp_path / "out"),
+    env.update(ASD_PAPER_ROOT=str(root), ASD_PAPER_OUT=str(tmp_path / "out"),
                ASD_PAPER_WORK=str(tmp_path / "work"))
     run = subprocess.run([shutil.which("Rscript"), str(DRIVER)], capture_output=True, text=True,
                          env=env, timeout=600, cwd=tmp_path)

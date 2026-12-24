@@ -37,9 +37,7 @@ Three directories hold what is generated or kept, and none is tracked
 | `Work/` | what a run writes on the way there: the pipeline's working files (`WORK_DIR` in the environment file) and the figures' snapshot, caches and single panels |
 | `Archive/` | what earlier runs left and nothing regenerates: the baseline of the first figures, the superseded tables |
 
-`Work/` is not all disposable: it also holds one file no script writes, the input of the
-gnomAD figure, and one written from a live service's answers, the UniProt cache behind
-Figure S1.
+`Work/` is disposable: every file in it is written again by a run or by the figure build.
 
 ## Reproducing the published numbers
 

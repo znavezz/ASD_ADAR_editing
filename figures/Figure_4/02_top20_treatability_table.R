@@ -8,10 +8,8 @@ source(file.path(root, "figures", "_paths.R"))
 # =============================================================================
 suppressPackageStartupMessages({ library(dplyr); library(tidyr) })
 
-VER2    <- asd_source()
 INT_DIR <- asd_intermediate_dir()
-NOTES   <- file.path(VER2, "Notes")
-dir.create(NOTES, showWarnings = FALSE, recursive = TRUE)
+NOTES   <- asd_work_dir("Notes")   # a working note, not a deliverable and not part of the archive
 
 gene_data <- readRDS(file.path(INT_DIR, "Figure_3_treatability_bar_plotdata_ver2.rds"))
 
@@ -19,23 +17,23 @@ wide <- gene_data %>%
   select(gene_symbol, total = total_variants, status, n) %>%
   mutate(status = as.character(status)) %>%
   pivot_wider(names_from = status, values_from = n, values_fill = 0) %>%
-  mutate(across(any_of(c("G>A Direct Repair", "Nonsense Rescue",
+  mutate(across(any_of(c("Direct Repair", "Nonsense Rescue",
                          "SIFT Optimization", "Untreatable")),
                 as.integer)) %>%
   transmute(
     Gene   = gene_symbol,
     Total  = total,
-    `G>A`  = `G>A Direct Repair`,
-    `G>A_pct`   = sprintf("%.1f%%", 100 * `G>A Direct Repair` / total),
+    `G>A`  = `Direct Repair`,
+    `G>A_pct`   = sprintf("%.1f%%", 100 * `Direct Repair` / total),
     Nonsense    = `Nonsense Rescue`,
     Nonsense_pct= sprintf("%.1f%%", 100 * `Nonsense Rescue`   / total),
     SIFT        = `SIFT Optimization`,
     SIFT_pct    = sprintf("%.1f%%", 100 * `SIFT Optimization` / total),
     Untreatable = `Untreatable`,
     Untreatable_pct = sprintf("%.1f%%", 100 * Untreatable      / total),
-    Any_Treatable   = `G>A Direct Repair` + `Nonsense Rescue` + `SIFT Optimization`,
+    Any_Treatable   = `Direct Repair` + `Nonsense Rescue` + `SIFT Optimization`,
     Any_Treatable_pct = sprintf("%.1f%%",
-                                100 * (`G>A Direct Repair` + `Nonsense Rescue`
+                                100 * (`Direct Repair` + `Nonsense Rescue`
                                        + `SIFT Optimization`) / total)
   ) %>%
   arrange(desc(Total))

@@ -43,7 +43,11 @@ treat_colors <- c(
 # so resolving it to the recovered copy would make the rebuild unreachable.
 nonsense_ids_rds <- file.path(asd_intermediate_dir(), "nonsense_rescue_894_ids.rds")
 
-if (file.exists(nonsense_ids_rds)) {
+# Reused only when the build is told to reuse (REGEN=0), like the notebooks' caches. It used to
+# be reused whenever the file existed, so a regeneration over a populated work tree kept the
+# ids of an earlier run.
+REGEN <- toupper(Sys.getenv("REGEN", "TRUE")) %in% c("TRUE", "1", "YES")
+if (file.exists(nonsense_ids_rds) && !REGEN) {
   ids_nonsense <- readRDS(nonsense_ids_rds)
   cat("reused cached Nonsense-Rescue IDs:", length(ids_nonsense), "\n")
 } else {

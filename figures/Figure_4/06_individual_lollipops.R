@@ -7,7 +7,7 @@ source(file.path(root, "figures", "_paths.R"))
 # Same visual style as the Fig 3C CHD8 / ANK2 panels - full-size fonts,
 # 14 × 6 in canvas, one PDF + PNG + RDS per gene.
 #
-# Reuses the UniProt cache written by 05_supp_all_lollipops.R.
+# Reads the protein domains from the pinned table, like 05_supp_all_lollipops.R.
 # =============================================================================
 
 suppressPackageStartupMessages({
@@ -26,10 +26,10 @@ VER2     <- asd_source()
 INT_F3   <- asd_intermediate_dir()
 INT_MO   <- asd_intermediate_dir()
 OUT_DIR <- asd_work_dir("Figures_build", "lollipops_individual")   # single panels, like the others
-UP_CACHE <- file.path(INT_F3, "uniprot_cache_ver2.rds")
 dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)
 
 source(asd_code("_theme.R"))
+source(asd_code("Figure_4", "_uniprot.R"))   # uniprot_domains()
 
 # --- Data + classification -------------------------------------------------
 df_cds       <- readRDS(asd_db_snapshot("df_cds.rds"))
@@ -38,8 +38,7 @@ ids_siftopt  <- as.integer(readRDS(file.path(INT_MO,
                                              "MissenseOptimization_raw.rds"))$id)
 top_genes    <- readRDS(file.path(VER1, "Intermediate_tables/Figure_3/top_genes.rds"))$gene_symbol
 
-stopifnot(file.exists(UP_CACHE))
-up_cache <- readRDS(UP_CACHE)
+up_cache <- uniprot_domains(top_genes)
 
 # --- Aesthetic scales (identical to Panel C) -------------------------------
 treat_colors <- c(
@@ -58,7 +57,7 @@ treat_shapes <- c(
 # --- Plot builder (CHD8/ANK2 sizing) ---------------------------------------
 #' One gene's lollipop panel as a ggplot, or NULL when there is nothing to draw.
 #'
-#' `up_entry` is that gene's entry in the UniProt cache:
+#' `up_entry` is that gene's entry from `uniprot_domains()`:
 #' `list(domain_df, p_length)`. Every variant of the gene in `df_cds` that has
 #' a protein position and a CADD score, and whose first consequence is
 #' Missense, Splice or Nonsense, becomes a stem at its amino-acid position, as

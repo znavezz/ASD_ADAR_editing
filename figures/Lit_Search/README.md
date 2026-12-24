@@ -57,3 +57,9 @@ matcher is the gate that decides membership.
 They are not part of `run_all_figures.R`: the retrieval step is not reproducible, so it is not
 wired into a command that claims to rebuild the paper. The evidence they produced is committed
 here instead.
+
+The three scripts of the second search (04 to 06) read the earlier search from `ASD_SOURCE`,
+the recovered tree (`Archive/source`, read only), and write everything of their own under
+`ASD_PAPER_WORK`, the work tree, in `Lit_Search/`. Set both before running them. Their paths
+were changed when the working files left `Output/` (docs/decisions/0024) and the scripts have
+not been run since: they query PubMed and a language model.

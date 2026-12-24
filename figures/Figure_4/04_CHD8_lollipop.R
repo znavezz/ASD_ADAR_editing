@@ -16,7 +16,7 @@ source(file.path(root, "figures", "_paths.R"))
 # =============================================================================
 
 suppressPackageStartupMessages({
-  library(httr); library(jsonlite); library(dplyr)
+  library(dplyr)
   library(ggplot2); library(ggrepel); library(stringr); library(scales)
 })
 
@@ -36,6 +36,7 @@ dir.create(INT_DIR,  showWarnings = FALSE, recursive = TRUE)
 dir.create(OUT_MAIN, showWarnings = FALSE, recursive = TRUE)
 
 source(asd_code("_theme.R"))
+source(asd_code("Figure_4", "_uniprot.R"))   # uniprot_domains()
 
 GENE <- Sys.getenv("GENE", unset = "CHD8")
 
@@ -73,39 +74,8 @@ cat("colour (treat_class):\n"); print(table(df$treat_class))
 cat("counts by shape × colour:\n")
 print(table(df$consequence_simple, df$treat_class))
 
-# --- UniProt fetch ---------------------------------------------------------
-#' Fetch a human gene's reviewed UniProt entry: its length and its domains.
-#'
-#' Searches UniProt by exact gene name (organism 9606, reviewed entries only)
-#' and reads the first result. Returns `list(domain_df, p_length)`.
-#' `domain_df` has one row per feature of type Domain, Region, Zinc finger,
-#' Motif or Repeat: `domain_name` (the feature's description, or its type when
-#' it has none, without the word "domain"), and `start` and `end` in amino
-#' acids. `p_length` is the length of the sequence. Needs network access, and
-#' this script asks on every run: it keeps no cache.
-fetch_uniprot <- function(gene_symbol) {
-  url <- modify_url("https://rest.uniprot.org/uniprotkb/search",
-                    query = list(
-                      query = paste0("gene_exact:", gene_symbol,
-                                     " AND organism_id:9606 AND reviewed:true"),
-                      format = "json"))
-  resp <- GET(url, timeout(20))
-  parsed <- fromJSON(content(resp, "text", encoding = "UTF-8"), flatten = FALSE)
-  features <- parsed$results$features[[1]]
-  p_length <- as.integer(parsed$results$sequence$length[1])
-  domain_df <- features %>%
-    filter(type %in% c("Domain", "Region", "Zinc finger", "Motif", "Repeat")) %>%
-    mutate(domain_name = ifelse(!is.na(description) & description != "",
-                                 description, type),
-           start = as.numeric(location$start$value),
-           end   = as.numeric(location$end$value)) %>%
-    select(domain_name, start, end)
-  domain_df$domain_name <- gsub(" domain", "", domain_df$domain_name,
-                                ignore.case = TRUE)
-  list(domain_df = domain_df, p_length = p_length)
-}
-
-up <- fetch_uniprot(GENE)
+# --- Protein length and domains, from the pinned table ----------------------
+up <- uniprot_domains(GENE)[[GENE]]
 cat("\nCHD8 protein length:", up$p_length, "AA\n")
 cat("CHD8 domains fetched:", nrow(up$domain_df), "\n")
 
