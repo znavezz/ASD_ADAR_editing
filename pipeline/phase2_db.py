@@ -948,11 +948,6 @@ FULL_UPSERT_ON_CONFLICT = {
 # variants_consequences here. See hp.GENOMIC_CATEGORIES.
 genomic_categories = hp.GENOMIC_CATEGORIES
 
-# cds = [
-#         "Missense", "Synonymous","Nonsense",
-#         "Frameshift", "Start_lost", "Stop_retained_variant"
-#     ]
-
 
 # STEP 1: Create a mapping dictionary from consequence term to region
 consequence_to_region = hp.CONSEQUENCE_TO_REGION
