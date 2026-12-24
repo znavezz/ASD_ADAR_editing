@@ -1,8 +1,8 @@
 """Golden tests for the committed CDS subsample.
 
 `tests/data/golden/cds_subsample.csv` is a 200-row slice of the 9,962-row snapshot that
-every figure after Figure 1 is built from. The full snapshot lives under the gitignored
-`Output/` tree, so this subsample is the committed, value-level regression fixture: a
+every figure after Figure 1 is built from. The full snapshot lives under the untracked
+`Work/` tree, so this subsample is the committed, value-level regression fixture: a
 refactor that changes individual annotations -- not just row counts -- fails here with a
 readable diff.
 
@@ -18,7 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SUBSAMPLE = REPO_ROOT / "tests" / "data" / "golden" / "cds_subsample.csv"
 
 #: Column set and order of the snapshot, locked. A change here means the query behind
-#: `Output/Intermediate_tables/00_db_snapshot/` changed shape and the figures may move.
+#: `Work/Intermediate_tables/00_db_snapshot/` changed shape and the figures may move.
 EXPECTED_COLUMNS = [
     "id", "REF.VEP", "ALT.VEP", "class", "cds_position", "protein_position", "exon",
     "intron", "inheritance", "rs_id", "nmd_escaping_variant", "position_in_codon", "chr",

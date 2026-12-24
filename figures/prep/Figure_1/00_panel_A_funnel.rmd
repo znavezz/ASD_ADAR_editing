@@ -1,5 +1,5 @@
 ---
-title: "Figure 1A — Variant Filtering Funnel"
+title: "Figure 1A - Variant Filtering Funnel"
 date: "`r Sys.Date()`"
 output:
   html_document:
@@ -10,7 +10,7 @@ output:
 params:
   regenerate:        false                                                      # FALSE: reload cached counts
   panel_id:          "Figure_1A_funnel"
-  hasura_url:       "http://localhost:8789/v1/graphql"
+  hasura_url:       ""   # default: asd_hasura_url() in figures/_paths.R, which ASD_HASURA_URL overrides
   env_file:         ""
   intermediate_dir: ""
   out_main:         ""
@@ -51,7 +51,7 @@ source_data_csv  <- file.path(intermediate_dir, paste0("Source_data_", panel_id,
 
 # Plan
 
-Sequential filter funnel — 5 levels of narrowing from VariCarta total to
+Sequential filter funnel - 5 levels of narrowing from VariCarta total to
 the CDS+Splice subset that drives every other Figure 1 panel.  Linear
 top-to-bottom layout ("simple list", per the collaborators' spec); each box shows
 the category, count, and percentage retained from the previous step.
@@ -75,18 +75,9 @@ Step 5's row count (9,632) is exactly the variant count cached by
 # Read-only GraphQL wrapper
 
 ```{r gql_wrapper}
-.load_hasura_secret <- function(env_file) {
-  if (Sys.getenv("HASURA_ADMIN_SECRET") != "") return(invisible(NULL))
-  if (!file.exists(env_file)) return(invisible(NULL))
-  for (l in readLines(env_file, warn = FALSE)) {
-    l <- trimws(l)
-    m <- regmatches(l, regexec("^HASURA_ADMIN_SECRET=\"?([^\"]*)\"?$", l))[[1]]
-    if (length(m) == 2) { Sys.setenv(HASURA_ADMIN_SECRET = m[2]); break }
-  }
-}
-.load_hasura_secret(asd_param_path(params$env_file, asd_env_file()))
+asd_hasura_secret(asd_param_path(params$env_file, asd_env_file()))
 
-HASURA_URL    <- params$hasura_url
+HASURA_URL    <- if (nzchar(params$hasura_url)) params$hasura_url else asd_hasura_url()
 HASURA_SECRET <- Sys.getenv("HASURA_ADMIN_SECRET")
 stopifnot(nchar(HASURA_SECRET) > 0)
 

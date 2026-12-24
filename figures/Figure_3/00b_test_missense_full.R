@@ -3,7 +3,7 @@ if (!nzchar(root)) stop("ASD_PAPER_ROOT is unset -- see figures/README.md")
 source(file.path(root, "figures", "_paths.R"))
 
 # =============================================================================
-# MissenseOptimization — FULL variant (no SIFT<0.05, no improves=true filters).
+# MissenseOptimization - FULL variant (no SIFT<0.05, no improves=true filters).
 # Everything with (a) a SIFT score and (b) a best neighbor-edit, so we can
 # plot all quadrants and see where each variant lands.
 # =============================================================================
@@ -17,21 +17,10 @@ VER2     <- asd_source()
 INT_DIR <- asd_intermediate_dir()
 dir.create(INT_DIR, showWarnings = FALSE, recursive = TRUE)
 
-HASURA_URL <- "http://localhost:8789/v1/graphql"
-ENV_FILE   <- asd_env_file()
+source(asd_code("_theme.R"))   # SIFT_CUT, sift_tolerated()
 
-.load_hasura_secret <- function(env_file) {
-  if (Sys.getenv("HASURA_ADMIN_SECRET") != "") return(invisible(NULL))
-  if (!file.exists(env_file)) return(invisible(NULL))
-  for (l in readLines(env_file, warn = FALSE)) {
-    l <- trimws(l)
-    if (l == "" || startsWith(l, "#")) next
-    m <- regmatches(l, regexec("^HASURA_ADMIN_SECRET=\"?([^\"]*)\"?$", l))[[1]]
-    if (length(m) == 2) { Sys.setenv(HASURA_ADMIN_SECRET = m[2]); break }
-  }
-}
-.load_hasura_secret(ENV_FILE)
-stopifnot(nchar(Sys.getenv("HASURA_ADMIN_SECRET")) > 0)
+HASURA_URL <- asd_hasura_url()
+asd_hasura_secret()
 
 gql_read <- function(query, max_retries = 5) {
   body <- toJSON(list(query = query), auto_unbox = TRUE)
@@ -55,8 +44,8 @@ gql_read <- function(query, max_retries = 5) {
 # =============================================================================
 # Loosened MissenseOptimization query.
 # CHANGES from the original:
-#   - variants_quantitative_scores : no more value:{_lt: 0.05} — any SIFT
-#   - neighbor_edits               : no more improves:{_eq: true} — any best edit
+#   - variants_quantitative_scores : no more value:{_lt: 0.05} - any SIFT
+#   - neighbor_edits               : no more improves:{_eq: true} - any best edit
 # =============================================================================
 q <- '
 query MissenseOptimizationFull {
@@ -142,8 +131,8 @@ cat("\nrows :", nrow(df),
 # Quadrant breakdown (variant_sift on x, post_sift on y; 0.05 threshold both)
 d <- df %>% filter(!is.na(variant_sift), !is.na(post_sift))
 q_tbl <- d %>%
-  mutate(qx = ifelse(variant_sift < 0.05, "lo(del)", "hi(tol)"),
-         qy = ifelse(post_sift    >= 0.05, "hi(tol)", "lo(del)")) %>%
+  mutate(qx = ifelse(!sift_tolerated(variant_sift), "lo(del)", "hi(tol)"),
+         qy = ifelse(sift_tolerated(post_sift), "hi(tol)", "lo(del)")) %>%
   count(qx, qy, name = "n") %>%
   mutate(pct = round(100 * n / sum(n), 1))
 cat("\nQuadrant breakdown (all variants with both scores):\n")

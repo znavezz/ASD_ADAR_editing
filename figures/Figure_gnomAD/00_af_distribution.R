@@ -22,7 +22,7 @@ suppressPackageStartupMessages({
 })
 source(asd_code("_theme.R"))   # theme_publication
 
-d <- read.csv(asd_out("Intermediate_tables", "gnomad_af_by_class.csv"),
+d <- read.csv(asd_work("Intermediate_tables", "gnomad_af_by_class.csv"),
               stringsAsFactors = FALSE)
 
 # Collapse the two highest bands: >=1% is the threshold that carries meaning

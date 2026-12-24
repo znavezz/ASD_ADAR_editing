@@ -3,7 +3,7 @@ if (!nzchar(root)) stop("ASD_PAPER_ROOT is unset -- see figures/README.md")
 source(file.path(root, "figures", "_paths.R"))
 
 # =============================================================================
-# Ver-2 Figure 3 — full composite
+# Ver-2 Figure 3 - full composite
 #   ┌─────────────┬─────────────┐
 #   │   A heat    │  B treatab. │
 #   ├─────────────┴─────────────┤
@@ -18,7 +18,7 @@ VER1    <- asd_source_v1()
 VER2    <- asd_source()
 V1_RDS  <- file.path(VER1, "Intermediate_tables/Figure_3")
 V2_RDS  <- asd_intermediate_dir()
-OUT_DIR <- asd_figure_dir(4)
+OUT_DIR <- asd_manuscript_dir()
 dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)
 
 # --- Panel A: brain heatmap (ver-1 reused) ---------------------------------
@@ -37,7 +37,7 @@ p_A <- readRDS(asd_panel("Figure_3_brain_heatmap_ggplot.rds", V1_RDS)) +
         plot.tag.position     = c(0, 1),
         plot.margin           = margin(5, 0, 5, 8))
 
-# --- Panel B: ver-2 treatability bar (shared y with A — strip labels) ------
+# --- Panel B: ver-2 treatability bar (shared y with A - strip labels) ------
 p_B <- readRDS(asd_panel("Figure_3B_treatability_bar_ver2_ggplot.rds", V2_RDS)) +
   labs(tag = NULL) +   # shares panel A with the heatmap to its left
   theme(axis.text.y           = element_blank(),

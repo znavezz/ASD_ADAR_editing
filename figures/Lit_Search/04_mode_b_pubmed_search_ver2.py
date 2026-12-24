@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Ver-2 Mode B — broader PubMed search per top-20 gene.
+Ver-2 Mode B - broader PubMed search per top-20 gene.
 
 Extends the ver-1 query set (8 templates) with 12 more to capture:
   - Missense-specific keywords (novel/pathogenic/rare variant)
@@ -49,7 +49,7 @@ GENES = ["CHD8","ANK2","SCN2A","KMT2C","DSCAM","ASH1L","WDFY3","TSC2",
          "ZNF292","POGZ","ASXL3","CHD2","SHANK2","RELN","GRIN2B","MED13L",
          "ADNP","SHANK3","ARID1B","PTEN"]
 
-# Ver-1 templates (kept for provenance) + 12 new — catches papers ver-1
+# Ver-1 templates (kept for provenance) + 12 new - catches papers ver-1
 # missed that describe rescue/missense/SIFT-Opt variants specifically.
 QUERY_TEMPLATES = [
     # ver-1 originals

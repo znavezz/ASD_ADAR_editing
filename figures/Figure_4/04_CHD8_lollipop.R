@@ -3,7 +3,7 @@ if (!nzchar(root)) stop("ASD_PAPER_ROOT is unset -- see figures/README.md")
 source(file.path(root, "figures", "_paths.R"))
 
 # =============================================================================
-# Ver-2 Fig 3 Panel C — CHD8 domain lollipop.
+# Ver-2 Fig 3 Panel C - CHD8 domain lollipop.
 #
 # DESIGN (per the collaborators, 2026-07-08):
 #   SHAPE + COLOUR both by treatment class (ver-1 pairing style):
@@ -126,7 +126,7 @@ treat_colors <- c(
   "SIFT Optimization" = unname(fig_palette["yellow"]),      # #FEE08B
   "Untreatable"       = "grey85"   # light grey to match Panel B fill (grey90)
 )
-# Shape by TREATMENT CLASS (paired with colour — ver-1 style).
+# Shape by TREATMENT CLASS (paired with colour - ver-1 style).
 # Note: Direct Repair AND Untreatable both use circle now (per the collaborators, 2026-07-08).
 treat_shapes <- c(
   "Direct Repair"     = 22,   # filled square
@@ -158,7 +158,7 @@ p <- ggplot() +
   annotate("rect", xmin = 0, xmax = up$p_length,
            ymin = y_track_bottom, ymax = y_track_top,
            fill = "gray97", colour = "gray70", linewidth = 0.3) +
-  # domain stripes — all grey25, alpha 0.6 (ymin/ymax now live in `domains`)
+  # domain stripes - all grey25, alpha 0.6 (ymin/ymax now live in `domains`)
   geom_rect(data = domains,
             aes(xmin = xmin, xmax = xmax,
                 ymin = ymin,   ymax = ymax),
@@ -176,7 +176,7 @@ p <- ggplot() +
                aes(x = protein_position, xend = protein_position,
                    y = 0, yend = CADD_phred),
                colour = "gray75", linewidth = 0.5, alpha = 0.75) +
-  # variant points — shape + fill both encode treatment class
+  # variant points - shape + fill both encode treatment class
   geom_point(data = df,
              aes(x = protein_position, y = CADD_phred,
                  fill = treat_class, shape = treat_class),

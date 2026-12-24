@@ -1,5 +1,5 @@
 # =============================================================================
-# run_all_figures.R — rebuild every manuscript figure, end to end.
+# run_all_figures.R - rebuild every manuscript figure, end to end.
 #
 #   Rscript figures/run_all_figures.R
 #
@@ -35,13 +35,19 @@ SRC   <- file.path(ASD_ROOT, "figures")
 
 message("ASD_PAPER_ROOT : ", ASD_ROOT)
 message("output         : ", ASD_OUT)
+message("work           : ", ASD_WORK)
 message("REGEN          : ", REGEN, "\n")
 
 # --- runners ---------------------------------------------------------------
 
+# A step that fails stops the build. The composites read whatever panel files are on disk,
+# so carrying on would draw them from an earlier run's files and report success.
 run_r <- function(rel) {
   message("\n=== ", rel)
-  system2("Rscript", file.path(SRC, rel), stdout = "", stderr = "")
+  status <- system2("Rscript", file.path(SRC, rel), stdout = "", stderr = "")
+  if (status != 0) {
+    stop(rel, " failed (exit status ", status, "). The build stops here.", call. = FALSE)
+  }
 }
 
 #' Knit a panel rmd without pandoc: chunks execute and write their side effects,
@@ -52,7 +58,8 @@ run_rmd <- function(rel) {
   path <- file.path(SRC, rel)
   fm   <- rmarkdown::yaml_front_matter(path)$params
   td   <- tempdir()
-  knitr::opts_chunk$set(fig.path = file.path(td, paste0(basename(rel), "_")))
+  # error = FALSE: knitr's default writes a chunk's error into the output and runs the next chunk.
+  knitr::opts_chunk$set(fig.path = file.path(td, paste0(basename(rel), "_")), error = FALSE)
   env <- new.env()
   assign("params", modifyList(fm, list(regenerate = REGEN)), envir = env)
   old <- setwd(td); on.exit(setwd(old), add = TRUE)
@@ -98,4 +105,4 @@ run_r("Figure_4/05_supp_all_lollipops.R")          # Figure S1
 
 message("\nDone. Figures under: ", asd_out("Figures"))
 message("Compare against the published renders with:")
-message("  Output/source/Results_Plots_Tables/Composed/")
+message("  ", asd_source("Results_Plots_Tables", "Composed"))

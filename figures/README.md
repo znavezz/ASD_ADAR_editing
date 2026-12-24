@@ -11,19 +11,27 @@ Rscript figures/run_all_figures.R
 
 That rebuilds every figure end to end - panels first, then composites, then the supplement -
 and needs no environment set: it derives the repository root from its own location. A run
-prints what it rebuilt. It reports `[inherited]` if a panel came from a cached artifact rather
-than being regenerated; a clean run reports none.
+prints what it rebuilt, and stops at the first step that fails: the composites read whatever
+panel files are on disk, so carrying on would draw them from an earlier run's files. It reports
+`[inherited]` where a panel file is absent and the recovered one is used instead. It does not
+say when a panel file left by an earlier run is reused, so build into an empty work tree when
+every panel has to be new.
 
 Set `REGEN=0` to reuse cached panel data where a panel supports it.
 
 | Variable | What it is | Default |
 |---|---|---|
 | `ASD_PAPER_ROOT` | Repository root | derived from the script's location |
-| `ASD_PAPER_OUT` | Where results are written | `$ASD_PAPER_ROOT/Output` |
+| `ASD_PAPER_OUT` | Where the figures and supplementary tables are written | `$ASD_PAPER_ROOT/Output` |
+| `ASD_PAPER_WORK` | Where panels, caches and the database snapshot are written | `$ASD_PAPER_ROOT/Work` |
+| `ASD_PAPER_ARCHIVE` | The recovered baseline of the first figures, read only | `$ASD_PAPER_ROOT/Archive` |
+| `ASD_HASURA_URL` | The database endpoint | the published stack on this host |
 | `ASD_ENV_FILE` | File holding `HASURA_ADMIN_SECRET` | `.env.local`, else `.env` |
 
-Every path resolves through `_paths.R` and **fails loudly when unset** rather than writing
-somewhere unexpected.
+Every path resolves through `_paths.R`. To send a build somewhere else, set **both**
+`ASD_PAPER_OUT` and `ASD_PAPER_WORK`, as absolute paths. With one of them alone the build
+stops: its snapshot and caches would otherwise land in this checkout's `Work/`, over the files
+the oracle pins, or its figures and tables in this checkout's `Output/`.
 
 ## Which directory makes which figure
 
@@ -53,19 +61,25 @@ about the analysis.
 ## Output
 
 ```
-Output/Figures/
-  Figure_1.{pdf,png,rds}   … Figure_4, Figure_S1
-  _build/                  panels, per-panel PDFs, caches
+Output/
+  Figures/Figure_1.{pdf,png,rds}   … Figure_4, Figure_S1
+  Supp_Tables/                     per-figure supplementary tables
+Work/
+  Figures_build/panels/            single panels
+  Intermediate_tables/             the database snapshot, cached panel data, source-data CSVs
 ```
 
-`Figures/` holds one file per manuscript figure and nothing else. Everything needed to
-reproduce is under `_build/` and `Output/Intermediate_tables/`.
+The figure build writes one file per manuscript figure into `Output/Figures/`, and everything
+on the way to them under `Work/` (docs/decisions/0022). The gnomAD supporting figure, which
+is built by its own script, is written into `Output/Figures/` as well.
 
 ## Reproducibility
 
-Figures are **byte-identical between runs**. `ggrepel` places labels with random jitter, so
-every call passes an explicit `seed`; without it the domain labels and their leader lines move
-between runs while the data stays put. Nothing else in these scripts is stochastic.
+The PNG and CSV files are **byte-identical between runs**. The PDFs differ in their embedded
+creation date only, and the saved plot objects in what R stores beside a plot. `ggrepel` places
+labels with random jitter, so every call passes an explicit `seed`; without it the domain
+labels and their leader lines move between runs while the data stays put. Nothing else in
+these scripts is stochastic.
 
 The SIFT boundary is a convention rather than a measurement: scores are reported to two
 decimal places, so a stored `0.05` is any true value in `[0.045, 0.055)`, and 750 variants sit

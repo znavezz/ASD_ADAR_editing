@@ -126,7 +126,7 @@ logging.info(f"Num unique variants: {df_varicarta_standard_positive['ID'].unique
 
 
 
-path_varicarta_standard_positive = OUTPUT_DIR / "varicarta_standard_positive_clean_variants.vcf"
+path_varicarta_standard_positive = WORK_DIR / "varicarta_standard_positive_clean_variants.vcf"
 # Save to TSV without hg19 and Original_ID columns to ensure proper VCF format for VEP input
 df_varicarta_standard_positive.drop(columns=["hg19", "Original_ID"]).to_csv(path_varicarta_standard_positive, sep='\t', index=False)
 
@@ -135,7 +135,7 @@ df_varicarta_standard_positive.drop(columns=["hg19", "Original_ID"]).to_csv(path
 # ── VEP Annotation (replaces the %%bash cell) ──────────────────────────────
 vep_output_file_name = "varicarta_vepped"
 
-vep_output_dir = OUTPUT_DIR / "VEP"
+vep_output_dir = WORK_DIR / "VEP"
 vep_output_dir.mkdir(parents=True, exist_ok=True)
 
 out_txt      = vep_output_dir / f"{vep_output_file_name}.txt"

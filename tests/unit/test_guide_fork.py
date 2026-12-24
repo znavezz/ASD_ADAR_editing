@@ -77,6 +77,8 @@ def test_both_copies_run_blat_with_the_same_parameters():
 
 
 def test_improve_scores_bystanders_without_alphamissense():
-    """Known difference, deliberate ("per spec" in the source): Improve's REST call
-    requests CADD only."""
-    assert 'VEP_HGVS_EXT = "/vep/human/hgvs?CADD=1&pick=1"' in IMPROVE.read_text()
+    """Known difference, deliberate ("per spec" in the source): Improve stores no
+    AlphaMissense for its bystanders. The offline annotation both copies now share computes
+    it, and only phase 3 reads it."""
+    assert "am_pathogenicity" not in IMPROVE.read_text()
+    assert "am_pathogenicity" in PHASE3.read_text()

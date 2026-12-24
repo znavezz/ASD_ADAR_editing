@@ -7,12 +7,14 @@ Scope + scoring (locked spec):
   * Guides + BLAT off-target: built around the VARIANT position (same as Fix/Rescue).
   * Bystanders: ±10 nt editable A's, EXCLUDING the best edit's intended edit positions (those are
     the therapy, not bystander events).
-  * Bystander scoring is ONLINE (Ensembl GRCh37 VEP REST, ?CADD=1&pick=1), exactly like Fix/Rescue:
+  * Bystander scoring is offline, like Fix/Rescue: the pinned VEP image with the release-113
+    cache, and the local CADD file. It asked the Ensembl GRCh37 REST service until
+    docs/decisions/0021.
       - CADD (cadd_raw/cadd_phred): the lone A→G SNV - nucleotide level.
       - SIFT (sift_score/sift_prediction): the amino-acid consequence of the lone A→G - EXCEPT for
         the ≤1 bystander that sits in the variant's own codon, whose SIFT is computed codon-aware
         via a coding delins on the therapy codon (post_codon) + the bystander edit (e.g. GAA→CGG).
-      - AlphaMissense is not requested/stored (am_* left null).
+      - AlphaMissense is not stored (am_* left null).
   * Marginal/net SIFT is left to the analyst - derivable from the already-stored variant SIFT and
     the intended-edit SIFT (neighbor_edit_scores); no extra columns.
 
@@ -22,14 +24,10 @@ The guide-extraction / bystander-finding / BLAT helpers are copied from phase3 (
 
 import os
 import sys
-import json
-import time
-import math
 import logging
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-import requests
 import pandas as pd
 from Bio.Seq import Seq
 from pyfaidx import Fasta
@@ -38,6 +36,7 @@ from tqdm import tqdm
 _ROOT = Path(__file__).resolve().parent.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
+import cadd_local
 import helpers as hp
 from . import offline_vep as ov
 
@@ -49,9 +48,6 @@ needs_chr_prefix = False
 BLAT_PATH = None
 BLAT_WORKERS = 8
 BLAT_DIR = None
-VEP_SERVER = None
-VEP_HEADERS = {"Content-Type": "application/json", "Accept": "application/json"}
-VEP_HGVS_EXT = "/vep/human/hgvs?CADD=1&pick=1"   # CADD only; no AlphaMissense (per spec)
 
 BLAT_CHUNK_SIZE = 500
 IDENTITY_THRESHOLDS = [100, 95, 90, 85]
@@ -190,45 +186,44 @@ def blat_all_guides(guides, reference, guide_type):
     return hits
 
 
-# ── online VEP (HGVS batch, CADD+SIFT) ──
-def _vep_hgvs(hgvs_list, batch_size=200, max_workers=8):
-    """POST HGVS in batches to GRCh37 VEP; return {input_hgvs: entry}."""
+# ── offline VEP (SIFT, codons, consequence) ──
+def _annotate_offline(hgvs_list, *, gtf, vep_cache, genome_fasta, work_dir, forks):
+    """{hgvs: answer} for the bystander questions, from the pinned VEP image and cache.
+
+    The answers are shaped like the Ensembl REST ones this used to fetch, and carry VEP's
+    picked transcript only, as the service did with pick=1. A question that cannot be placed
+    on the genome has None.
+    """
     uniq = sorted(set(hgvs_list))
-    out = {}
-    starts = list(range(0, len(uniq), batch_size))
-
-    def _send(start):
-        chunk = uniq[start:start + batch_size]
-        payload = json.dumps({"hgvs_notations": chunk})
-        for attempt in range(5):
-            r = requests.post(VEP_SERVER + VEP_HGVS_EXT, headers=VEP_HEADERS, data=payload, timeout=120)
-            if r.status_code == 200:
-                return {e.get("input"): e for e in r.json()}
-            if r.status_code == 429:
-                time.sleep(float(r.headers.get("Retry-After", 1))); continue
-            if r.status_code in (502, 503, 504):
-                time.sleep(0.5 * (2 ** attempt)); continue
-            raise RuntimeError(f"VEP {r.status_code}: {r.text[:500]}")
-        raise RuntimeError(f"VEP failed after retries (batch at {start})")
-
-    with ThreadPoolExecutor(max_workers=min(max_workers, max(1, len(starts)))) as pool:
-        futures = [pool.submit(_send, s) for s in starts]
-        for fut in tqdm(as_completed(futures), total=len(futures), desc="VEP bystanders"):
-            out.update(fut.result())
-    return out
+    entries = ov.vep_hgvs_offline(uniq, gtf_path=gtf, vep_cache=vep_cache, genome_fasta=genome_fasta,
+                                  work_dir=work_dir, forks=forks, name="improve_bystanders")
+    n_answered = sum(1 for e in entries if e and e["transcript_consequences"])
+    log.info(f"[improve_guides] offline VEP: {n_answered:,} of {len(uniq):,} questions answered")
+    return dict(zip(uniq, entries))
 
 
-#: How often Ensembl answered for a transcript other than the variant's, per run.
+def _cadd_allele(lone_entry, lone_tc):
+    """The genomic allele whose CADD a bystander gets, or None.
+
+    CADD belongs to the lone A→G base change. The Ensembl service delivered it inside the
+    annotation of the transcript it picked, so a bystander answered for another transcript had
+    no CADD. The local file knows no transcript, and that rule is kept by asking for a score
+    only where the variant's own transcript was annotated (`lone_tc` is not empty).
+    """
+    return cadd_local.vep_snv(lone_entry) if lone_tc else None
+
+
+#: How often VEP picked a transcript other than the variant's, per run.
 TRANSCRIPT_MISSES = 0
 
 
 def _pick_tc(entry: dict | None, transcript_id: str | None = None) -> dict:
-    """The annotation of `transcript_id` in an Ensembl response, or {} when it is absent.
+    """The annotation of `transcript_id` in a VEP answer, or {} when it is absent.
 
-    The REST call uses pick=1, so the response carries one transcript, usually but not always
-    the one asked about. This used to fall back to whatever transcript came back, scoring the
-    bystander with another isoform's codon, SIFT and consequence; phase 3 leaves it blank,
-    and so does this now (docs/decisions/0013).
+    An answer carries one transcript, the one VEP picks, usually but not always the one asked
+    about. This used to fall back to whatever transcript came back, scoring the bystander
+    with another isoform's codon, SIFT and consequence; phase 3 leaves it blank, and so does
+    this now (docs/decisions/0013).
     """
     global TRANSCRIPT_MISSES
     if entry is None:
@@ -310,8 +305,9 @@ def _fetch_variants(gql, limit):
 
 
 def populate_improve_guides(limit=None, dry_run=False, forks=8):
-    """Build + insert Improve guides + bystanders (online CADD/SIFT). Reads paths from env."""
-    global genome_fasta, cds_fasta, needs_chr_prefix, BLAT_PATH, BLAT_WORKERS, BLAT_DIR, VEP_SERVER
+    """Build + insert Improve guides + bystanders (offline SIFT, CADD from the local file).
+    Reads paths from env."""
+    global genome_fasta, cds_fasta, needs_chr_prefix, BLAT_PATH, BLAT_WORKERS, BLAT_DIR
     gql = hp.gql
     GENOME = _resolve(os.environ["GENOME_REFERENCE_HG19"])
     CDS_REFERENCE = _resolve(os.environ["CDS_REFERENCE"])
@@ -319,9 +315,9 @@ def populate_improve_guides(limit=None, dry_run=False, forks=8):
     BLAT_PATH = os.environ["BLAT_PATH"]
     hp.check_pinned_binary(BLAT_PATH, "BLAT")
     BLAT_WORKERS = int(os.environ["BLAT_WORKERS"])
-    VEP_SERVER = os.environ["GRCH37_VEP_SERVER"]
-    OUTPUT_DIR = _resolve(os.environ["OUTPUT_DIR"])
-    BLAT_DIR = OUTPUT_DIR / "blat_results"
+    VEP_CACHE = _resolve(os.environ["VEP_CACHE"])
+    WORK_DIR = _resolve(os.environ["WORK_DIR"])
+    BLAT_DIR = WORK_DIR / "blat_results"
     BLAT_DIR.mkdir(parents=True, exist_ok=True)
     gtf = _resolve(os.environ.get("NEIGHBOR_DRILL_GTF", "Resources/Homo_sapiens.GRCh37.87.gtf.gz"))
 
@@ -412,7 +408,12 @@ def populate_improve_guides(limit=None, dry_run=False, forks=8):
     n_pre = sum(len(r["pre_bystanders"]) for r in results)
     n_rna = sum(len(r["rna_bystanders"]) for r in results)
     log.info(f"[improve_guides] bystanders: pre={n_pre} mature={n_rna} | VEP HGVS queries: {len(set(all_hgvs))}")
-    vep = _vep_hgvs(all_hgvs) if all_hgvs else {}
+    vep = _annotate_offline(all_hgvs, gtf=gtf, vep_cache=VEP_CACHE, genome_fasta=GENOME,
+                            work_dir=WORK_DIR / "improve_bystander_vep", forks=forks) if all_hgvs else {}
+    # Every bystander built below, with the genomic allele of its lone A→G, for the CADD
+    # lookup after the loop.
+    bystander_records: list[dict] = []
+    bystander_alleles: list[cadd_local.Allele | None] = []
 
     def bystander_obj(r, kind, b):
         g = geom[r["variant_id"]]
@@ -423,15 +424,18 @@ def populate_improve_guides(limit=None, dry_run=False, forks=8):
         ref_c = codons.split("/")[0] if "/" in codons else None
         alt_c = codons.split("/")[1] if "/" in codons else None
         cons = score_tc.get("consequence_terms") or []
-        return {"in_cds": kind == "r",
-                "genomic_position": b["_gpos"] if kind == "p" else None,
-                "cds_position": b["position"] if kind == "r" else None,
-                "has_u_before": b["has_u_before"], "has_u_after": b["has_u_after"],
-                "cadd_raw": lone_tc.get("cadd_raw"), "cadd_phred": lone_tc.get("cadd_phred"),
-                "sift_score": score_tc.get("sift_score"), "sift_prediction": score_tc.get("sift_prediction"),
-                "ref_codon_id": codon_lookup.get(ref_c) if ref_c else None,
-                "alt_codon_id": codon_lookup.get(alt_c) if alt_c else None,
-                "consequence_names": hp.consequence_terms_to_regions(cons)}
+        obj = {"in_cds": kind == "r",
+               "genomic_position": b["_gpos"] if kind == "p" else None,
+               "cds_position": b["position"] if kind == "r" else None,
+               "has_u_before": b["has_u_before"], "has_u_after": b["has_u_after"],
+               "cadd_raw": None, "cadd_phred": None,
+               "sift_score": score_tc.get("sift_score"), "sift_prediction": score_tc.get("sift_prediction"),
+               "ref_codon_id": codon_lookup.get(ref_c) if ref_c else None,
+               "alt_codon_id": codon_lookup.get(alt_c) if alt_c else None,
+               "consequence_names": hp.consequence_terms_to_regions(cons)}
+        bystander_records.append(obj)
+        bystander_alleles.append(_cadd_allele(vep.get(b["_lone"]), lone_tc))
+        return obj
 
     all_guides = []
     for r in results:
@@ -441,6 +445,11 @@ def populate_improve_guides(limit=None, dry_run=False, forks=8):
         if r["rna_guide_obj"]:
             r["rna_guide_obj"]["bystanders"] = [bystander_obj(r, "r", b) for b in r["rna_bystanders"]]
             all_guides.append(r["rna_guide_obj"])
+
+    # CADD of the lone A→G comes from the checksummed local file, as it does for Fix and Rescue
+    # bystanders in phase 3 and for variants in phase 2 (docs/decisions/0011, 0016).
+    n_scored = cadd_local.score_from_file(bystander_records, bystander_alleles, cadd_local.tabix_runner())
+    log.info(f"[improve_guides] bystander CADD from the local file: {n_scored:,} of {len(bystander_records):,} scored")
 
     # ── BLAT off-target (guides are around the variant) ──
     pre = [g for g in all_guides if g["type"] == "pre_mRNA" and g["sequence"]]
@@ -455,7 +464,7 @@ def populate_improve_guides(limit=None, dry_run=False, forks=8):
     n_by = sum(len(g["bystanders"]) for g in all_guides)
     n_cadd = sum(1 for g in all_guides for b in g["bystanders"] if b["cadd_phred"] is not None)
     n_same = sum(1 for r in results for b in (r["pre_bystanders"] + r["rna_bystanders"]) if b.get("_delins"))
-    log.info(f"[improve_guides] Ensembl answered for another transcript {TRANSCRIPT_MISSES} times; "
+    log.info(f"[improve_guides] VEP picked another transcript {TRANSCRIPT_MISSES} times; "
              f"those annotations are left blank")
     log.info(f"[improve_guides] guides: {len(all_guides)} | bystanders: {n_by} (cadd non-null: {n_cadd}) "
              f"| same-codon (codon-aware SIFT): {n_same}")

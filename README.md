@@ -28,6 +28,19 @@ Root holds only what has to live there: licence, environment and deployment conf
 pytest's own files. Everything else is a library (`pipeline/`), an entry point (`scripts/`),
 data (`queries/`, `db/`, `Resources/`), or tests.
 
+Three directories hold what is generated or kept, and none is tracked
+(docs/decisions/0022):
+
+| | |
+|---|---|
+| `Output/` | what the paper delivers: the figures and the supplementary tables |
+| `Work/` | what a run writes on the way there: the pipeline's working files (`WORK_DIR` in the environment file) and the figures' snapshot, caches and single panels |
+| `Archive/` | what earlier runs left and nothing regenerates: the baseline of the first figures, the superseded tables |
+
+`Work/` is not all disposable: it also holds one file no script writes, the input of the
+gnomAD figure, and one written from a live service's answers, the UniProt cache behind
+Figure S1.
+
 ## Reproducing the published numbers
 
 The analysis reads from a PostgreSQL database exposed through Hasura. With that stack running:
@@ -106,11 +119,15 @@ one's release, checksum and source):
 | SFARI gene scores | 136 KB |
 
 **Software**: Docker (for PostgreSQL, Hasura and VEP), BLAT on `$PATH`, and the conda
-environment in `environment.yml`. Network access is required: CADD and the read-through
-SIFT scores are fetched from the Ensembl REST API.
+environment in `environment.yml`. No score comes from the network: CADD is read from the
+local file and every SIFT from the pinned VEP image (docs/decisions/0021). Network access is
+still required, by one check in phase 2 that asks the Ensembl REST service about variants
+without a SIFT score: it stores nothing, but the phase stops if the service cannot be reached.
 
-**Disk for outputs**: about 3.5 GB, split between `Output/` (~900 MB) and the PostgreSQL
-data directory (~2.4 GB).
+**Disk for outputs**: about 4 GB, measured on a full run: the PostgreSQL data directory
+(2.3 GB), the two staging files phase 2 writes beside it (0.7 GB), `Work/` (0.8 GB, most of it
+the bystander annotation, the preprocessed input and the VEP output), and `Output/` (the
+figures and tables, a few tens of MB).
 
 **Measured wall-clock.** Times are from this repository's own run logs, on a shared machine;
 treat them as the right order of magnitude rather than a benchmark.

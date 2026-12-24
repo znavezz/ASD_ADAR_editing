@@ -4,7 +4,7 @@ Three stages, each a module under `pipeline/`, run in order and restartable with
 `--start_from`:
 
     preprocess  VariCarta VCF -> reference-validated, VEP-annotated table   (~5 min)
-    db          that table -> a populated PostgreSQL database               (~7.5 h)
+    db          that table -> a populated PostgreSQL database               (~80 min)
     guides      guides, bystanders, off-targets, read-through scores
 
 Stages receive their shared state through `runpy.run_path(init_globals=...)` rather than
@@ -37,7 +37,7 @@ import logging
 import os
 import helpers as hp
 from pathlib import Path
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 import runpy
 
 
@@ -109,11 +109,25 @@ if _db_host and _socket.gethostname().split(".")[0] != _db_host:
 
 GENOME_REFERENCE_HG19     = resolve(os.environ["GENOME_REFERENCE_HG19"])
 VARICARTA_PATH = resolve(os.environ["VARICARTA_PATH"])
+# Everything a run writes goes under WORK_DIR (docs/decisions/0022). It is read from the env
+# file itself, not from the process environment: a value left exported by an earlier command
+# must not stand in for a missing line, and an empty one would resolve to the repository.
+_work_dir = dotenv_values(env_path).get("WORK_DIR")
+if not _work_dir:
+    raise SystemExit(
+        f"Refusing: {env_path} names no WORK_DIR, the directory this run's working files go to.\n"
+        f"  Add a line such as WORK_DIR=./Work (see .env.example)."
+    )
+WORK_DIR = resolve(_work_dir)
+WORK_DIR.mkdir(parents=True, exist_ok=True)
+os.environ["WORK_DIR"] = str(WORK_DIR)   # the neighbor_drill modules read it from the environment
+# OUTPUT_DIR is the deliverables directory. No stage writes there: the supplementary tables
+# come from export_tables.py and the figures from the figure tree. The runner only creates it.
 OUTPUT_DIR     = resolve(os.environ["OUTPUT_DIR"])
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-PLOTS_DIR      = OUTPUT_DIR / "plots"
+PLOTS_DIR      = WORK_DIR / "plots"
 PLOTS_DIR.mkdir(parents=True, exist_ok=True)
-BLAT_RESULTS_DIR = OUTPUT_DIR / "blat_results"
+BLAT_RESULTS_DIR = WORK_DIR / "blat_results"
 BLAT_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 VEP_CACHE      = resolve(os.environ["VEP_CACHE"])
 DB_DIR         = resolve(os.environ["DB_DIR"])
@@ -130,7 +144,7 @@ HASURA_DOCKER_CONTAINER = os.environ["HASURA_DOCKER_CONTAINER"]
 
 
 # ── Logging Setup ──
-LOG_DIR = OUTPUT_DIR / "logs"
+LOG_DIR = WORK_DIR / "logs"
 os.makedirs(LOG_DIR, exist_ok=True)
 PREPROCESS_LOG_FILE = LOG_DIR / "preprocess.log"
 
@@ -170,9 +184,9 @@ gql = hp.gql
 logging.info(f"Pipeline starting from phase: {args.start_from}")
 
 # ── Shared paths (needed by multiple phases) ──
-path_varicarta_standard_positive = OUTPUT_DIR / "varicarta_standard_positive_clean_variants.vcf"
+path_varicarta_standard_positive = WORK_DIR / "varicarta_standard_positive_clean_variants.vcf"
 vep_output_file_name = "varicarta_vepped"
-vep_output_dir = OUTPUT_DIR / "VEP"
+vep_output_dir = WORK_DIR / "VEP"
 vep_output_dir.mkdir(parents=True, exist_ok=True)
 
 # --- the contract between the runner and a stage -----------------------------
@@ -189,7 +203,7 @@ stage_globals = {
     "hp": hp,
     "gql": gql,
     "PROJECT_ROOT": PROJECT_ROOT,
-    "OUTPUT_DIR": OUTPUT_DIR,
+    "WORK_DIR": WORK_DIR,
     "DB_DIR": DB_DIR,
     "BLAT_RESULTS_DIR": BLAT_RESULTS_DIR,
     "VARICARTA_PATH": VARICARTA_PATH,

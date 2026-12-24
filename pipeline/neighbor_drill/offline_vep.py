@@ -12,6 +12,7 @@ import re
 import gzip
 import subprocess
 from pathlib import Path
+from typing import Callable
 
 REVCOMP = str.maketrans("ACGTacgt", "TGCAtgca")
 
@@ -27,8 +28,13 @@ def to_dna(codon):
 
 # ── GRCh37 CDS → genomic mapper (parse CDS features from the release-87 GTF) ──
 def load_cds_intervals(gtf_path, wanted, with_stop_codon: bool = False):
-    """{transcript_id: {'strand': '+/-', 'chrom': name, 'cds': [(start, end), ...] genomic-ascending}}
-    for `wanted`.
+    """{transcript_id: {'strand': '+/-', 'chrom': name, 'cds': [(start, end), ...] genomic-ascending,
+    'pad': bases missing from an incomplete first codon}} for `wanted`.
+
+    `pad` is 0 for a complete coding sequence. One annotated without its start begins inside a
+    codon, and the phase of its first CDS feature says where. VEP counts the missing bases when
+    it numbers such a sequence, and the CDS sequence file holds an N for each; the features
+    here start at the first base that exists (`cds_to_genomic`).
 
     Ensembl's GTF keeps the stop codon out of the CDS features, as a separate `stop_codon`
     feature, while coding HGVS numbering counts it: CHD8's CDS features sum to 7,743 bases,
@@ -37,6 +43,7 @@ def load_cds_intervals(gtf_path, wanted, with_stop_codon: bool = False):
     """
     pid = re.compile(r'transcript_id "([^"]+)"')
     tx = {}
+    phases = {}   # transcript -> {(start, end): phase} of its CDS features
     with gzip.open(gtf_path, "rt") as fh:
         for line in fh:
             if line[0] == "#":
@@ -48,13 +55,28 @@ def load_cds_intervals(gtf_path, wanted, with_stop_codon: bool = False):
             if not m or m.group(1) not in wanted:
                 continue
             tx.setdefault(m.group(1), {"strand": c[6], "chrom": c[0], "cds": []})["cds"].append((int(c[3]), int(c[4])))
-    for t in tx.values():
+            if c[2] == "CDS":
+                phases.setdefault(m.group(1), {})[(int(c[3]), int(c[4]))] = int(c[7])
+    for tid, t in tx.items():
         t["cds"].sort()
+        coding = sorted(phases.get(tid, {}))
+        first = coding[0 if t["strand"] == "+" else -1] if coding else None
+        t["pad"] = (3 - phases[tid][first]) % 3 if first else 0
     return tx
 
 
 def cds_to_genomic(t, pos):
-    """1-based CDS coordinate → genomic position (handles split codons + strand)."""
+    """1-based CDS coordinate, as VEP numbers it → genomic position (handles split codons + strand).
+
+    Every coding position in the pipeline is VEP's: it is the stored `cds_position`, or it was
+    counted along the CDS sequence file, which is numbered the same way. Where the coding
+    sequence is annotated without its start, that numbering counts the bases missing from the
+    first codon (`t["pad"]`, from `load_cds_intervals`), and they come off here. A position
+    inside the pad has no base on the genome and gives None.
+    """
+    pos = pos - t.get("pad", 0)
+    if pos < 1:
+        return None
     if t["strand"] == "+":
         rem = pos
         for s, e in t["cds"]:
@@ -156,23 +178,50 @@ def parse_sift(extra):
     return None, None
 
 
-# ── Offline stand-in for the Ensembl REST HGVS call (phase 3 bystanders) ──
-#: An HGVS string as phase 3 builds it for a bystander: genomic for pre-mRNA guides,
-#: coding for mature-mRNA ones.
+# ── Offline stand-in for the Ensembl REST HGVS call ──
+#: An HGVS string as phase 3 and the Improve pipeline build it: genomic for a bystander of a
+#: pre-mRNA guide, coding for one of a mature-mRNA guide, and a replacement of a whole codon
+#: for the read-through score and for a bystander in the variant's own codon.
 _GENOMIC_HGVS = re.compile(r"^(\w+):g\.(\d+)([ACGT])>([ACGT])$")
 _CODING_HGVS = re.compile(r"^(ENST\d+)(?:\.\d+)?:c\.(\d+)([ACGT])>([ACGT])$")
+_CODING_DELINS = re.compile(r"^(ENST\d+)(?:\.\d+)?:c\.(\d+)_(\d+)delins([ACGT]+)$")
 _AM_PLUGIN = "AlphaMissense,file=/data/vep/Plugins/AlphaMissense_hg19.tsv.gz,cols=all"
 
+#: (chromosome, position, reference allele, alternate allele) on the genome's forward strand.
+VcfRecord = tuple[str, int, str, str]
+#: Returns the genome's bases for (chromosome, first position, last position), 1-based.
+ReferenceBases = Callable[[str, int, int], str]
 
-def hgvs_to_vcf_record(hgvs: str, cds: dict) -> tuple[str, int, str, str] | None:
-    """(chrom, position, ref, alt) on the genome for one bystander HGVS, or None.
+
+def hgvs_to_vcf_record(hgvs: str, cds: dict, ref_bases: ReferenceBases | None = None) -> VcfRecord | None:
+    """(chrom, position, ref, alt) on the genome for one HGVS string, or None.
 
     `cds` is `load_cds_intervals` output for the transcripts the coding HGVS name. A coding
     A>G on a minus-strand transcript is T>C on the genome.
+
+    A codon replacement (`c.START_ENDdelinsNNN`) becomes the span between the genomic
+    positions of its two ends, with the genome's own bases as the reference allele, read
+    through `ref_bases`. When an intron splits the codon the span includes the intron, and VEP
+    still reports the codon change and its SIFT for such a record unless it trims bases the two
+    alleles share.
+
+    The reference base a single-base change states is written as it is. The Ensembl service
+    refused a question whose stated base did not match the genome; nothing checks it here.
     """
     m = _GENOMIC_HGVS.match(hgvs)
     if m:
         return m.group(1), int(m.group(2)), m.group(3), m.group(4)
+    m = _CODING_DELINS.match(hgvs)
+    if m:
+        if ref_bases is None or m.group(1) not in cds:
+            return None
+        t = cds[m.group(1)]
+        ends = [cds_to_genomic(t, int(m.group(2))), cds_to_genomic(t, int(m.group(3)))]
+        if None in ends:
+            return None
+        chrom, start, end = _bare_chrom(t.get("chrom")), min(ends), max(ends)
+        alt = rc(m.group(4)) if t["strand"] == "-" else m.group(4)
+        return chrom, start, ref_bases(chrom, start, end), alt
     m = _CODING_HGVS.match(hgvs)
     if not m or m.group(1) not in cds:
         return None
@@ -186,13 +235,36 @@ def hgvs_to_vcf_record(hgvs: str, cds: dict) -> tuple[str, int, str, str] | None
     return _bare_chrom(t.get("chrom")), pos, ref, alt
 
 
+def record_id(record: VcfRecord) -> str:
+    """The identifier a record carries into VEP and back, unique per record.
+
+    A codon split by an intron has the whole intron as its reference allele, so a long
+    reference is named by its length instead of its bases.
+    """
+    chrom, pos, ref, alt = record
+    return f"{chrom}_{pos}_{ref if len(ref) <= 50 else f'{len(ref)}bp'}/{alt}"
+
+
+def genome_reader(genome_fasta: Path) -> ReferenceBases:
+    """Read reference bases from the indexed genome FASTA, whether or not it names
+    chromosomes with a `chr` prefix."""
+    from pyfaidx import Fasta
+    fasta = Fasta(str(genome_fasta), as_raw=True)
+    prefixed = any(name.startswith("chr") for name in fasta.keys())
+
+    def read(chrom: str, start: int, end: int) -> str:
+        return str(fasta[f"chr{chrom}" if prefixed else chrom][start - 1:end]).upper()
+
+    return read
+
+
 def _bare_chrom(chrom: str | None) -> str:
     """Bare chromosome name, as the cache and the CADD file use."""
     chrom = str(chrom or "")
     return chrom[3:] if chrom.lower().startswith("chr") else chrom
 
 
-def rest_shaped_entries(hgvs_list: list[str], records: list[tuple[str, int, str, str] | None],
+def rest_shaped_entries(hgvs_list: list[str], records: list[VcfRecord | None],
                         vep_rows: dict[str, list[dict]]) -> list[dict | None]:
     """Turn offline VEP rows into what the Ensembl REST HGVS call returned, one per HGVS.
 
@@ -206,7 +278,7 @@ def rest_shaped_entries(hgvs_list: list[str], records: list[tuple[str, int, str,
             out.append(None)
             continue
         chrom, pos, ref, alt = rec
-        rows = vep_rows.get(f"{chrom}_{pos}_{ref}/{alt}") or []
+        rows = vep_rows.get(record_id(rec)) or []
         picked = [r for r in rows if "PICK=1" in r.get("Extra", "").split(";")]
         tcs = []
         for r in picked:
@@ -228,23 +300,26 @@ def rest_shaped_entries(hgvs_list: list[str], records: list[tuple[str, int, str,
 
 
 def vep_hgvs_offline(hgvs_list: list[str], *, gtf_path: Path, vep_cache: Path, genome_fasta: Path,
-                     work_dir: Path, forks: int = 32) -> list[dict | None]:
-    """Annotate bystander HGVS offline, with the pinned image and cache, shaped like REST answers.
+                     work_dir: Path, forks: int = 32, name: str = "bystanders") -> list[dict | None]:
+    """Annotate HGVS strings offline, with the pinned image and cache, shaped like REST answers.
 
     Replaces the Ensembl GRCh37 REST call, whose answers drifted between builds (8,627 bystander
     AlphaMissense values appeared between May and November 2026; docs/decisions/0009, 0014).
+    `name` names the two files written into `work_dir`, the VCF sent to VEP and its answer.
     """
-    tids = {m.group(1) for h in hgvs_list if (m := _CODING_HGVS.match(h))}
+    tids = {m.group(1) for h in hgvs_list if (m := _CODING_HGVS.match(h) or _CODING_DELINS.match(h))}
     cds = load_cds_intervals(gtf_path, tids, with_stop_codon=True)
-    records = [hgvs_to_vcf_record(h, cds) for h in hgvs_list]
+    ref_bases = genome_reader(genome_fasta) if any(_CODING_DELINS.match(h) for h in hgvs_list) else None
+    records = [hgvs_to_vcf_record(h, cds, ref_bases) for h in hgvs_list]
     work_dir = Path(work_dir)
     work_dir.mkdir(parents=True, exist_ok=True)
-    vcf, out = work_dir / "bystanders.vcf", work_dir / "bystanders_vep.txt"
-    unique = sorted({r for r in records if r is not None}, key=lambda r: (r[0], r[1], r[3]))
+    vcf, out = work_dir / f"{name}.vcf", work_dir / f"{name}_vep.txt"
+    unique = sorted({r for r in records if r is not None}, key=lambda r: (r[0], r[1], r[3], r[2]))
     with open(vcf, "w") as fh:
         fh.write("##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n")
-        for chrom, pos, ref, alt in unique:
-            fh.write(f"{chrom}\t{pos}\t{chrom}_{pos}_{ref}/{alt}\t{ref}\t{alt}\t.\t.\t.\n")
+        for record in unique:
+            chrom, pos, ref, alt = record
+            fh.write(f"{chrom}\t{pos}\t{record_id(record)}\t{ref}\t{alt}\t.\t.\t.\n")
     run_offline_vep(vcf, out, vep_cache=vep_cache, genome_fasta=genome_fasta, work_dir=work_dir,
                     forks=forks, extra_args=["--flag_pick", "--plugin", _AM_PLUGIN])
     return rest_shaped_entries(hgvs_list, records, parse_vep(out))

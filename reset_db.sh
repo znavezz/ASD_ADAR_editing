@@ -39,6 +39,10 @@ set -- ${_args+"${_args[@]}"}
 # truncated the test database (docker exec uses the shell variable) while resolving
 # COMPOSE_PROJECT_NAME to the production project, so `docker compose down` would have
 # stopped the wrong stack.
+# The directories this script empties have to come from the env file itself. One left
+# exported by an earlier command would otherwise stand in for a missing line, and the reset
+# would remove another stack's files.
+unset WORK_DIR POSTGRES_DIR DB_DIR
 set -a
 source "$ENV_FILE"
 set +a
@@ -71,6 +75,12 @@ if [[ -n "${ASD_DB_HOST:-}" && "$(hostname -s)" != "${ASD_DB_HOST}" ]]; then
   echo "  Run it there:  ssh ${ASD_DB_HOST} 'cd $(pwd) && $0 $* --env-file ${ENV_FILE}'" >&2
   exit 1
 fi
+
+# Checked here, before anything is stopped, truncated or removed. A missing one used to be
+# noticed only at its first `rm`, after the guide tables had been emptied.
+: "${WORK_DIR:?set WORK_DIR in ${ENV_FILE}, the directory the working files of this stack live in}"
+: "${POSTGRES_DIR:?set POSTGRES_DIR in ${ENV_FILE}, the data directory of this stack}"
+: "${DB_DIR:?set DB_DIR in ${ENV_FILE}, the directory the staging files of this stack live in}"
 
 # ── Argument parsing ──────────────────────────────────────────────────────────
 usage() {
@@ -179,12 +189,12 @@ fi
 echo "  ✓ guides, variants_guides, bystanders, bystanders_consequences, neighbor_edits (+ scores/consequences) cleared"
 
 echo "Removing BLAT results..."
-rm -rf "${OUTPUT_DIR}/blat_results/"*
+rm -rf "${WORK_DIR:?set WORK_DIR in the env file}/blat_results/"*
 
 echo "Removing plots..."
-rm -rf "${OUTPUT_DIR}/plots/"*
+rm -rf "${WORK_DIR:?}/plots/"*
 
-rm -f "${OUTPUT_DIR}/logs/guides.log"
+rm -f "${WORK_DIR:?}/logs/guides.log"
 echo "  ✓ Phase 3 file outputs removed"
 
 if [[ "${BEFORE}" == "3" ]]; then
@@ -206,10 +216,10 @@ echo "Removing Postgres data directory..."
 rm -rf "${POSTGRES_DIR:?}"/*
 
 echo "Removing staging CSV files..."
-rm -f "${DB_DIR}/staging_varicarta_variants_raw.csv"
-rm -f "${DB_DIR}/staging_vep_annotations_raw.csv"
+rm -f "${DB_DIR:?}/staging_varicarta_variants_raw.csv"
+rm -f "${DB_DIR:?}/staging_vep_annotations_raw.csv"
 
-rm -f "${OUTPUT_DIR}/logs/db_insertion.log"
+rm -f "${WORK_DIR:?}/logs/db_insertion.log"
 echo "  ✓ Phase 2 outputs removed"
 
 if [[ "${BEFORE}" == "2" ]]; then
@@ -225,12 +235,12 @@ echo ""
 echo "=== Reverting Phase 1 outputs ==="
 
 echo "Removing preprocessed VCF..."
-rm -f "${OUTPUT_DIR}/varicarta_standard_positive_clean_variants.vcf"
+rm -f "${WORK_DIR:?}/varicarta_standard_positive_clean_variants.vcf"
 
 echo "Removing VEP output directory..."
-rm -rf "${OUTPUT_DIR}/VEP"
+rm -rf "${WORK_DIR:?}/VEP"
 
-rm -f "${OUTPUT_DIR}/logs/preprocess.log"
+rm -f "${WORK_DIR:?}/logs/preprocess.log"
 echo "  ✓ Phase 1 outputs removed"
 
 echo ""

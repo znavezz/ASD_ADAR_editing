@@ -15,12 +15,12 @@ Everything downstream of annotation that concerns the edit itself:
     identity outside the variant's own locus are counted as off-target.
   * **Read-through scores.** For nonsense variants, the SIFT score of recoding the stop
     to TGG (tryptophan). That substitution does not exist in the input, so it has no row
-    in the VEP output and is fetched from the Ensembl REST HGVS endpoint - offline VEP
-    refuses HGVS input.
+    in the phase 1 VEP output. It is annotated here with the same pinned VEP image, as a
+    genomic record, because offline VEP takes no HGVS input (docs/decisions/0021).
   * **Alternative-codon edits**, delegated to `neighbor_drill/`.
 
-Run through `scripts/run_pipeline.py`. Needs BLAT on PATH, the genome FASTA, and network
-access for the read-through scores.
+Run through `scripts/run_pipeline.py`. Needs BLAT on PATH, the genome FASTA, and Docker for
+the pinned VEP image. It asks no web service.
 """
 
 # --- imports this stage needs -------------------------------------------------
@@ -28,12 +28,8 @@ access for the read-through scores.
 # what it imports cannot be read, tested, or run on its own, so each now imports
 # for itself; only genuine shared state still arrives from the runner.
 import os
-import json
-import math
-import time
 import logging
 import subprocess
-import requests
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -52,11 +48,6 @@ hp.check_pinned_binary(BLAT_PATH, "BLAT")
 CDS_REFERENCE = os.environ["CDS_REFERENCE"]
 MANE_CDS_REFERENCE = os.environ["MANE_CDS_REFERENCE"]
 GENOME_REFERENCE_HG19 = os.environ["GENOME_REFERENCE_HG19"]
-GRCH37_VEP_SERVER = os.environ["GRCH37_VEP_SERVER"]
-GRCH38_VEP_SERVER = os.environ["GRCH38_VEP_SERVER"]
-VEP_HEADERS = {"Content-Type": "application/json", "Accept": "application/json"}
-VEP_REGION_EXT = os.environ["VEP_REGION_EXT"]
-VEP_HGVS_EXT = os.environ["VEP_HGVS_EXT"]
 BLAT_WORKERS = int(os.environ["BLAT_WORKERS"])
 
 logging.info(f"✅ BLAT configuration loaded:")
@@ -398,64 +389,6 @@ def _build_rescue_sift_query(variant: dict) -> tuple[int, str, str] | None:
 
     return (variant["id"], hgvs, transcript_id)
 
-def _extract_sift_from_vep(entry: dict | None) -> float | None:
-    """Extract sift_score from a VEP region result entry."""
-    if entry is None:
-        return None
-    tcs = entry.get("transcript_consequences", [])
-    if tcs:
-        return tcs[0].get("sift_score")
-    return None
-
-
-def _vep_region_batch(region_list: list[str], batch_size: int = 200, verbose: bool = False, max_workers: int = 8) -> list[dict | None]:
-    """POST batches of VEP region strings, return results in same order."""
-    num_batches = math.ceil(len(region_list) / batch_size)
-    all_results: list[dict | None] = [None] * len(region_list)
-
-    def _send_batch(start: int) -> tuple[int, list[dict | None]]:
-        chunk = region_list[start : start + batch_size]
-        payload = json.dumps({"variants": chunk})
-        for attempt in range(5):
-            r = requests.post(
-                GRCH37_VEP_SERVER + "/vep/human/region?CADD=1&pick=1",
-                headers=VEP_HEADERS, data=payload, timeout=120,
-            )
-            if r.status_code == 200:
-                break
-            if r.status_code == 429:
-                time.sleep(float(r.headers.get("Retry-After", 1)))
-                continue
-            if r.status_code in (502, 503, 504):
-                time.sleep(0.5 * (2 ** attempt))
-                continue
-            raise RuntimeError(f"VEP region {r.status_code}: {r.text[:800]}")
-        else:
-            raise RuntimeError(f"VEP region failed after retries (batch at {start})")
-
-        vep_responses = r.json()
-        batch_results = []
-        for entry in vep_responses:
-            batch_results.append(entry)
-        while len(batch_results) < len(chunk):
-            batch_results.append(None)
-        return start, batch_results
-
-    batch_starts = list(range(0, len(region_list), batch_size))
-
-    with ThreadPoolExecutor(max_workers=min(max_workers, num_batches)) as pool:
-        futures = {pool.submit(_send_batch, s): s for s in batch_starts}
-        completed = as_completed(futures)
-        if verbose:
-            completed = tqdm(completed, total=num_batches, desc="VEP region batches")
-        for future in completed:
-            start, batch_results = future.result()
-            for i, res in enumerate(batch_results):
-                all_results[start + i] = res
-
-    return all_results
-
-
 def _make_guide_obj(guide_type: str, variant_id: int, sequence: str, variant_idx: int, edit_type: str = None, rescue_sift: float | None = None) -> dict:
     return {
         "hits_85": None, "hits_90": None, "hits_95": None, "hits_100": None,
@@ -467,49 +400,6 @@ def _make_guide_obj(guide_type: str, variant_id: int, sequence: str, variant_idx
         "edit_type": edit_type,
         "rescue_sift": rescue_sift,
     }
-
-
-def _vep_batch(hgvs_list: list[str], batch_size: int = 200, verbose: bool = False, max_workers: int = 8) -> list[dict | None]:
-    """POST up to `batch_size` HGVS notations per request, with parallel batch submission."""
-    num_batches = math.ceil(len(hgvs_list) / batch_size)
-    all_results: list[dict | None] = [None] * len(hgvs_list)
-
-    def _send_batch(start: int) -> tuple[int, list[dict | None]]:
-        chunk = hgvs_list[start : start + batch_size]
-        payload = json.dumps({"hgvs_notations": chunk})
-        for attempt in range(5):
-            r = requests.post(
-                GRCH37_VEP_SERVER + VEP_HGVS_EXT,
-                headers=VEP_HEADERS, data=payload, timeout=120,
-            )
-            if r.status_code == 200:
-                break
-            if r.status_code == 429:
-                time.sleep(float(r.headers.get("Retry-After", 1)))
-                continue
-            if r.status_code in (502, 503, 504):
-                time.sleep(0.5 * (2 ** attempt))
-                continue
-            raise RuntimeError(f"VEP {r.status_code}: {r.text[:800]}")
-        else:
-            raise RuntimeError(f"VEP failed after retries (batch at {start})")
-
-        results_by_input = {e["input"]: e for e in r.json()}
-        return start, [results_by_input.get(hgvs) for hgvs in chunk]
-
-    batch_starts = list(range(0, len(hgvs_list), batch_size))
-
-    with ThreadPoolExecutor(max_workers=min(max_workers, num_batches)) as pool:
-        futures = {pool.submit(_send_batch, s): s for s in batch_starts}
-        completed = as_completed(futures)
-        if verbose:
-            completed = tqdm(completed, total=num_batches, desc="VEP batches")
-        for future in completed:
-            start, batch_results = future.result()
-            for i, res in enumerate(batch_results):
-                all_results[start + i] = res
-
-    return all_results
 
 
 def _pick_tc(entry: dict | None, transcript_id: str | None = None) -> dict:
@@ -703,17 +593,17 @@ if global_hgvs:
         global_hgvs,
         gtf_path=resolve(os.environ.get("NEIGHBOR_DRILL_GTF", "Resources/Homo_sapiens.GRCh37.87.gtf.gz")),
         vep_cache=VEP_CACHE, genome_fasta=Path(GENOME_REFERENCE_HG19),
-        work_dir=Path(OUTPUT_DIR) / "bystander_vep", forks=int(os.environ.get("MAX_FORKS", 32)))
+        work_dir=Path(WORK_DIR) / "bystander_vep", forks=int(os.environ.get("MAX_FORKS", 32)))
     n_answered = sum(1 for e in global_vep_results if e and e["transcript_consequences"])
     logging.info(f"  Offline VEP: {n_answered:,} of {len(global_hgvs):,} bystanders annotated")
 else:
     global_vep_results = []
 
 # ═══════════════════════════════════════════════════════
-# Phase 2.5: Rescue SIFT - VEP protein HGVS queries for ref AA→Trp
+# Phase 2.5: Rescue SIFT - the reference codon recoded to TGG, annotated offline
 # ═══════════════════════════════════════════════════════
 if VERBOSE:
-    logging.info("Phase 2.5: Rescue SIFT (protein-level ref→Trp VEP queries)...")
+    logging.info("Phase 2.5: Rescue SIFT (reference codon → TGG, offline VEP)...")
 
 rescue_sift_queries = []  # list of (variant_id, hgvs_protein, transcript_id)
 rescue_sift_lookup = {}   # {variant_id: sift_score}
@@ -730,17 +620,22 @@ if rescue_sift_queries:
     rescue_transcripts = [q[2] for q in rescue_sift_queries]
 
     if VERBOSE:
-        logging.info(f"  Querying VEP for {len(rescue_hgvs)} rescue protein-level changes...")
+        logging.info(f"  Annotating {len(rescue_hgvs)} read-through codon changes offline...")
 
-    try:
-        rescue_vep_results = _vep_batch(rescue_hgvs, batch_size=200, verbose=VERBOSE)
-        for vid, entry, transcript_id in zip(rescue_vids, rescue_vep_results, rescue_transcripts):
-            # Extract SIFT using the specific transcript
-            tc = _pick_tc(entry, transcript_id)
-            rescue_sift_lookup[vid] = tc.get("sift_score")
-    except Exception as e:
-        if VERBOSE:
-            logging.info(f"  ❌ Rescue VEP batch failed: {e}")
+    # Offline, like the bystanders above and for the same reason: the Ensembl service this
+    # used to ask can change its answers under a pipeline whose numbers are published. A
+    # failure now stops the run. It used to be logged, which left every score blank
+    # (docs/decisions/0021).
+    rescue_vep_results = ov.vep_hgvs_offline(
+        rescue_hgvs,
+        gtf_path=resolve(os.environ.get("NEIGHBOR_DRILL_GTF", "Resources/Homo_sapiens.GRCh37.87.gtf.gz")),
+        vep_cache=VEP_CACHE, genome_fasta=Path(GENOME_REFERENCE_HG19),
+        work_dir=Path(WORK_DIR) / "rescue_sift_vep", forks=int(os.environ.get("MAX_FORKS", 32)),
+        name="rescue_sift")
+    for vid, entry, transcript_id in zip(rescue_vids, rescue_vep_results, rescue_transcripts):
+        # Extract SIFT using the specific transcript
+        tc = _pick_tc(entry, transcript_id)
+        rescue_sift_lookup[vid] = tc.get("sift_score")
 
 if VERBOSE:
     n_with_sift = sum(1 for v in rescue_sift_lookup.values() if v is not None)
@@ -753,7 +648,7 @@ if VERBOSE:
     logging.info("Phase 3: Building guide objects...")
 
 assembly_iter = zip(valid_results, bookkeeping)
-# Every assembled bystander, with the genomic allele its Ensembl response names, for the
+# Every assembled bystander, with the genomic allele its VEP answer names, for the
 # CADD lookup after the loop.
 bystander_records: list[dict] = []
 bystander_alleles: list[cadd_local.Allele | None] = []
@@ -804,10 +699,10 @@ for res, (start, n_pre, n_rna) in assembly_iter:
         all_guide_objects.append(res["rna_guide_obj"])
 
 # Bystander CADD comes from the checksummed local file, as variant CADD does in phase 2,
-# keyed on the genomic allele each Ensembl response names. The REST call stays for SIFT,
-# AlphaMissense, consequence and codons. Compared on every published bystander with a
-# genomic position: 272,866 identical, 10 that REST left blank now scored, none crossing
-# CADD 25 (docs/decisions/0011).
+# keyed on the genomic allele each VEP answer names. SIFT, AlphaMissense, consequence and
+# codons come from the offline annotation above. Compared on every published bystander with a
+# genomic position when this replaced the service's CADD: 272,866 identical, 10 that the
+# service left blank now scored, none crossing CADD 25 (docs/decisions/0011).
 n_scored = cadd_local.score_from_file(bystander_records, bystander_alleles, cadd_local.tabix_runner())
 logging.info(f"Bystander CADD from {os.environ.get('CADD_FILE', cadd_local.DEFAULT_CADD_FILE)}: "
              f"{n_scored:,} of {len(bystander_records):,} scored")
@@ -836,40 +731,7 @@ logging.info(f"_build_rescue_sift_query returned query: {queries_built}")
 logging.info(f"_build_rescue_sift_query returned None: {queries_none}")
 logging.info(f"rescue_sift_lookup entries: {len(rescue_sift_lookup)}")
 logging.info(f"rescue_sift_lookup non-null: {sum(1 for v in rescue_sift_lookup.values() if v is not None)}")
-
-
-
-
-# Check what VEP actually returned for the failed cases
-none_entries = sum(1 for v in rescue_sift_lookup.values() if v is None)
-logging.info(f"rescue_sift_lookup None values: {none_entries}")
-
-# Re-check a sample of failed ones
-failed_vids = [vid for vid, sift in rescue_sift_lookup.items() if sift is None][:5]
-sample_queries = []
-for vid in failed_vids:
-    v = rescue_variant_lookup[vid]
-    result = _build_rescue_sift_query(v)
-    if result:
-        sample_queries.append(result)
-        logging.info(f"  vid={vid}, hgvs={result[1]}, transcript={result[2]}")
-
-# Re-run just these samples through VEP to see what comes back
-if sample_queries:
-    hgvs_list = [q[1] for q in sample_queries]
-    transcripts = [q[2] for q in sample_queries]
-    results = _vep_batch(hgvs_list, batch_size=5, verbose=False)
-    for q, res, transcript_id in zip(sample_queries, results, transcripts):
-        logging.info(f"\n  vid={q[0]}: {q[1]} (transcript={transcript_id})")
-        if res is None:
-            logging.info(f"    VEP returned: None")
-        else:
-            tc = _pick_tc(res, transcript_id)
-            if tc:
-                logging.info(f"    transcript_consequences sift_score={tc.get('sift_score')}, sift_prediction={tc.get('sift_prediction')}")
-                logging.info(f"    polyphen_score={tc.get('polyphen_score')}, consequence_terms={tc.get('consequence_terms')}")
-            else:
-                logging.info(f"    No matching transcript_consequence found")
+logging.info(f"rescue_sift_lookup None values: {sum(1 for v in rescue_sift_lookup.values() if v is None)}")
 
 
 
@@ -1299,7 +1161,7 @@ def plot_hits_consequences(variants_with_hits: list[dict], guide_type: str, hits
 
     ax.set_ylim(0, max(bottoms) * 1.08)
     plt.tight_layout()
-    fig.savefig(f"{OUTPUT_DIR}/plots/off_target_hits_{guide_type}_{hits_threshold}.svg", format="svg", bbox_inches="tight")
+    fig.savefig(f"{WORK_DIR}/plots/off_target_hits_{guide_type}_{hits_threshold}.svg", format="svg", bbox_inches="tight")
     plt.show()
 
     logging.info(f"\nTotal variants: {len(df_plot)}")
@@ -1442,7 +1304,7 @@ def plot_bystander_burden(variants: list[dict], cadd_cutoff: int, output_dir: st
 
 
 for cutoff in [20, 25]:
-    plot_bystander_burden(good_variants, cadd_cutoff=cutoff, output_dir=str(OUTPUT_DIR))
+    plot_bystander_burden(good_variants, cadd_cutoff=cutoff, output_dir=str(WORK_DIR))
 
 # Step 1: Get SFARI gene ENSGs (small, fast)
 SFARI_GENES = """

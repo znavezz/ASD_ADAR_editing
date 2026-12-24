@@ -1,5 +1,5 @@
 ---
-title: "Figure 1B — Mismatch Type Distribution"
+title: "Figure 1B - Mismatch Type Distribution"
 date: "`r Sys.Date()`"
 output:
   html_document:
@@ -61,7 +61,7 @@ totals_csv      <- file.path(intermediate_dir, paste0("Totals_",      panel_id, 
 # Plan
 
 Stacked bar of variant counts per mismatch type (12 types).  Within each
-bar, segments coloured by consequence — Missense / Nonsense / Splice /
+bar, segments coloured by consequence - Missense / Nonsense / Splice /
 Synonymous / Start Lost.  Bars sorted by total count, descending.  Total
 count printed above each bar.
 
@@ -75,12 +75,12 @@ gene-sense; G>A is what we expect to see prominent.
 ```{r read_cache}
 stopifnot(file.exists(db_cache_path))
 df_cds <- readRDS(db_cache_path)
-cat("loaded:", db_cache_path, "—", nrow(df_cds), "variants\n")
+cat("loaded:", db_cache_path, "-", nrow(df_cds), "variants\n")
 ```
 
 # Compute plot data (or reload)
 
-If `regenerate=FALSE` and the plot-data cache exists, just reload it —
+If `regenerate=FALSE` and the plot-data cache exists, just reload it -
 this lets us tweak colours / theme without re-running the count.
 
 ```{r build_plot_data}
@@ -92,7 +92,7 @@ if (!params$regenerate && have_plotdata) {
   plot_data <- bundle$plot_data
   totals    <- bundle$totals
 } else {
-  # SNVs only (single base on each side) — REF/ALT are already strand-corrected
+  # SNVs only (single base on each side) - REF/ALT are already strand-corrected
   plot_data <- df_cds %>%
     filter(nchar(REF) == 1L, nchar(ALT) == 1L) %>%
     mutate(
@@ -135,7 +135,7 @@ print(totals)
 # Build the panel
 
 If a cached ggplot RDS exists and `regenerate=FALSE`, we reload it
-(useful when downstream composers re-run the figure) — *unless* you've
+(useful when downstream composers re-run the figure) - *unless* you've
 edited the helpers, in which case rebuild from `plot_data`.
 
 ```{r build_panel, fig.width=params$width, fig.height=params$height}
@@ -212,7 +212,7 @@ ga_only$label <- format(ga_only$n, big.mark = ",")
 ga_only$inside_label <- paste0(ga_only$Simple_consequence, "\n", ga_only$label)
 
 ga_total <- sum(ga_only$n)
-# All consequence labels go ABOVE the bar via ggrepel — no in-segment text.
+# All consequence labels go ABOVE the bar via ggrepel - no in-segment text.
 ga_only$inside <- FALSE
 
 # Build a small dataframe for the above-the-bar leader labels.

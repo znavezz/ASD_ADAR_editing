@@ -92,12 +92,12 @@ def _fetch_variants(gql, limit):
 
 
 def populate_neighbor_edits(limit=None, dry_run=False, gtf=None, forks=8, insert_batch=500):
-    """Compute + insert neighbor_edits. Reads GENOME_REFERENCE_HG19 / VEP_CACHE / OUTPUT_DIR from env."""
+    """Compute + insert neighbor_edits. Reads GENOME_REFERENCE_HG19 / VEP_CACHE / WORK_DIR from env."""
     gql = hp.gql
     scorer = nd.SiftScorer()
     genome = _resolve(os.environ["GENOME_REFERENCE_HG19"])
     vep_cache = _resolve(os.environ["VEP_CACHE"])
-    work = _resolve(os.environ["OUTPUT_DIR"]) / "neighbor_drill"
+    work = _resolve(os.environ["WORK_DIR"]) / "neighbor_drill"
     work.mkdir(parents=True, exist_ok=True)
     gtf = _resolve(gtf or os.environ.get("NEIGHBOR_DRILL_GTF", "Resources/Homo_sapiens.GRCh37.87.gtf.gz"))
 

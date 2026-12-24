@@ -3,7 +3,7 @@ if (!nzchar(root)) stop("ASD_PAPER_ROOT is unset -- see figures/README.md")
 source(file.path(root, "figures", "_paths.R"))
 
 # =============================================================================
-# Top-20 SFARI-1 gene treatability breakdown — counts + % per category.
+# Top-20 SFARI-1 gene treatability breakdown - counts + % per category.
 # Same format as the CHD8 sentence in the previous manuscript.
 # =============================================================================
 suppressPackageStartupMessages({ library(dplyr); library(tidyr) })

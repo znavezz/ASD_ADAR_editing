@@ -1,5 +1,5 @@
 ---
-title: "Figure 1C — ClinVar Donuts (SFARI × ClinVar grid)"
+title: "Figure 1C - ClinVar Donuts (SFARI × ClinVar grid)"
 date: "`r Sys.Date()`"
 output:
   html_document:
@@ -31,7 +31,7 @@ suppressPackageStartupMessages({
   library(ggplot2)
   library(scales)
   library(scatterpie)
-  library(ggforce)     # geom_circle — donut holes that scale with the pie
+  library(ggforce)     # geom_circle - donut holes that scale with the pie
 })
 
 source(asd_code("_theme.R"))  # theme_publication, save_panel
@@ -55,7 +55,7 @@ source_data_csv <- file.path(intermediate_dir, paste0("Source_data_", panel_id, 
 3×3 grid of ClinVar donut pies.
 
 - **Y-axis**: SFARI gene score (1 = high-confidence ASD gene, 2 = strong, 3 = suggestive).
-- **X-axis**: ClinVar classification — Pathogenic / VUS / Benign.  (Per
+- **X-axis**: ClinVar classification - Pathogenic / VUS / Benign.  (Per
   the 11 Feb meeting: only three groups, no syndromic split.)
 - Each donut's **area** is proportional to the variant count in that bucket
   (radius = √N normalized).
@@ -80,7 +80,7 @@ Variants whose `CLIN_SIG` doesn't match any rule are dropped (they're
 ```{r read_cache}
 stopifnot(file.exists(db_cache_path))
 df_cds <- readRDS(db_cache_path)
-cat("loaded:", db_cache_path, "—", nrow(df_cds), "variants\n")
+cat("loaded:", db_cache_path, "-", nrow(df_cds), "variants\n")
 cat("with SFARI 1-3:", sum(df_cds$sfari_gene_score %in% c(1,2,3), na.rm = TRUE), "\n")
 cat("with ClinVar string:", sum(!is.na(df_cds$CLIN_SIG)), "\n")
 ```
@@ -156,7 +156,7 @@ p <- ggplot() +
     cols = slice_cols,
     color = "black", linewidth = 0.7, alpha = 0.95
   ) +
-  # Donut hole — white inner circle drawn in plot coordinates so it always
+  # Donut hole - white inner circle drawn in plot coordinates so it always
   # scales correctly with the pie (50% of pie radius).  v4 RMD used
   # geom_point with mm-scaled size; that broke for small pies.
   geom_circle(
@@ -182,7 +182,7 @@ p <- ggplot() +
   coord_fixed() +
   labs(x = "ClinVar classification",
        y = "SFARI gene score",
-       tag = "B") +    # was "C" — relabelled in composite v3 layout
+       tag = "B") +    # was "C" - relabelled in composite v3 layout
   theme_publication(base_size = 12, x_angle = 0, y_bold = TRUE) +
   theme(
     legend.position    = "top",
@@ -210,7 +210,7 @@ save_panel(p, panel_id,
 
 # Companion summary table
 
-Per-bucket variant counts and G>A fraction — useful for the figure caption.
+Per-bucket variant counts and G>A fraction - useful for the figure caption.
 
 ```{r supp_table}
 summary_table <- pie_plot_data %>%

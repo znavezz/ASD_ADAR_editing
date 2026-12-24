@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Cut a small, deterministic, coverage-forcing subsample of the CDS snapshot.
 
-``Output/Intermediate_tables/00_db_snapshot/df_cds.csv`` is the 9,962-row table every
+``Work/Intermediate_tables/00_db_snapshot/df_cds.csv`` is the 9,962-row table every
 figure downstream of Figure 1 is built from, and it is gitignored. Committing a checksum
 (see scripts/verify_counts.py) catches *whether* it changed but says nothing about *what*
 changed. This cuts a ~200-row subsample, committed to the repo, so a refactor that alters
@@ -26,7 +26,7 @@ from pathlib import Path
 import pandas as pd
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SOURCE = REPO_ROOT / "Output" / "Intermediate_tables" / "00_db_snapshot" / "df_cds.csv"
+SOURCE = REPO_ROOT / "Work" / "Intermediate_tables" / "00_db_snapshot" / "df_cds.csv"
 TARGET = REPO_ROOT / "tests" / "data" / "golden" / "cds_subsample.csv"
 TARGET_ROWS = 200
 

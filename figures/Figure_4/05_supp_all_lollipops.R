@@ -3,7 +3,7 @@ if (!nzchar(root)) stop("ASD_PAPER_ROOT is unset -- see figures/README.md")
 source(file.path(root, "figures", "_paths.R"))
 
 # =============================================================================
-# Supplementary figure — ver-2 domain lollipops for all 20 top-SFARI-1 genes.
+# Supplementary figure - ver-2 domain lollipops for all 20 top-SFARI-1 genes.
 #
 # Uses the same ver-2 design as Panel C:
 #   SHAPE + COLOUR paired by treatment class:
@@ -35,7 +35,7 @@ VER2     <- asd_source()
 INT_DIR <- asd_intermediate_dir()
 INT_MO   <- asd_intermediate_dir()
 OUT_MAIN <- asd_panels_dir()
-OUT_COMP <- asd_figure_dir(3)
+OUT_COMP <- asd_manuscript_dir()
 UP_CACHE <- file.path(INT_DIR, "uniprot_cache_ver2.rds")
 dir.create(INT_DIR,  showWarnings = FALSE, recursive = TRUE)
 dir.create(OUT_MAIN, showWarnings = FALSE, recursive = TRUE)

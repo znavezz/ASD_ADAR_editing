@@ -3,12 +3,12 @@ if (!nzchar(root)) stop("ASD_PAPER_ROOT is unset -- see figures/README.md")
 source(file.path(root, "figures", "_paths.R"))
 
 # =============================================================================
-# Figure 3/4 combined (ver-2) — test the MissenseOptimization + RescueVariants
-# queries against the live DB (port 8789).
+# Figure 3/4 combined (ver-2) - test the MissenseOptimization + RescueVariants
+# queries against the published database (asd_hasura_url() in _paths.R).
 #
 # Reports row counts, gene / consequence breakdowns, SIFT distributions,
 # best_edit / rescue_sift coverage.  Saves raw pulls as RDS for downstream
-# panel scripts and writes a Markdown summary.
+# panel scripts; the report goes to the console.
 # =============================================================================
 
 suppressPackageStartupMessages({
@@ -18,30 +18,12 @@ suppressPackageStartupMessages({
 VER1     <- asd_source_v1()
 VER2     <- asd_source()
 INT_DIR <- asd_intermediate_dir()
-NOTES    <- file.path(VER2, "Notes")
 dir.create(INT_DIR, showWarnings = FALSE, recursive = TRUE)
-dir.create(NOTES,   showWarnings = FALSE, recursive = TRUE)
 
-HASURA_URL <- "http://localhost:8789/v1/graphql"
-# 2026-05-11: DB rotated to port 8789 with a new secret.  ASD_paper/.env.local
-# holds the current one; check.env still has the older secret and 403s.
-ENV_FILE     <- asd_env_file()
-ENV_FALLBACK <- asd_env_file()
+source(asd_code("_theme.R"))   # SIFT_CUT, sift_tolerated(), sift_gql_deleterious()
 
-# --- load HASURA_ADMIN_SECRET without echoing it ----------------------------
-.load_hasura_secret <- function(env_file) {
-  if (Sys.getenv("HASURA_ADMIN_SECRET") != "") return(invisible(NULL))
-  if (!file.exists(env_file)) return(invisible(NULL))
-  for (l in readLines(env_file, warn = FALSE)) {
-    l <- trimws(l)
-    if (l == "" || startsWith(l, "#")) next
-    m <- regmatches(l, regexec("^HASURA_ADMIN_SECRET=\"?([^\"]*)\"?$", l))[[1]]
-    if (length(m) == 2) { Sys.setenv(HASURA_ADMIN_SECRET = m[2]); break }
-  }
-}
-.load_hasura_secret(ENV_FILE)
-if (Sys.getenv("HASURA_ADMIN_SECRET") == "") .load_hasura_secret(ENV_FALLBACK)
-stopifnot(nchar(Sys.getenv("HASURA_ADMIN_SECRET")) > 0)
+HASURA_URL <- asd_hasura_url()
+asd_hasura_secret()
 
 gql_read <- function(query, max_retries = 5) {
   q <- trimws(query)
@@ -72,7 +54,7 @@ gql_read <- function(query, max_retries = 5) {
 }
 
 # =============================================================================
-# QUERY 1 — MissenseOptimization (the new panel — neighbor rescue on missense)
+# QUERY 1 - MissenseOptimization (the new panel - neighbor rescue on missense)
 # =============================================================================
 q_missense <- '
 query MissenseOptimization {
@@ -86,7 +68,7 @@ query MissenseOptimization {
       variants_features: {feature: {biotype: {name: {_eq: "protein_coding"}}}}
       gene: {genes_quantitative_scores: {quantitative_score: {name: {_eq: "SFARI Gene Score"}}}}
       variants_consequences: {consequence: {name: {_eq: "Missense"}}}
-      variants_quantitative_scores: {quantitative_score: {name: {_eq: "SIFT"}, value: {_lt: 0.05}}}
+      variants_quantitative_scores: {quantitative_score: {name: {_eq: "SIFT"}, __SIFT_DELETERIOUS__}}
       neighbor_edits: {is_best: {_eq: true}, improves: {_eq: true}}
     }
     order_by: {id: asc}
@@ -130,7 +112,7 @@ query MissenseOptimization {
 }'
 
 # =============================================================================
-# QUERY 2 — RescueVariants (nonsense rescue, but strict: hits_85=0)
+# QUERY 2 - RescueVariants (nonsense rescue, but strict: hits_85=0)
 # =============================================================================
 q_rescue <- '
 query RescueVariants {
@@ -182,7 +164,8 @@ query RescueVariants {
 # =============================================================================
 cat("\n--- MissenseOptimization ---\n")
 t0 <- Sys.time()
-m_raw <- gql_read(q_missense)$result
+# The SIFT filter follows the active convention (sift_gql_deleterious() in _theme.R).
+m_raw <- gql_read(sub("__SIFT_DELETERIOUS__", sift_gql_deleterious(), q_missense, fixed = TRUE))$result
 cat("elapsed:", format(round(Sys.time() - t0, 1)), " rows:", nrow(m_raw), "\n")
 saveRDS(m_raw, file.path(INT_DIR, "MissenseOptimization_raw.rds"))
 
@@ -262,10 +245,10 @@ cat("\nbest_edit_improvement summary:\n"); print(summary(missense_df$best_edit_i
 
 # Basic pass-quadrant candidates (mirror ver-1's CADD≥25 & rescue_sift≥0.05
 # threshold but on SIFT-axis: variant SIFT < 0.05 already required in query;
-# candidate quadrant is "best_edit_score_sift ≥ 0.05" — neighbor edit lifts
+# candidate quadrant is "best_edit_score_sift ≥ 0.05" - neighbor edit lifts
 # the SIFT into tolerated range).
 n_pass_sift <- sum(!is.na(missense_df$best_edit_score_sift) &
-                     missense_df$best_edit_score_sift >= 0.05, na.rm = TRUE)
+                     sift_tolerated(missense_df$best_edit_score_sift), na.rm = TRUE)
 cat("\ncandidate pass quadrant (best-edit SIFT ≥ 0.05): ", n_pass_sift, "/",
     nrow(missense_df), " (",
     round(100 * n_pass_sift / nrow(missense_df), 1), "%)\n", sep = "")
@@ -306,7 +289,7 @@ cat("\nvariant_sift summary:\n"); print(summary(rescue_df$variant_sift))
 cat("\ncadd_phred summary:\n");    print(summary(rescue_df$cadd_phred))
 cat("\nrescue_sift summary:\n");   print(summary(rescue_df$rescue_sift))
 
-n_pass_rescue <- sum(!is.na(rescue_df$rescue_sift) & rescue_df$rescue_sift >= 0.05 &
+n_pass_rescue <- sum(!is.na(rescue_df$rescue_sift) & sift_tolerated(rescue_df$rescue_sift) &
                      !is.na(rescue_df$cadd_phred)  & rescue_df$cadd_phred  >= 25,
                      na.rm = TRUE)
 cat("\ncandidate pass quadrant (CADD≥25 & rescue_sift≥0.05): ", n_pass_rescue, "/",
@@ -320,55 +303,3 @@ write.csv(rescue_df, file.path(INT_DIR, "RescueVariants_flat.csv"),
 # =============================================================================
 # Write a Markdown summary
 # =============================================================================
-md_lines <- c(
-  "# Query test — MissenseOptimization + RescueVariants",
-  paste0("Run: ", Sys.time()),
-  paste0("Endpoint: `", HASURA_URL, "`"),
-  "",
-  "## MissenseOptimization",
-  paste0("- Rows returned: **", nrow(m_raw), "**"),
-  paste0("- Unique genes: ", length(unique(m_raw$gene.symbol))),
-  paste0("- Variants with non-NA variant SIFT: ",
-         sum(!is.na(missense_df$variant_sift))),
-  paste0("- Variants with a best-edit SIFT score: ",
-         sum(!is.na(missense_df$best_edit_score_sift))),
-  paste0("- Variants where best-edit lifts SIFT ≥ 0.05: ",
-         n_pass_sift, " (",
-         round(100 * n_pass_sift / nrow(missense_df), 1), "%)"),
-  paste0("- Unique `neighbor_edit_scores.label` values: ",
-         paste(label_universe, collapse = ", ")),
-  "",
-  "### Missense SIFT distributions",
-  "```",
-  paste(capture.output(summary(missense_df$variant_sift)),        collapse = "\n"),
-  paste(capture.output(summary(missense_df$best_edit_score_sift)), collapse = "\n"),
-  "```",
-  "",
-  "## RescueVariants",
-  paste0("- Rows returned: **", nrow(r_raw), "**"),
-  paste0("- Unique genes: ", length(unique(r_raw$gene.symbol))),
-  paste0("- Variants with non-NA rescue_sift: ",
-         sum(!is.na(rescue_df$rescue_sift))),
-  paste0("- Variants with non-NA CADD_phred: ",
-         sum(!is.na(rescue_df$cadd_phred))),
-  paste0("- Candidate pass (CADD≥25 & rescue_sift≥0.05): ",
-         n_pass_rescue, " (",
-         round(100 * n_pass_rescue / nrow(rescue_df), 1), "%)"),
-  "",
-  "### Rescue SIFT / CADD distributions",
-  "```",
-  paste(capture.output(summary(rescue_df$variant_sift)), collapse = "\n"),
-  paste(capture.output(summary(rescue_df$cadd_phred)),   collapse = "\n"),
-  paste(capture.output(summary(rescue_df$rescue_sift)),  collapse = "\n"),
-  "```",
-  "",
-  "## Files written",
-  paste0("- ", file.path(INT_DIR, "MissenseOptimization_raw.rds")),
-  paste0("- ", file.path(INT_DIR, "MissenseOptimization_flat.rds")),
-  paste0("- ", file.path(INT_DIR, "MissenseOptimization_flat.csv")),
-  paste0("- ", file.path(INT_DIR, "RescueVariants_raw.rds")),
-  paste0("- ", file.path(INT_DIR, "RescueVariants_flat.rds")),
-  paste0("- ", file.path(INT_DIR, "RescueVariants_flat.csv"))
-)
-writeLines(md_lines, file.path(NOTES, "query_test_2026_07_08.md"))
-cat("\nWrote summary:\n  ", file.path(NOTES, "query_test_2026_07_08.md"), "\n")
