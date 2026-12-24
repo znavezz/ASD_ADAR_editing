@@ -109,33 +109,57 @@ if _db_host and _socket.gethostname().split(".")[0] != _db_host:
         f"python scripts/run_pipeline.py --env-file {args.env_file}'"
     )
 
-GENOME_REFERENCE_HG19     = resolve(os.environ["GENOME_REFERENCE_HG19"])
-VARICARTA_PATH = resolve(os.environ["VARICARTA_PATH"])
-# A run's working files go under WORK_DIR (docs/decisions/0022), with one exception: phase 2
-# writes its two staging files beside the database, under DB_DIR. The three directories a run
-# writes to are read from the env file itself, not from the process environment: a value left
-# exported by an earlier command must not stand in for a missing line, and an empty one would
-# resolve to the repository. All three are checked before anything is created.
+# What says which stack this run fills, where that stack is reached and where the run writes
+# is read from the env file itself, not from the process environment: a value left exported by
+# an earlier command must not stand in for a missing line, and an empty one would resolve to
+# the repository or to nothing. Loading the file over the environment makes a line that is
+# there win, so demanding the line is enough. Phase 2 starts the stack with `docker compose
+# up -d`, so the compose project and what the compose file reads belong to the list. A run's
+# working files go under WORK_DIR (docs/decisions/0022), with one exception: phase 2 writes its
+# two staging files beside the database, under DB_DIR. All of it is checked before anything is
+# created.
 _from_file = dotenv_values(env_path)
-_written_to = {
+_must_be_lines = {
+    "COMPOSE_PROJECT_NAME": "the compose project of the stack, which phase 2 starts",
+    "POSTGRES_DOCKER_CONTAINER": "the Postgres container this run writes through",
+    "POSTGRES_DB": "the database this run fills",
+    "POSTGRES_USER": "the user it is filled as",
+    "POSTGRES_PASSWORD": "that user's password",
+    "POSTGRES_PORT": "the port the stack publishes Postgres on",
+    "HASURA_DOCKER_CONTAINER": "the Hasura container of the stack",
+    "GRAPHQL_PORT": "the port the stack publishes Hasura on",
+    "HASURA_ADMIN_SECRET": "the admin secret of that Hasura",
+    "HASURA_URL": "the address every GraphQL write of phases 2 and 3 goes to",
+    "SERVER_HOST": "the interface the stack's ports are bound to",
+    "ASD_DB_HOST": "the host the stack runs on",
+    "OUTPUT_DIR": "the directory of the deliverables",
     "WORK_DIR": "the directory this run's working files go to",
     "DB_DIR": "the directory the staging files of phase 2 go to",
     "POSTGRES_DIR": "the data directory of the database this run fills",
 }
-_missing = [name for name in _written_to if not _from_file.get(name)]
+_missing = [name for name in _must_be_lines if not _from_file.get(name)]
 if _missing:
     raise SystemExit(
         f"Refusing: {env_path} does not name " + " or ".join(_missing) + ".\n"
-        + "".join(f"  {name}: {_written_to[name]}.\n" for name in _missing)
+        + "".join(f"  {name}: {_must_be_lines[name]}.\n" for name in _missing)
         + "  Each has to be a line of the environment file (see .env.example); a value exported in "
         "the shell is not used."
     )
+# The compose file mounts DB_DIR/postgres as the data directory and never reads POSTGRES_DIR,
+# which this runner creates and a reset empties. So the two have to be the same directory.
+if resolve(_from_file["POSTGRES_DIR"]).resolve() != (resolve(_from_file["DB_DIR"]) / "postgres").resolve():
+    raise SystemExit(
+        f"Refusing: POSTGRES_DIR in {env_path} is not DB_DIR/postgres, the directory the compose "
+        "file mounts as the data directory.\n  Write it as POSTGRES_DIR=${DB_DIR}/postgres."
+    )
+GENOME_REFERENCE_HG19     = resolve(os.environ["GENOME_REFERENCE_HG19"])
+VARICARTA_PATH = resolve(os.environ["VARICARTA_PATH"])
 WORK_DIR = resolve(_from_file["WORK_DIR"])
 WORK_DIR.mkdir(parents=True, exist_ok=True)
 os.environ["WORK_DIR"] = str(WORK_DIR)   # the neighbor_drill modules read it from the environment
 # OUTPUT_DIR is the deliverables directory. No stage writes there: the supplementary tables
 # come from export_tables.py and the figures from the figure tree. The runner only creates it.
-OUTPUT_DIR     = resolve(os.environ["OUTPUT_DIR"])
+OUTPUT_DIR     = resolve(_from_file["OUTPUT_DIR"])
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 PLOTS_DIR      = WORK_DIR / "plots"
 PLOTS_DIR.mkdir(parents=True, exist_ok=True)

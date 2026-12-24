@@ -14,6 +14,7 @@ import ast
 import builtins
 import os
 import shutil
+import socket
 import subprocess
 import symtable
 import sys
@@ -23,6 +24,27 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNNER = ROOT / "scripts" / "run_pipeline.py"
+THIS_HOST = socket.gethostname().split(".")[0]
+
+# What says which stack a run acts on and where that stack is reached. Both scripts take these
+# from the environment file itself, like the directories they write to (issue 63).
+STACK = {
+    "COMPOSE_PROJECT_NAME": "scratch", "POSTGRES_DOCKER_CONTAINER": "scratch_pg", "POSTGRES_DB": "scratch",
+    "POSTGRES_USER": "u", "POSTGRES_PASSWORD": "p", "POSTGRES_PORT": "1", "HASURA_DOCKER_CONTAINER": "scratch_hasura",
+    "GRAPHQL_PORT": "2", "HASURA_ADMIN_SECRET": "s", "SERVER_HOST": "127.0.0.1", "ASD_DB_HOST": THIS_HOST,
+}
+# The same keys as an earlier command for another stack would have left them exported.
+ANOTHER_STACK = {
+    "COMPOSE_PROJECT_NAME": "other", "POSTGRES_DOCKER_CONTAINER": "other_pg", "POSTGRES_DB": "other",
+    "POSTGRES_USER": "other_u", "POSTGRES_PASSWORD": "other_p", "POSTGRES_PORT": "3", "HASURA_DOCKER_CONTAINER": "other_hasura",
+    "GRAPHQL_PORT": "4", "HASURA_ADMIN_SECRET": "other_s", "SERVER_HOST": "127.0.0.1", "ASD_DB_HOST": THIS_HOST,
+    "HASURA_URL": "http://127.0.0.1:4/v1/graphql",
+}
+
+
+def _left_out(keys: list[str]) -> list[tuple[str, str | None]]:
+    """Each key missing from the file, and three of them present but empty: one check decides both."""
+    return [(key, None) for key in keys] + [(key, "") for key in keys[:3]]
 STAGES = sorted((ROOT / "pipeline").glob("phase*.py")) + sorted((ROOT / "pipeline" / "neighbor_drill").glob("*_pipeline.py"))
 
 
@@ -96,9 +118,7 @@ def _runner_env(tmp_path: Path, **work) -> Path:
     values = {
         "GENOME_REFERENCE_HG19": tmp_path / "genome.fa", "VARICARTA_PATH": tmp_path / "in.vcf",
         "VEP_CACHE": tmp_path / "vep", "DB_DIR": tmp_path / "db", "POSTGRES_DIR": tmp_path / "db" / "postgres",
-        "OUTPUT_DIR": tmp_path / "out", "POSTGRES_DB": "scratch", "POSTGRES_USER": "u", "POSTGRES_PASSWORD": "p",
-        "POSTGRES_PORT": "1", "POSTGRES_DOCKER_CONTAINER": "scratch_pg", "HASURA_DOCKER_CONTAINER": "scratch_hasura",
-        "HASURA_URL": "http://127.0.0.1:1/v1/graphql", "HASURA_ADMIN_SECRET": "s", **work,
+        "OUTPUT_DIR": tmp_path / "out", **STACK, "HASURA_URL": "http://127.0.0.1:2/v1/graphql", **work,
     }
     f = tmp_path / "run.env"
     # a value of None leaves the line out of the file
@@ -156,6 +176,44 @@ def test_the_runner_takes_every_directory_it_writes_to_from_the_file(tmp_path: P
     assert not created, f"the runner created {created} before it refused"
 
 
+@pytest.mark.parametrize("missing,value", [("HASURA_URL", None), ("POSTGRES_DOCKER_CONTAINER", None),
+                                           ("COMPOSE_PROJECT_NAME", None), ("HASURA_URL", "")])
+def test_the_runner_takes_the_stack_it_fills_from_the_file(tmp_path: Path, missing: str, value: str | None) -> None:
+    """The same hole as the directories', for the database itself. With a line missing from the
+    file (or empty), the runner handed the stages whatever an earlier command had left exported:
+    a file that named the scratch container and no address would have sent every write of
+    phases 2 and 3 to the stack the shell named. One such line is enough to refuse."""
+    other = tmp_path / "other_stack"
+    r = _run_skipping_every_stage(_runner_env(tmp_path, **{"WORK_DIR": tmp_path / "work", missing: value}),
+                                  **ANOTHER_STACK, OUTPUT_DIR=str(other / "out"))
+    assert r.returncode != 0, f"the runner went on with the shell's {missing}"
+    assert f"  {missing}: " in (r.stderr + r.stdout)
+    created = [name for name in ("work", "db", "out", "other_stack") if (tmp_path / name).exists()]
+    assert not created, f"the runner created {created} before it refused"
+
+
+def test_the_runner_demands_every_key_that_names_the_stack_or_a_place_it_writes(tmp_path: Path) -> None:
+    """One run with all of them left out: the refusal explains each missing key on a line of
+    its own, so a key it does not explain is a key the runner would take from the shell."""
+    demanded = ["HASURA_URL", *STACK, "OUTPUT_DIR", "WORK_DIR", "DB_DIR", "POSTGRES_DIR"]
+    r = _run_skipping_every_stage(_runner_env(tmp_path, **dict.fromkeys(demanded)), **ANOTHER_STACK,
+                                  OUTPUT_DIR=str(tmp_path / "other_stack" / "out"))
+    assert r.returncode != 0
+    assert not [key for key in demanded if f"  {key}: " not in r.stderr + r.stdout]
+    created = [name for name in ("work", "db", "out", "other_stack") if (tmp_path / name).exists()]
+    assert not created, f"the runner created {created} before it refused"
+
+
+def test_the_runner_refuses_a_data_directory_the_stack_does_not_mount(tmp_path: Path) -> None:
+    """The compose file mounts DB_DIR/postgres and never reads POSTGRES_DIR, which the runner
+    creates and a reset empties. They agreed only because every file wrote the one from the other."""
+    r = _run_skipping_every_stage(_runner_env(tmp_path, WORK_DIR=tmp_path / "work", POSTGRES_DIR=tmp_path / "another" / "postgres"))
+    assert r.returncode != 0
+    assert "POSTGRES_DIR" in (r.stderr + r.stdout)
+    created = [name for name in ("work", "db", "out", "another") if (tmp_path / name).exists()]
+    assert not created, f"the runner created {created} before it refused"
+
+
 # ── the reset script, with a stand-in for docker ──
 
 def _fake_docker(tmp_path: Path, running: bool = True) -> tuple[Path, Path]:
@@ -175,9 +233,8 @@ def _fake_docker(tmp_path: Path, running: bool = True) -> tuple[Path, Path]:
 def _reset(tmp_path: Path, before: str, lines: dict, running: bool = True, **environment) -> tuple[subprocess.CompletedProcess, str]:
     bin_dir, log = _fake_docker(tmp_path, running)
     env_file = tmp_path / "reset.env"
-    base = {"POSTGRES_DOCKER_CONTAINER": "scratch_pg", "POSTGRES_DB": "scratch", "POSTGRES_USER": "u",
-            "HASURA_DOCKER_CONTAINER": "scratch_hasura", "DB_DIR": tmp_path / "db",
-            "POSTGRES_DIR": tmp_path / "db" / "postgres", "OUTPUT_DIR": tmp_path / "out"}
+    base = {**STACK, "DB_DIR": tmp_path / "db", "POSTGRES_DIR": tmp_path / "db" / "postgres",
+            "OUTPUT_DIR": tmp_path / "out"}
     # a value of None leaves the line out of the file
     env_file.write_text("".join(f"{k}={v}\n" for k, v in {**base, **lines}.items() if v is not None))
     r = subprocess.run(["bash", str(ROOT / "reset_db.sh"), "--before", before, "--env-file", str(env_file)],
@@ -227,6 +284,33 @@ def test_a_reset_takes_the_database_directories_from_the_file_not_from_the_shell
     assert missing in r.stderr
     assert not [word for word in ("TRUNCATE", "exec", "down", "up -d") if word in asked], asked
     assert all(path.exists() for path in kept), "the reset removed another stack's files"
+
+
+@pytest.mark.parametrize("missing,value", _left_out(list(STACK)))
+def test_a_reset_takes_the_stack_it_acts_on_from_the_file(tmp_path: Path, missing: str, value: str | None) -> None:
+    """With the container, the database or the compose project missing from the file, a reset
+    emptied the guide tables of whichever stack an earlier command had left exported. The
+    refusal comes before the level of the reset is looked at, so the deepest one is asked for."""
+    work = tmp_path / "work"
+    work.mkdir()
+    r, asked = _reset(tmp_path, "1", {"WORK_DIR": work, missing: value}, **ANOTHER_STACK)
+    assert r.returncode != 0, f"the reset went on with the shell's {missing}"
+    assert missing in r.stderr
+    assert not [word for word in ("TRUNCATE", "exec", "down", "up -d", "kill") if word in asked], asked
+
+
+@pytest.mark.parametrize("before", ["3", "2", "1"])
+def test_a_reset_refuses_a_data_directory_the_stack_does_not_mount(tmp_path: Path, before: str) -> None:
+    another = tmp_path / "another" / "postgres"
+    (another / "base").mkdir(parents=True)
+    (another / "base" / "PG_VERSION").write_text("x")
+    work = tmp_path / "work"
+    work.mkdir()
+    r, asked = _reset(tmp_path, before, {"WORK_DIR": work, "POSTGRES_DIR": another})
+    assert r.returncode != 0
+    assert "POSTGRES_DIR" in r.stderr
+    assert not [word for word in ("TRUNCATE", "exec", "down", "up -d", "kill") if word in asked], asked
+    assert (another / "base" / "PG_VERSION").exists()
 
 
 def test_a_phase_3_reset_removes_working_files_and_leaves_the_output_directory_alone(tmp_path: Path) -> None:
@@ -285,6 +369,12 @@ def test_a_deeper_reset_empties_the_data_directory_and_leaves_the_output_directo
 def test_the_environment_template_names_both_directories() -> None:
     keys = {line.split("=", 1)[0] for line in (ROOT / ".env.example").read_text().splitlines() if "=" in line and not line.startswith("#")}
     assert {"OUTPUT_DIR", "WORK_DIR"} <= keys
+
+
+def test_the_environment_template_names_every_key_the_scripts_demand() -> None:
+    """A file made from the template has to get past both refusals."""
+    keys = {line.split("=", 1)[0] for line in (ROOT / ".env.example").read_text().splitlines() if "=" in line and not line.startswith("#")}
+    assert {*STACK, "HASURA_URL", "OUTPUT_DIR", "WORK_DIR", "DB_DIR", "POSTGRES_DIR"} <= keys
 
 
 def test_a_verification_run_gets_its_own_work_directory() -> None:

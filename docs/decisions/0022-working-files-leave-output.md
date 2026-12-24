@@ -36,6 +36,15 @@ stack needs its own. The reset reads the other two directories it empties, `POST
 `DB_DIR`, the same way: they had the same hole. So does the runner, since 2026-12-24: it
 takes all three from the file and refuses before it creates anything (issue 58).
 
+The review before the next rebuild found the same hole for the stack itself (issue 63): with
+no line for the Hasura address, the container or the compose project, both scripts went on
+with whatever an earlier command had left exported, and a file that named the scratch container
+and no address would have sent a run's writes to the stack the shell named. Since 2026-12-24
+both demand, as lines of the file, every key that says which stack this is, where it is reached
+and where the run writes, and both refuse a `POSTGRES_DIR` that is not `DB_DIR/postgres`, the
+directory the compose file mounts. Not covered: an input path, or an option with a default in
+the code, can still come from the shell when the file has no line for it.
+
 **`OUTPUT_DIR`** is kept in the environment file as the deliverables directory, and the
 pipeline only creates it. What decides where a deliverable is written is `--out-dir` of
 `scripts/export_tables.py` (`Output/` by default) for the tables, and `ASD_PAPER_OUT` for the
