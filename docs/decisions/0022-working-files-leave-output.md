@@ -33,7 +33,8 @@ beside the database, under `DB_DIR`. `WORK_DIR` is required and has no default: 
 `reset_db.sh` read it from the environment file itself, refuse a missing or empty one before
 anything is created, truncated or removed, and ignore a value left exported in the shell. Each
 stack needs its own. The reset reads the other two directories it empties, `POSTGRES_DIR` and
-`DB_DIR`, the same way: they had the same hole.
+`DB_DIR`, the same way: they had the same hole. So does the runner, since 2026-12-24: it
+takes all three from the file and refuses before it creates anything (issue 58).
 
 **`OUTPUT_DIR`** is kept in the environment file as the deliverables directory, and the
 pipeline only creates it. What decides where a deliverable is written is `--out-dir` of

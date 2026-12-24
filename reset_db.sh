@@ -60,7 +60,7 @@ if [[ -n "${ASD_PUBLISHED_CONTAINER}" \
    && "${ASD_ALLOW_PUBLISHED_RESET:-}" != "yes" ]]; then
   echo "" >&2
   echo "Refusing: ${POSTGRES_DOCKER_CONTAINER} is the published database." >&2
-  echo "  A reset deletes ${POSTGRES_DIR}, which is the data behind the paper." >&2
+  echo "  A reset deletes ${POSTGRES_DIR:-its data directory}, which is the data behind the paper." >&2
   echo "" >&2
   echo "  To reset a scratch stack instead:  $0 --before 1 --env-file .env.test" >&2
   echo "  To proceed anyway:                 ASD_ALLOW_PUBLISHED_RESET=yes $0 $* --env-file ${ENV_FILE}" >&2

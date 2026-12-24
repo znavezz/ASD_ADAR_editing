@@ -101,7 +101,8 @@ def _runner_env(tmp_path: Path, **work) -> Path:
         "HASURA_URL": "http://127.0.0.1:1/v1/graphql", "HASURA_ADMIN_SECRET": "s", **work,
     }
     f = tmp_path / "run.env"
-    f.write_text("".join(f"{k}={v}\n" for k, v in values.items()))
+    # a value of None leaves the line out of the file
+    f.write_text("".join(f"{k}={v}\n" for k, v in values.items() if v is not None))
     return f
 
 
@@ -135,6 +136,24 @@ def test_the_runner_takes_the_work_directory_from_the_file_not_from_the_shell(tm
     r = _run_skipping_every_stage(_runner_env(tmp_path), WORK_DIR=str(elsewhere))
     assert r.returncode != 0
     assert not elsewhere.exists()
+
+
+@pytest.mark.parametrize("missing", ["WORK_DIR", "DB_DIR", "POSTGRES_DIR"])
+@pytest.mark.parametrize("value", [None, ""])
+def test_the_runner_takes_every_directory_it_writes_to_from_the_file(tmp_path: Path, missing: str, value: str | None) -> None:
+    """With a line missing from the file (or empty) and a value left exported in the shell, the
+    runner used the shell's value for the two database directories: it created the other
+    stack's data directory, and phase 2 would have written its staging files there. Nothing
+    may be created before the refusal, either."""
+    other = tmp_path / "other_stack"
+    lines = {"WORK_DIR": tmp_path / "work", missing: value}
+    r = _run_skipping_every_stage(_runner_env(tmp_path, **lines), WORK_DIR=str(other / "work"),
+                                  DB_DIR=str(other / "db"), POSTGRES_DIR=str(other / "db" / "postgres"))
+    assert r.returncode != 0
+    assert missing in (r.stderr + r.stdout)
+    assert not other.exists(), "the runner created another stack's directory"
+    created = [name for name in ("work", "db", "out") if (tmp_path / name).exists()]
+    assert not created, f"the runner created {created} before it refused"
 
 
 # ── the reset script, with a stand-in for docker ──
@@ -226,6 +245,17 @@ def test_a_phase_3_reset_removes_working_files_and_leaves_the_output_directory_a
     assert (work / "VEP" / "a.txt").exists() and (work / "logs" / "preprocess.log").exists()   # phase 1's, kept at --before 3
     assert sorted(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file()) == [
         "Figures/Figure_1.pdf", "TableS1_Fixable_variants.csv", "logs/guides.log", "plots/a.svg"]
+
+
+def test_the_refusal_for_the_published_database_is_printed_in_full_without_a_data_directory(tmp_path: Path) -> None:
+    """The line that names the data directory used to stop the script when the file had no
+    POSTGRES_DIR, so the two lines that say what to do instead never appeared."""
+    r, asked = _reset(tmp_path, "1", {"WORK_DIR": tmp_path / "work", "POSTGRES_DOCKER_CONTAINER": "asd_adar_postgres",
+                                      "POSTGRES_DIR": None})
+    assert r.returncode != 0
+    assert "is the published database" in r.stderr
+    assert "To reset a scratch stack instead" in r.stderr and "To proceed anyway" in r.stderr
+    assert not [word for word in ("TRUNCATE", "exec", "down", "up -d") if word in asked], asked
 
 
 @pytest.mark.parametrize("before, phase_1_files_left", [("2", True), ("1", False)])

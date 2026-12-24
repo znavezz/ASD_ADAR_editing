@@ -112,16 +112,25 @@ if _db_host and _socket.gethostname().split(".")[0] != _db_host:
 GENOME_REFERENCE_HG19     = resolve(os.environ["GENOME_REFERENCE_HG19"])
 VARICARTA_PATH = resolve(os.environ["VARICARTA_PATH"])
 # A run's working files go under WORK_DIR (docs/decisions/0022), with one exception: phase 2
-# writes its two staging files beside the database, under DB_DIR. WORK_DIR is read from the env
-# file itself, not from the process environment: a value left exported by an earlier command
-# must not stand in for a missing line, and an empty one would resolve to the repository.
-_work_dir = dotenv_values(env_path).get("WORK_DIR")
-if not _work_dir:
+# writes its two staging files beside the database, under DB_DIR. The three directories a run
+# writes to are read from the env file itself, not from the process environment: a value left
+# exported by an earlier command must not stand in for a missing line, and an empty one would
+# resolve to the repository. All three are checked before anything is created.
+_from_file = dotenv_values(env_path)
+_written_to = {
+    "WORK_DIR": "the directory this run's working files go to",
+    "DB_DIR": "the directory the staging files of phase 2 go to",
+    "POSTGRES_DIR": "the data directory of the database this run fills",
+}
+_missing = [name for name in _written_to if not _from_file.get(name)]
+if _missing:
     raise SystemExit(
-        f"Refusing: {env_path} names no WORK_DIR, the directory this run's working files go to.\n"
-        f"  Add a line such as WORK_DIR=./Work (see .env.example)."
+        f"Refusing: {env_path} does not name " + " or ".join(_missing) + ".\n"
+        + "".join(f"  {name}: {_written_to[name]}.\n" for name in _missing)
+        + "  Each has to be a line of the environment file (see .env.example); a value exported in "
+        "the shell is not used."
     )
-WORK_DIR = resolve(_work_dir)
+WORK_DIR = resolve(_from_file["WORK_DIR"])
 WORK_DIR.mkdir(parents=True, exist_ok=True)
 os.environ["WORK_DIR"] = str(WORK_DIR)   # the neighbor_drill modules read it from the environment
 # OUTPUT_DIR is the deliverables directory. No stage writes there: the supplementary tables
@@ -133,8 +142,8 @@ PLOTS_DIR.mkdir(parents=True, exist_ok=True)
 BLAT_RESULTS_DIR = WORK_DIR / "blat_results"
 BLAT_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 VEP_CACHE      = resolve(os.environ["VEP_CACHE"])
-DB_DIR         = resolve(os.environ["DB_DIR"])
-POSTGRES_DIR = resolve(os.environ["POSTGRES_DIR"])
+DB_DIR         = resolve(_from_file["DB_DIR"])
+POSTGRES_DIR = resolve(_from_file["POSTGRES_DIR"])
 POSTGRES_DIR.mkdir(parents=True, exist_ok=True)
 POSTGRES_DB = os.environ["POSTGRES_DB"]
 POSTGRES_USER = os.environ["POSTGRES_USER"]
