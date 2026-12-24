@@ -175,6 +175,10 @@ host, and a dump beside the dump of the database that decision 0019 replaced.
 - **Phase 2 still asks the service one thing**, about missense variants without a SIFT score.
   It stores nothing, but phase 2 stops if the service cannot be reached (issue 43), so a run
   still needs the network, and `GRCH37_VEP_SERVER` stays in the environment file for it.
+  *Since removed (2026-12-24):* the request stored nothing and had confirmed, run after run,
+  that the service had no score for those variants either (146 of 146 in the rebuild above).
+  Phase 2 now logs their count and asks nothing, no module of the pipeline imports an HTTP
+  client except the one that talks to the local Hasura, and a run needs no network.
 
 ## Rejected
 

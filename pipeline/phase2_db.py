@@ -29,9 +29,8 @@ The two loading loops and the CADD inserts go through `nested_insert`, which per
 Hasura's single-row upserts inside the database. docs/decisions/0016 records where the
 11h36m of the 2026-09-15 run went.
 
-One request to a web service is left in the pipeline, and it is in this stage: a check that
-the missense SNVs stored without a SIFT score have none at Ensembl either. It reports what
-it finds and stores nothing.
+No stage asks a web service. This one logs how many missense SNVs are stored without a
+SIFT score; it used to ask the Ensembl REST service about them, which stored nothing.
 
 Run through `scripts/run_pipeline.py`. It writes, so the target database is an explicit
 argument; see `--env-file`.
@@ -51,7 +50,6 @@ import subprocess
 # the name from the runner's scope via exec(), and acquired `import datetime` when the
 # stages were given explicit imports - which made every call an AttributeError.
 from datetime import datetime
-import requests
 import pandas as pd
 from typing import Optional, Tuple
 
@@ -2484,124 +2482,20 @@ logging.info(f"Total CADD scores inserted: {cadd_total_inserted:,}")
 logging.info(f"{'=' * 60}")
 
 
-# ── Step 1: Fetch the 123 SNV missense variants without SIFT from DB ──
-
-FETCH_MISSING_SIFT = """
-query FetchMissingSift {
-  variants(where: {
+# Missense SNVs stored without a SIFT score: the VEP cache holds none for them. The count is
+# logged so that a run shows it. A run used to ask the Ensembl REST service about them here
+# and log its answer, which stored nothing and made every run depend on the network.
+_no_sift = gql("""
+query MissenseWithoutSift {
+  variants_aggregate(where: {
     class: {_eq: "SNV"},
     cds_position: {_is_null: false},
     variants_consequences: {consequence: {name: {_eq: "Missense"}}},
     _not: {variants_quantitative_scores: {quantitative_score: {name: {_eq: "SIFT"}}}}
-  }) {
-    id
-    ref
-    alt
-    coordinate {
-      chr
-      start
-    }
-    gene {
-      symbol
-    }
-  }
+  }) { aggregate { count } }
 }
-"""
-
-missing_sift_variants = gql(FETCH_MISSING_SIFT, {})["variants"]
-logging.info(f"Found {len(missing_sift_variants)} SNV missense variants without SIFT score")
-
-# ── Step 2: Query VEP API for SIFT scores ──
-
-VEP_SERVER = os.environ["GRCH37_VEP_SERVER"]   # the one request left in the pipeline
-VEP_HGVS_EXT = "/vep/human/hgvs"
-VEP_SIFT_PARAMS = "?SIFT=b&pick=1"  # b = both prediction and score
-VEP_HEADERS = {"Content-Type": "application/json", "Accept": "application/json"}
-VEP_BATCH_SIZE = 200
-
-def build_hgvs(chrom, pos, ref, alt):
-    """Genomic HGVS notation for a single-base substitution, e.g. `7:g.140453136A>T`."""
-    return f"{chrom}:g.{pos}{ref}>{alt}"
-
-sift_results = {}  # variant_id -> {sift_prediction, sift_score}
-
-for batch_start in range(0, len(missing_sift_variants), VEP_BATCH_SIZE):
-    batch = missing_sift_variants[batch_start:batch_start + VEP_BATCH_SIZE]
-
-    hgvs_notations = []
-    id_by_hgvs = {}
-    for v in batch:
-        hgvs = build_hgvs(v["coordinate"]["chr"], v["coordinate"]["start"], v["ref"], v["alt"])
-        hgvs_notations.append(hgvs)
-        id_by_hgvs[hgvs] = v["id"]
-
-    payload = json.dumps({"hgvs_notations": hgvs_notations})
-
-    for attempt in range(5):
-        try:
-            r = requests.post(
-                VEP_SERVER + VEP_HGVS_EXT + VEP_SIFT_PARAMS,
-                headers=VEP_HEADERS,
-                data=payload,
-                timeout=120,
-            )
-            if r.status_code == 429:
-                time.sleep(2 ** attempt)
-                continue
-            r.raise_for_status()
-            break
-        except Exception as e:
-            if attempt == 4:
-                logging.info(f"Batch starting at {batch_start} failed: {e}")
-                continue
-            time.sleep(2 ** attempt)
-
-    vep_responses = r.json()
-
-    for vep_result in vep_responses:
-        input_hgvs = vep_result.get("input") or vep_result.get("id", "")
-        variant_id = id_by_hgvs.get(input_hgvs)
-        if variant_id is None:
-            continue
-
-        sift_prediction = None
-        sift_score = None
-        for key in ("transcript_consequences",):
-            for cons in vep_result.get(key, []):
-                if cons.get("sift_prediction") is not None:
-                    sift_prediction = cons["sift_prediction"]
-                    sift_score = cons.get("sift_score")
-                    break
-            if sift_prediction is not None:
-                break
-
-        sift_results[variant_id] = {
-            "sift_prediction": sift_prediction,
-            "sift_score": sift_score,
-        }
-
-    logging.info(f"  Processed {min(batch_start + VEP_BATCH_SIZE, len(missing_sift_variants))}/{len(missing_sift_variants)}")
-    time.sleep(0.5)
-
-# ── Step 3: Summarize results ──
-has_sift = sum(1 for v in sift_results.values() if v["sift_score"] is not None)
-no_sift = sum(1 for v in sift_results.values() if v["sift_score"] is None)
-
-logging.info(f"\n=== SIFT Validation Results ===")
-logging.info(f"Total variants checked: {len(sift_results)}")
-logging.info(f"VEP returned SIFT:      {has_sift}")
-logging.info(f"VEP confirmed no SIFT:  {no_sift}")
-
-if has_sift > 0:
-    logging.info(f"\n⚠️  {has_sift} variants DO have SIFT scores from VEP - these were missed during ingestion!")
-    logging.info("\nVariants with SIFT scores from VEP:")
-    for vid, scores in sift_results.items():
-        if scores["sift_score"] is not None:
-            v = next(x for x in missing_sift_variants if x["id"] == vid)
-            logging.info(f"  id={vid} gene={v['gene']['symbol']} {v['coordinate']['chr']}:{v['coordinate']['start']} "
-                  f"{v['ref']}>{v['alt']}  SIFT={scores['sift_prediction']}({scores['sift_score']})")
-else:
-    logging.info("\n✅ Confirmed: VEP also returns no SIFT for all 123 variants. No data was missed.")
+""", {})["variants_aggregate"]["aggregate"]["count"]
+logging.info(f"SNV missense variants without a SIFT score: {_no_sift}")
 
 
 # ═══════════════════════════════════════════════════════════════
