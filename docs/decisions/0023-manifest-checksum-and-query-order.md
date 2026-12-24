@@ -67,10 +67,10 @@ The builds are kept in the verification folder, under `_figures/`.
 
 ## Not done here
 
-- **The committed subsample** `tests/data/golden/cds_subsample.csv` still lists the
-  consequence terms of four rows in an order the snapshot no longer gives, so
-  `scripts/cut_subsample.py --check` reports it stale. Regenerating it changes a frozen file
-  and is left for its own change (issue 52).
+- **The committed subsample** `tests/data/golden/cds_subsample.csv` listed the consequence
+  terms of four rows in an order the snapshot does not give, so
+  `scripts/cut_subsample.py --check` reported it stale. Cutting it again changes a frozen file
+  and is its own decision: 0025.
 - **The compare step does not build the figures yet** (issue 20). Nothing stands in its way
   now.
 
