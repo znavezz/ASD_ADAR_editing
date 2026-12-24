@@ -43,7 +43,7 @@ import runpy
 
 # ── Phase selection ──
 # Phases are sequential: preprocess → db → guides
-# Use --start-from to skip earlier phases that already completed.
+# Use --start_from to skip earlier phases that already completed.
 # Command example: python scripts/run_pipeline.py --start_from db
 PHASE_ORDER = ["preprocess", "db", "guides", "plots"]
 parser = argparse.ArgumentParser(description="ADAR/ASD pipeline")
@@ -67,6 +67,8 @@ START_INDEX = PHASE_ORDER.index(args.start_from)
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 def resolve(p):
+    """`p` as an absolute path: `~` is expanded, and a relative path is taken from the
+    repository root, not from the directory the script is started in."""
     p = Path(p).expanduser()
     return p if p.is_absolute() else (PROJECT_ROOT / p).resolve()
 
@@ -109,7 +111,8 @@ if _db_host and _socket.gethostname().split(".")[0] != _db_host:
 
 GENOME_REFERENCE_HG19     = resolve(os.environ["GENOME_REFERENCE_HG19"])
 VARICARTA_PATH = resolve(os.environ["VARICARTA_PATH"])
-# Everything a run writes goes under WORK_DIR (docs/decisions/0022). It is read from the env
+# A run's working files go under WORK_DIR (docs/decisions/0022), with one exception: phase 2
+# writes its two staging files beside the database, under DB_DIR. WORK_DIR is read from the env
 # file itself, not from the process environment: a value left exported by an earlier command
 # must not stand in for a missing line, and an empty one would resolve to the repository.
 _work_dir = dotenv_values(env_path).get("WORK_DIR")

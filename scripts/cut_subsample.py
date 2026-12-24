@@ -64,6 +64,12 @@ def _strata(df: pd.DataFrame) -> dict[str, pd.Series]:
 
 
 def build(df: pd.DataFrame, target_rows: int = TARGET_ROWS) -> pd.DataFrame:
+    """The subsample of `df`, sorted by id.
+
+    The lowest-id row of every stratum is kept first. The rest, up to `target_rows`, is an
+    even stride over the remaining ids. When the strata alone pick more than `target_rows`
+    rows, all of them are kept.
+    """
     df = df.sort_values("id").reset_index(drop=True)
     keep: list[int] = []
     for mask in _strata(df).values():
@@ -94,6 +100,12 @@ def coverage_report(sample: pd.DataFrame, full: pd.DataFrame) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Cut the subsample and write it, or with `--check` compare it with the committed file
+    instead. Returns 0.
+
+    Exits with a message when the snapshot is missing, when the sample lacks a stratum the
+    full table has, or when the committed file is missing or stale.
+    """
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--check", action="store_true", help="Fail if the committed file is stale.")
     parser.add_argument("--rows", type=int, default=TARGET_ROWS)

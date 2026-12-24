@@ -3,7 +3,7 @@
 #
 # Every figure script used to carry absolute paths into one machine's home
 # directory, so the tree ran on exactly one host and leaked that layout into
-# the repository. Paths now resolve from two environment variables and fail
+# the repository. Paths now resolve from the environment variables below and fail
 # loudly when they cannot, rather than silently writing somewhere unexpected.
 #
 #   ASD_PAPER_ROOT   the repository root (the directory holding figures/ and Output/)
@@ -82,8 +82,8 @@ asd_work_dir <- function(...) {
 }
 
 #' A path under the output tree, with the directory created.
-#' Panels write their intermediates and PDFs on first use, so the alternative is
-#' a `dir.create` beside every `file.path` call.
+#' The composed figures and the supplementary tables are written on first use,
+#' so the alternative is a `dir.create` beside every `file.path` call.
 asd_out_dir <- function(...) {
   p <- asd_out(...)
   dir.create(p, showWarnings = FALSE, recursive = TRUE)
@@ -93,12 +93,13 @@ asd_out_dir <- function(...) {
 #' The file holding HASURA_ADMIN_SECRET.
 #'
 #' Never committed: it is a credential. Returns the first candidate that exists,
-#' because the repository has used both names -- `.env.example` documents `.env`,
-#' while `_run_everything.R` asserts `.env.local`. Falls back to the last
+#' because both names are in use -- `.env.example` documents `.env`, while the
+#' figure tree looks for `.env.local` first. Falls back to the last
 #' candidate when none exists, so the caller reports a path rather than "".
 #'
-#' Callers must tolerate the file being absent: the panels only need a secret on
-#' a regenerating run, and a cached run should not demand one it will not use.
+#' The file may be absent: nothing fails here. A caller that needs the secret
+#' asks `asd_hasura_secret()`, which the notebooks and the query scripts of the
+#' build do on every run, cached or not.
 asd_env_file <- function() {
   f <- Sys.getenv("ASD_ENV_FILE")
   if (nzchar(f)) return(normalizePath(f, mustWork = FALSE))
@@ -168,8 +169,8 @@ asd_db_snapshot <- function(...) asd_work("Intermediate_tables", "00_db_snapshot
 
 #' Use a caller-supplied override when there is one, else the default.
 #'
-#' The rmds keep their path `params` so `_run_everything.R` can still override
-#' them, but the YAML defaults are now empty rather than one machine's layout.
+#' The rmds keep their path `params` so a caller can still override them, but
+#' the YAML defaults are empty rather than one machine's layout.
 asd_param_path <- function(value, default) {
   if (is.null(value) || !nzchar(value)) default else normalizePath(value, mustWork = FALSE)
 }
@@ -185,8 +186,12 @@ ASD_ARCHIVE <- .asd_dir("ASD_PAPER_ARCHIVE", file.path(ASD_ROOT, "Archive"))
 #' A path under the archive: what earlier runs left and nothing regenerates.
 asd_archive <- function(...) file.path(ASD_ARCHIVE, ...)
 
+#' A path under the recovered tree the published figures were produced in
+#' (`<archive>/source`). Read only.
 asd_source <- function(...) asd_archive("source", ...)
 
+#' A path under the earlier recovered tree, which that one reads from
+#' (`<archive>/source/ver1`). Read only.
 asd_source_v1 <- function(...) asd_archive("source", "ver1", ...)
 
 #' A panel intermediate: the locally regenerated one if it exists, else the

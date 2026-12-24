@@ -56,6 +56,18 @@ treat_shapes <- c(
 )
 
 # --- Plot builder (CHD8/ANK2 sizing) ---------------------------------------
+#' One gene's lollipop panel as a ggplot, or NULL when there is nothing to draw.
+#'
+#' `up_entry` is that gene's entry in the UniProt cache:
+#' `list(domain_df, p_length)`. Every variant of the gene in `df_cds` that has
+#' a protein position and a CADD score, and whose first consequence is
+#' Missense, Splice or Nonsense, becomes a stem at its amino-acid position, as
+#' tall as its CADD PHRED. The point's shape and fill give its treatment
+#' class, taken in this order: Direct Repair (G>A), Nonsense Rescue, SIFT
+#' Optimization, else Untreatable. The protein's domains are a track below
+#' zero. The panel carries its own legend and a subtitle with the protein
+#' length. Returns NULL when the cache entry is missing or has no length, or
+#' when the gene has no such variant.
 build_lollipop <- function(gene_name, up_entry) {
   if (is.null(up_entry)) return(NULL)
   p_length <- up_entry$p_length

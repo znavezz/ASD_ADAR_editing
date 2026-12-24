@@ -5,14 +5,13 @@ source(file.path(root, "figures", "_paths.R"))
 # =============================================================================
 # Ver-2 Fig 3 Panel B - Treatability bar (top-20 SFARI-1 genes)
 #
-# CHANGES from ver-1 (figures/ver1/Figure_3/01_panel_B_treatability.rmd):
-#   1. FOUR categories instead of three:
-#        - Direct Repair            (unchanged, 2,421 total)
-#        - Nonsense Rescue              (was 1,092; now 894 with nmd_escaping=false)
-#        - SIFT Optimization  [NEW]     (158 non-G>A missense w/ neighbor-edit rescue)
-#        - Untreatable                  (remainder)
-#      Classification precedence: G>A > Nonsense > SIFT-Opt > Untreatable.
-#   2. Palette: the project Spectral palette.
+# Four categories:
+#   - Direct Repair      (2,421 total)
+#   - Nonsense Rescue    (894, with nmd_escaping=false)
+#   - SIFT Optimization  (158 non-G>A missense w/ neighbor-edit rescue)
+#   - Untreatable        (remainder)
+# Classification precedence: G>A > Nonsense > SIFT-Opt > Untreatable.
+# Palette: the project Spectral palette.
 # =============================================================================
 
 suppressPackageStartupMessages({

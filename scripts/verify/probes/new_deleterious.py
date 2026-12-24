@@ -17,6 +17,9 @@ SQL = """SELECT b.variant_id, g.type, g.sequence, b.in_cds, coalesce(b.genomic_p
 
 
 def main(name: str) -> None:
+    """Print every bystander that the run called `name` scores at CADD >= 25 with a score that
+    differs from the published one (a published blank included), and the published tables its
+    variant is in."""
     dbs = databases(name)
     p = {tuple(r[:5]): r[5] for r in query(dbs["published"], SQL)}
     r = {tuple(x[:5]): (x[5], x[6]) for x in query(dbs["run"], SQL)}

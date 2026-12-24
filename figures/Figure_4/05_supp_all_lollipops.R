@@ -10,7 +10,7 @@ source(file.path(root, "figures", "_paths.R"))
 #     Direct Repair     = filled square,   #66C2A5 teal
 #     Nonsense Rescue   = filled triangle, #ABDDA4 light green
 #     SIFT Optimization = filled diamond,  #FEE08B yellow
-#     Untreatable       = filled circle,   grey55
+#     Untreatable       = filled circle,   grey85
 #   HEIGHT = CADD PHRED, dashed 25 threshold
 #   DOMAINS = uniform grey25, alpha 0.6 (Disordered = grey85)
 #
@@ -55,6 +55,15 @@ top_genes     <- top_genes_tbl$gene_symbol
 cat("Genes to plot:", length(top_genes), "\n")
 
 # --- UniProt fetch cache ---------------------------------------------------
+#' Fetch a human gene's reviewed UniProt entry: its length and its domains.
+#'
+#' Searches UniProt by exact gene name (organism 9606, reviewed entries only)
+#' and reads the first result. Returns `list(domain_df, p_length)`.
+#' `domain_df` has one row per feature of type Domain, Region, Zinc finger,
+#' Motif or Repeat: `domain_name` (the feature's description, or its type when
+#' it has none, without the word "domain"), and `start` and `end` in amino
+#' acids. `p_length` is the length of the sequence. Needs network access; the
+#' loop below calls it only for genes missing from the cache.
 fetch_uniprot <- function(gene_symbol) {
   url <- modify_url("https://rest.uniprot.org/uniprotkb/search",
                     query = list(
@@ -105,6 +114,17 @@ treat_shapes <- c(
 )
 
 # --- Plot builder ----------------------------------------------------------
+#' One gene's lollipop panel as a ggplot, or NULL when there is nothing to draw.
+#'
+#' `up_entry` is that gene's `fetch_uniprot()` result. Every variant of the
+#' gene in `df_cds` that has a protein position and a CADD score, and whose
+#' first consequence is Missense, Splice or Nonsense, becomes a stem at its
+#' amino-acid position, as tall as its CADD PHRED. The point's shape and fill
+#' give its treatment class, taken in this order: Direct Repair (G>A),
+#' Nonsense Rescue, SIFT Optimization, else Untreatable. The protein's domains
+#' are a track below zero. The panel has a black border and no legend, since
+#' the grid shares one. Returns NULL when the UniProt entry is missing or has
+#' no length, or when the gene has no such variant.
 build_lollipop <- function(gene_name, up_entry) {
   if (is.null(up_entry)) return(NULL)
   p_length <- up_entry$p_length
@@ -219,6 +239,10 @@ for (g in top_genes) {
 cat("\nBuilt", length(panels), "panels.\n")
 
 # --- Build shared legend: shape / colour chips only ------------------------
+#' The shared legend as its own ggplot: the four treatment classes in one row,
+#' each drawn as its point followed by its name. The shapes and fills are
+#' written out here again, so they must be kept equal to `treat_shapes` and
+#' `treat_colors` by hand.
 build_legend_panel <- function() {
   y   <- 0.5
   pts <- data.frame(

@@ -285,13 +285,13 @@ discrepancy documented in `manuscript_number_audit.md`.
 
 - Python 3.10.20; exact package versions in `environment.lock.txt` (287 conda + 14 pip).
 - Postgres 16, Hasura v2.40.0 (`docker-compose.yml`).
-- R packages: not pinned; no `renv.lock` exists.
+- R packages: pinned in `figures/R-packages.lock` (docs/decisions/0018).
 
 ---
 
 ## Reproducing
 
 ```bash
-python scripts/verify_counts.py verify    # 15 operations vs the committed baseline
+python scripts/verify_counts.py verify    # 18 operations vs the committed baseline
 python -m pytest                         # unit + golden tests, no network or database
 ```

@@ -132,6 +132,20 @@ Run before step 4, the oracle fails on the snapshot: the one on disk is Septembe
 and 5 come before any replacement of the published database: the snapshot manifest's pinned
 checksum holds for the present one only (issue 57).
 
+## Carried out on 2026-12-24
+
+After the merge, in the order above, in the main checkout:
+
+- 22,708 files before the moves and 22,708 after: nothing was deleted. Forty moves, each
+  logged. `Output/` is left with the composed figures, the per-figure tables and Tables S1 to S3.
+- The figures were regenerated from an empty work tree that held only the two files of the
+  next section. The build pulled every panel anew, and its result equals the verified build of
+  the same commit: all 111 files present, every PNG and every CSV identical byte for byte, the
+  PDFs differing in their creation date only. The gnomAD figure, built by its own script, is
+  identical to September's.
+- The full oracle on the database host agrees, and each of the 16 pinned files hashes to its
+  pin.
+
 ## What stays in `Work/` although no pinned input regenerates it
 
 - `Intermediate_tables/gnomad_af_by_class.csv`, the only input of the gnomAD figure. No script

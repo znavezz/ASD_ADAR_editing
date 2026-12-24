@@ -449,10 +449,6 @@ Archive/
 figures/**/*.html
 figures/**/*.pdf
 
-# graphify knowledge-graph output - rebuilt by the post-commit hook on every commit,
-# so it can never stay clean while tracked. Regenerate: graphify extract . --code-only
-graphify-out/
-
 # pytest writes its own .gitignore inside this dir, which hides it from git status
 .pytest_cache/
 
@@ -460,15 +456,13 @@ graphify-out/
 # not published. .env.example is the template a reader needs.
 .env.test
 
-# Internal documentation: kept on disk, never published. These record unresolved
-# errors and internal argument in an unsubmitted manuscript. docs/provenance.md
+# The file the figure tree looks for first for the database secret (figures/_paths.R).
+.env.local
+
+# Internal notes: kept on disk, not part of the published repository. docs/provenance.md
 # and docs/decisions/ are reviewer-facing and ARE tracked.
 docs/manuscript_number_audit.md
 docs/manuscript_corrections.md
 docs/change_log_for_collaborators.md
 docs/figure_source_migration.md
 docs/removed_2026-08-25.txt
-
-# Local tooling config. Kept out of the published tree: the repository should carry
-# the analysis, not the editor setup used to write it.
-.claude/

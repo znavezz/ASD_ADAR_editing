@@ -261,6 +261,8 @@ IMPROVE_EXTRA_COLUMNS = [
 EXTRA_COLUMNS = {"rescue": RESCUE_EXTRA_COLUMNS, "improve": IMPROVE_EXTRA_COLUMNS}
 
 def variant_columns(extra):
+    """The per-variant column names of a set: the shared base columns, then the set's own
+    (`extra` is None, "rescue" or "improve")."""
     return VARIANT_BASE_COLUMNS + EXTRA_COLUMNS.get(extra, [])
 
 
@@ -471,6 +473,8 @@ def _base_row(d, extra):
 
 
 def write_merged_csv(path, data, extra):
+    """Write the merged CSV: one row per variant, with all its bystanders packed into one
+    `bystanders(...)` column as ` | `-joined tuples (NULL when it has none)."""
     by_col = f"bystanders({'; '.join(BYSTANDER_TUPLE_HEADER)})"
     cols = variant_columns(extra) + ["bystanders_count", by_col]
     with open(path, "w", newline="", encoding="utf-8") as fh:
@@ -485,6 +489,10 @@ def write_merged_csv(path, data, extra):
 
 
 def write_wide_csv(path, data, max_bystanders, extra):
+    """Write the wide CSV: one row per variant, each bystander tuple in a column of its own.
+
+    `max_bystanders` is the largest number of bystanders any variant in `data` has.
+    """
     # Fixed 20 bystander columns (the +-10 nt window's theoretical max); unused are
     # NULL. Extend only if data exceeds 20, so nothing is ever silently dropped.
     n_cols = max(WINDOW_MAX_BYSTANDERS, max_bystanders)
@@ -536,6 +544,8 @@ def write_xlsx(path, data, extra):
 
 
 def fetch_variants(query, limit_total, page_size):
+    """Fetch the variants a query selects, `page_size` at a time, until a short page or until
+    `limit_total` rows are in hand (None for no limit)."""
     rows, offset = [], 0
     while True:
         page = page_size if limit_total is None else min(page_size, limit_total - len(rows))
@@ -551,6 +561,8 @@ def fetch_variants(query, limit_total, page_size):
 
 
 def run_set(set_name, fmt, out_dir, limit, page_size):
+    """Fetch one variant set and write it under `out_dir` in the format(s) `fmt` names
+    ("merged", "wide", "xlsx" or "all"). The file names come from SETS."""
     cfg = SETS[set_name]
     logging.info(f"=== set '{set_name}' ===")
     query = QUERY_TEMPLATE.replace("__WHERE__", cfg["where"])
@@ -569,6 +581,7 @@ def run_set(set_name, fmt, out_dir, limit, page_size):
 
 
 def main():
+    """Parse the command line and export the chosen set(s) in the chosen format(s)."""
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--set", choices=["all", "treatable", "rescue", "improve"], default="all",

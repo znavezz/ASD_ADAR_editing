@@ -3,12 +3,15 @@ if (!nzchar(root)) stop("ASD_PAPER_ROOT is unset -- see figures/README.md")
 source(file.path(root, "figures", "_paths.R"))
 
 # =============================================================================
-# Ver-2 Figure 3 - full composite
+# Figure 4 - full composite
 #   ┌─────────────┬─────────────┐
-#   │   A heat    │  B treatab. │
+#   │   A heat    │  A treatab. │
 #   ├─────────────┴─────────────┤
-#   │      C  CHD8 lollipop     │
+#   │      B  CHD8 lollipop     │
 #   └───────────────────────────┘
+# The heatmap and the treatability bar share the tag A; the lollipop is tagged B.
+# The variables and the panel files keep the letters of the working layout
+# (p_B and Figure_3B for the bar, p_C and Figure_3C for the lollipop).
 # =============================================================================
 suppressPackageStartupMessages({
   library(ggplot2); library(patchwork)

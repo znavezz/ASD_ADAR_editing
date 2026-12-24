@@ -41,6 +41,10 @@ one_to_three <- c(A="Ala", R="Arg", N="Asn", D="Asp", C="Cys",
                   S="Ser", T="Thr", W="Trp", Y="Tyr", V="Val",
                   "*"="Ter")
 
+#' Convert one amino-acid name to its one-letter code ("*" for a stop).
+#' Accepts a full name ("Arginine"), a three-letter code ("Arg"), or a single
+#' character, which is returned as it is. Returns NA for a missing, empty or
+#' unrecognised name.
 to_one <- function(x) {
   if (is.na(x) || x == "") return(NA_character_)
   if (x %in% names(full_to_one)) return(unname(full_to_one[x]))
@@ -53,6 +57,16 @@ to_one <- function(x) {
   NA_character_
 }
 
+#' Build the regular expressions that find one queue variant in an audit's text.
+#'
+#' `row` is one row of the queue. From its protein change come the one-letter
+#' and the three-letter spellings, each with and without the "p." prefix. A
+#' nonsense variant (treatment class Nonsense Rescue, or a stop as the
+#' alternate amino acid) is written with "*", "X" or "Ter" in place of the
+#' alternate residue. The position is always added, as "chr<chr>:<start>" and
+#' "chr<chr>_<start>". Returns the distinct patterns as a character vector.
+#' They are not anchored, so a position also matches a longer position that
+#' begins with the same digits.
 build_patterns <- function(row) {
   ref1 <- to_one(row$ref_aa_name)
   # Detect nonsense variant - alt_aa_name is NA in data for StopGained

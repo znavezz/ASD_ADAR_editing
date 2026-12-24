@@ -70,11 +70,14 @@ def translate(codon: str) -> str:
 
 
 # ── Scoring abstraction ──────────────────────────────────────────────────────
-# A Scorer encapsulates everything score-specific: directionality (which way is
-# "less damaging"), the benign threshold, and how to compute an improvement vs a
-# baseline. Adding a new score later = one tiny Scorer subclass; nothing else changes.
 
 class Scorer(Protocol):
+    """Everything that is specific to one score.
+
+    A scorer knows which way is "less damaging" (`rank_value`), where the benign threshold
+    lies (`tolerated`) and how to measure an improvement over a baseline (`delta`). `source`
+    names the score. Adding a score is one small Scorer subclass; nothing else changes.
+    """
     source: str
     def rank_value(self, v: float) -> float: ...                  # higher = LESS damaging (uniform sort key)
     def tolerated(self, v: float | None) -> bool: ...             # passes the benign threshold?
@@ -102,6 +105,8 @@ class SiftScorer(Scorer):
 
 @dataclass
 class Score:
+    """One score of an edit option, from one source: the value, the source's own label for
+    it (for SIFT, the prediction) and its improvement over the patient's amino acid."""
     source: str
     value: float | None = None
     label: str | None = None
@@ -110,6 +115,9 @@ class Score:
 
 @dataclass
 class EditOption:
+    """One way to edit the patient's codon: one adenosine, or a combination of them, turned
+    A→G. Holds the codon and amino acid that result, the scores attached to it, and the two
+    verdicts `evaluate_options` sets (`improves` and `is_best`)."""
     edited_positions: tuple[int, ...]   # 1-based codon positions edited A→G
     post_codon: str                     # RNA, e.g. "CGU"
     post_aa: str                        # 3-letter
@@ -195,6 +203,7 @@ def evaluate_options(options: list[EditOption], primary: Scorer, variant_positio
     position (the disease nucleotide).
     """
     def edits_variant(o: EditOption) -> bool:
+        """True when the option edits the variant's own position in the codon."""
         return variant_position in o.edited_positions   # True sorts ahead in max()
 
     for o in options:

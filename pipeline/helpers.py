@@ -95,10 +95,12 @@ def parse_info_column(df: pd.DataFrame, col_to_expand: str="INFO") -> pd.DataFra
         print(f"⚠️  Column '{col_to_expand}' not found")
         return df
     
-    # CRITICAL FIX: Reset index before concatenation
+    # Reset the index before concatenation: concat(axis=1) aligns rows on it
     df_reset = df.reset_index(drop=True)
     
     def create_info_dict(info_str: str) -> dict:
+        """One `KEY=VALUE;KEY=VALUE` string as a dict. Items without `=` are dropped, and a
+        missing value or `.` gives an empty dict."""
         if pd.isna(info_str) or info_str == '.':
             return {}
         return {k: v for k, v in 
@@ -123,6 +125,8 @@ def check_columns(df: pd.DataFrame, columns: list[str]) -> None:
         raise ValueError(f"Missing columns: {', '.join(missing)}")
     
 def _get_fasta_for_thread(fasta_path: str) -> Fasta:
+    """The calling thread's own handle on the FASTA, opened on first use and kept for later
+    lookups (pyfaidx objects are not thread-safe)."""
     fa: Optional[Fasta] = getattr(_thread_local, "fasta", None)
     if fa is None or getattr(_thread_local, "fasta_path", None) != fasta_path:
         # Open read-only; pyfaidx handles its own indexing if .fai exists
@@ -131,6 +135,8 @@ def _get_fasta_for_thread(fasta_path: str) -> Fasta:
     return _thread_local.fasta
 
 def _lookup_one(fasta_path: str, genome_version: str, chrom: str, pos: int, ref: str) -> str:
+    """The genome's bases at 1-based `pos`, as many as `ref` is long, in upper case.
+    `genome_version` is not used."""
     fa = _get_fasta_for_thread(fasta_path)
     seq = fa[chrom][pos - 1 : pos - 1 + len(ref)].seq.upper()
     return seq
@@ -208,354 +214,6 @@ def add_genome_ref_column(
         if pbar: pbar.close()
 
     df[genome_version] = results  # type: ignore[list-item]
-
-
-
-
-# def add_off_targets(df: pd.DataFrame, blat_path: str, genome_reference: str) -> pd.DataFrame:
-#     """
-#     Runs BLAT using parameters that mimic the UCSC Genome Browser web tool settings, 
-#     processes the results in PSL format, and aggregates hit counts.
-
-#     Note: The 'cds_reference' argument was removed as it wasn't used in the original code snippet.
-#     """
-#     df_copy = df.copy()
-
-#     def create_fasta_file_for_all_seq(kind_of_seq, path_to_write):
-#         # create list of fasta format to all sequence
-#         fasta_list = [">" + str(x) + "\n" + str(y) + "\n" for x, y in df_copy[kind_of_seq].items()]
-#         # open file and save all fasta seq 
-#         with open(path_to_write, "w") as ofile:
-#             for fasta_entry in fasta_list:
-#                 ofile.write(fasta_entry)
-
-#     def sum_amount_of_hits_for_each_query_and_assign_results(blat_results_df, original_df, col_name_min_identity):
-#         # Create dataframe that sums hits per query
-#         amount_of_hits_df = blat_results_df.groupby(['Query_id']).size().reset_index(name='Amount')
-#         amount_of_hits_df = amount_of_hits_df.set_index('Query_id')
-        
-#         # Initialize column with NaN
-#         original_df[col_name_min_identity] = np.nan
-        
-#         # Map only to existing indices
-#         original_df[col_name_min_identity] = original_df.index.map(amount_of_hits_df['Amount'])
-
-#     def read_blat_results_psl(blat_file, min_alignment_length, min_identity_precent):
-#         # The PSL format has 21 columns. The first 5 lines are headers to be skipped.
-#         col_names = [
-#             'matches', 'misMatches', 'repMatches', 'nCount', 'qNumInsert', 'qBaseInsert', 'tNumInsert', 'tBaseInsert', 
-#             'strand', 'qName', 'qSize', 'qStart', 'qEnd', 'tName', 'tSize', 'tStart', 'tEnd', 'blockCount', 
-#             'blockSizes', 'qStarts', 'tStarts'
-#         ]
-        
-#         # Read the PSL file, skipping the standard 5-line header
-#         blat_results = pd.read_table(blat_file, names=col_names, skiprows=5)
-        
-#         # Rename qName to Query_id for consistency with your existing functions
-#         blat_results = blat_results.rename(columns={'qName': 'Query_id'})
-
-#         # Calculate identity percentage manually for PSL format: 
-#         # Identity = (matches + repMatches) / (matches + misMatches + repMatches + qNumInsert) * 100
-#         # A simpler approximation often used in UCSC tools is just (matches / (matches + mismatches))
-#         # We will use the common implementation for identity percentage calculation:
-#         blat_results['identity_precent'] = (
-#             (blat_results['matches'] / (blat_results['matches'] + blat_results['misMatches'] + blat_results['repMatches'])) * 100
-#         )
-        
-#         # Calculate alignment length as sum of blockSizes (approximate length check)
-#         # We will use qEnd - qStart as a simpler alignment length approximation for filtering
-#         blat_results['alignment_length'] = blat_results['qEnd'] - blat_results['qStart']
-
-#         # filter results that the alignment length is shorter than 21
-#         blat_results = blat_results[blat_results['alignment_length'] > min_alignment_length]
-#         # filter results that the minimal identity is lower than
-#         blat_results = blat_results[blat_results['identity_precent'] >= min_identity_precent]
-#         return blat_results[['Query_id', 'identity_precent', 'alignment_length']] # Return only necessary columns
-
-#     # Create a temporary directory
-#     tmp_dir = tempfile.mkdtemp()
-#     try:
-#         queries_path = os.path.join(tmp_dir, "variants_dna_context.fa")
-#         create_fasta_file_for_all_seq("DNA_context", queries_path)
-
-#         results_path = os.path.join(tmp_dir, "blat_result_variants_dna_context.psl")
-
-#         # --- MODIFIED BLAT COMMAND WITH WEB PARAMETERS AND PSL OUTPUT ---
-#         # References: genome.ucsc.edu
-#         # Reference for web parameters: https://genome.ucsc.edu/FAQ/FAQblat.html#:~:text=The%20default%20setting%20for%20gfServer%20dna%20matches,repMatch%20must%20be%20specified%20when%20using%20BLAT.
-#         subprocess.run([
-#             blat_path, 
-#             genome_reference, 
-#             queries_path,
-#             '-out=psl',           # Use standard PSL output format
-#             '-stepSize=5',        # Web default setting
-#             '-repMatch=2253',     # Web default setting calculation (1024 * 11/5)
-#             '-minScore=20',       # Web default setting
-#             '-minIdentity=0',     # Web default setting
-#             results_path
-#         ], check=True) # Use check=True to raise an error if blat fails
-
-#         # A list of the percentage of identity we want to get in the results of the ballot
-#         list_of_percent = [85, 90, 95, 100]
-#         for percent in list_of_percent:
-#             # We now use the psl reader function
-#             blat_results_df = read_blat_results_psl(results_path, 20, percent)
-#             col_results_name = 'DNA_off_target_hits_minIdentity=' + str(percent)
-#             sum_amount_of_hits_for_each_query_and_assign_results(blat_results_df, df_copy, col_results_name)
-
-#         for percent in list_of_percent:
-#             # create column name
-#             col_results_name = 'DNA_off_target_hits_minIdentity=' + str(percent)
-#             df_copy[col_results_name] = df_copy[col_results_name].fillna(0)
-#             #convert the column DNA off-target hits from float to intger
-#             df_copy[col_results_name] = df_copy[col_results_name].astype('int64')
-#             # Subtract 1 from the amount of hits to lower the hits that are actually against the given sequence
-#             # NOTE: This assumes your query sequence exactly matches a location in your reference file.
-#             df_copy[col_results_name] = df_copy[col_results_name] - 1
-            
-#     finally:
-#         # Clean up temporary directory at the end
-#         shutil.rmtree(tmp_dir, ignore_errors=True)
-
-#     return df_copy
-
-
-# def add_off_targets(df: pd.DataFrame, blat_path: str, genome_reference: str) -> pd.DataFrame:
-#     """
-#     Runs BLAT with different identity thresholds and counts off-target hits.
-#     Uses BLAT's -minIdentity parameter for accurate filtering.
-#     """
-#     df_copy = df.copy()
-
-#     def create_fasta_file(sequences_dict, output_path):
-#         """Create FASTA file from sequence dictionary."""
-#         with open(output_path, "w") as f:
-#             for idx, seq in sequences_dict.items():
-#                 f.write(f">{idx}\n{seq}\n")
-
-#     def count_hits_from_psl(psl_file):
-#         """Read PSL file and count hits per query (skipping header)."""
-#         try:
-#             # PSL has 5-line header, then tab-delimited data
-#             df_psl = pd.read_csv(psl_file, sep='\t', skiprows=5, usecols=[9], names=['qName'])
-#             return df_psl['qName'].value_counts().to_dict()
-#         except pd.errors.EmptyDataError:
-#             return {}
-
-#     # Create temporary directory
-#     tmp_dir = tempfile.mkdtemp()
-    
-#     try:
-#         # Write sequences to FASTA
-#         queries_path = os.path.join(tmp_dir, "queries.fa")
-#         create_fasta_file(df_copy["DNA_context"], queries_path)
-
-#         # Run BLAT for each identity threshold
-#         identity_thresholds = [85, 90, 95, 100]
-        
-#         for min_identity in identity_thresholds:
-#             print(f"→ Running BLAT with minIdentity={min_identity}%...")
-            
-#             results_path = os.path.join(tmp_dir, f"blat_{min_identity}.psl")
-#             # --- RUN BLAT COMMAND WITH WEB PARAMETERS AND PSL OUTPUT ---
-#             # Reference for web parameters: https://genome.ucsc.edu/FAQ/FAQblat.html#:~:text=The%20default%20setting%20for%20gfServer%20dna%20matches,repMatch%20must%20be%20specified%20when%20using%20BLAT.
-#             # Run BLAT with identity threshold
-#             subprocess.run([
-#                 blat_path,
-#                 genome_reference,
-#                 queries_path,
-#                 results_path,
-#                 '-out=psl', # Use standard PSL output format
-#                 '-stepSize=5', # Web default setting
-#                 '-repMatch=2253', # Web default setting calculation (1024 * 11/5)
-#                 '-minScore=20', # Web default setting
-#                 f'-minIdentity={min_identity}'
-#             ], check=True, capture_output=True)
-            
-#             # Count hits per sequence
-#             hit_counts = count_hits_from_psl(results_path)
-            
-#             # Create column and assign counts
-#             col_name = f'DNA_off_target_hits_minIdentity={min_identity}'
-#             df_copy[col_name] = df_copy.index.map(hit_counts).fillna(0).astype('int64')
-            
-#             # Subtract 1 to exclude self-hit
-#             df_copy[col_name] = (df_copy[col_name] - 1).clip(lower=0)
-            
-#             print(f"✓ Found {df_copy[col_name].sum():,} total off-targets at {min_identity}%")
-
-#     finally:
-#         shutil.rmtree(tmp_dir, ignore_errors=True)
-
-#     print("✅ BLAT off-target analysis complete!")
-#     return df_copy
-
-
-# def add_off_targets(df: pd.DataFrame, blat_path: str, genome_reference: str, workers: int = 4) -> pd.DataFrame:
-#     """
-#     Runs BLAT with different identity thresholds in parallel and counts off-target hits.
-    
-#     Parameters:
-#     -----------
-#     workers : int or None
-#         Number of parallel BLAT processes (default: None = use all available cores)
-#     """
-#     df_copy = df.copy()
-
-#     def create_fasta_file(sequences_dict, output_path):
-#         """Create FASTA file from sequence dictionary."""
-#         with open(output_path, "w") as f:
-#             for idx, seq in sequences_dict.items():
-#                 f.write(f">{idx}\n{seq}\n")
-
-#     def count_hits_from_psl(psl_file):
-#         """Read PSL file and count hits per query (skipping header)."""
-#         try:
-#             df_psl = pd.read_csv(psl_file, sep='\t', skiprows=5, usecols=[9], names=['qName'])
-#             return df_psl['qName'].value_counts().to_dict()
-#         except pd.errors.EmptyDataError:
-#             return {}
-
-#     def run_blat_for_identity(args):
-#         """Worker function to run BLAT for a single identity threshold."""
-#         min_identity, queries_path, genome_reference, blat_path, tmp_dir = args
-        
-#         results_path = os.path.join(tmp_dir, f"blat_{min_identity}.psl")
-        
-#         print(f"→ Running BLAT with minIdentity={min_identity}%...")
-        
-#         subprocess.run([
-#             blat_path,
-#             genome_reference,
-#             queries_path,
-#             results_path,
-#             '-out=psl',
-#             '-stepSize=5',
-#             '-repMatch=2253',
-#             '-minScore=20',
-#             f'-minIdentity={min_identity}'
-#         ], check=True, capture_output=True, stderr=subprocess.DEVNULL)
-        
-#         # Count hits
-#         hit_counts = count_hits_from_psl(results_path)
-        
-#         print(f"✓ Completed BLAT for minIdentity={min_identity}%")
-        
-#         return (min_identity, hit_counts)
-
-#     # Create temporary directory
-#     tmp_dir = tempfile.mkdtemp()
-    
-#     try:
-#         # Write sequences to FASTA once
-#         queries_path = os.path.join(tmp_dir, "queries.fa")
-#         create_fasta_file(df_copy["DNA_context"], queries_path)
-
-#         # Prepare arguments for parallel execution
-#         identity_thresholds = [85, 90, 95, 100]
-#         args_list = [
-#             (min_id, queries_path, genome_reference, blat_path, tmp_dir)
-#             for min_id in identity_thresholds
-#         ]
-        
-#         # Run BLAT in parallel (Pool auto-limits to number of tasks if workers > tasks)
-#         num_processes = workers if workers is not None else len(identity_thresholds)
-#         print(f"→ Running {len(identity_thresholds)} BLAT processes using {num_processes} workers...")
-#         with Pool(processes=num_processes) as pool:
-#             results = pool.map(run_blat_for_identity, args_list)
-        
-#         # Process results and create columns
-#         for min_identity, hit_counts in results:
-#             col_name = f'DNA_off_target_hits_minIdentity={min_identity}'
-#             df_copy[col_name] = df_copy.index.map(hit_counts).fillna(0).astype('int64')
-            
-#             # Subtract 1 to exclude self-hit
-#             df_copy[col_name] = (df_copy[col_name] - 1).clip(lower=0)
-            
-#             print(f"✓ Processed {df_copy[col_name].sum():,} total off-targets at {min_identity}%")
-
-#     finally:
-#         shutil.rmtree(tmp_dir, ignore_errors=True)
-
-#     print("✅ BLAT off-target analysis complete!")
-#     return df_copy
-
-
-
-
-# def _run_blat_for_identity(args):
-#     """Worker function to run BLAT for a single identity threshold."""
-#     min_identity, queries_path, genome_reference, blat_path, tmp_dir = args
-    
-#     results_path = os.path.join(tmp_dir, f"blat_{min_identity}.psl")
-    
-#     print(f"→ Running BLAT with minIdentity={min_identity}%...")
-#     # --- RUN BLAT COMMAND WITH WEB PARAMETERS AND PSL OUTPUT ---
-#     # Reference for web parameters: https://genome.ucsc.edu/FAQ/FAQblat.html#:~:text=The%20default%20setting%20for%20gfServer%20dna%20matches,repMatch%20must%20be%20specified%20when%20using%20BLAT.
-
-#     subprocess.run([
-#         blat_path,
-#         genome_reference,
-#         queries_path,
-#         results_path,
-#         '-out=psl', # Use standard PSL output format
-#         '-stepSize=5', # Web default setting
-#         '-repMatch=2253', # Web default setting calculation (1024 * 11/5)
-#         '-minScore=20', # Web default setting
-#         f'-minIdentity={min_identity}'
-#     ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  
-    
-#     # Count hits (reuse count_hits_from_psl logic inline)
-#     try:
-#         df_psl = pd.read_csv(results_path, sep='\t', skiprows=5, usecols=[9], names=['qName'])
-#         hit_counts = df_psl['qName'].value_counts().to_dict()
-#     except pd.errors.EmptyDataError:
-#         hit_counts = {}
-    
-#     print(f"✓ Completed BLAT for minIdentity={min_identity}%")
-    
-#     return (min_identity, hit_counts)
-
-
-# def add_off_targets(df: pd.DataFrame, blat_path: str, genome_reference: str, workers: int = 4) -> pd.DataFrame:
-#     """Runs BLAT with different identity thresholds in parallel."""
-#     df_copy = df.copy()
-
-#     def create_fasta_file(sequences_dict, output_path):
-#         with open(output_path, "w") as f:
-#             for idx, seq in sequences_dict.items():
-#                 f.write(f">{idx}\n{seq}\n")
-
-#     tmp_dir = tempfile.mkdtemp()
-    
-#     try:
-#         queries_path = os.path.join(tmp_dir, "queries.fa")
-#         create_fasta_file(df_copy["DNA_context"], queries_path)
-
-#         identity_thresholds = [85, 90, 95, 100]
-#         args_list = [
-#             (min_id, queries_path, genome_reference, blat_path, tmp_dir)
-#             for min_id in identity_thresholds
-#         ]
-        
-#         # Run BLAT in parallel (Pool auto-limits to number of tasks if workers > tasks)
-#         num_processes = workers if workers is not None else len(identity_thresholds)
-#         print(f"→ Running {len(identity_thresholds)} BLAT processes using {num_processes} workers...")
-#         with Pool(processes=num_processes) as pool:
-#             results = pool.map(_run_blat_for_identity, args_list)
-
-#         for min_identity, hit_counts in results:
-#             col_name = f'DNA_off_target_hits_minIdentity={min_identity}'
-#             df_copy[col_name] = df_copy.index.map(hit_counts).fillna(0).astype('int64')
-#             df_copy[col_name] = (df_copy[col_name] - 1).clip(lower=0)
-#             print(f"✓ Processed {df_copy[col_name].sum():,} total off-targets at {min_identity}%")
-
-#     finally:
-#         shutil.rmtree(tmp_dir, ignore_errors=True)
-
-#     print("✅ BLAT off-target analysis complete!")
-#     return df_copy
-
 
 
 def calculate_psl_percent_identity(matches, misMatches, repMatches, qNumInsert, tNumInsert, 
@@ -737,6 +395,12 @@ def normalize_missing(
 
 
 def gql(query: str, variables: dict) -> dict:
+    """Run one GraphQL operation against Hasura and return its `data`.
+
+    HASURA_URL and HASURA_ADMIN_SECRET are read from the environment at every call. A 502,
+    503 or 504 is retried, up to five attempts with a pause that doubles from half a second.
+    Any other HTTP status, or a reply that carries GraphQL errors, raises RuntimeError at once.
+    """
     hasura_url = str(os.environ.get("HASURA_URL"))
     hasura_admin_secret = str(os.environ.get("HASURA_ADMIN_SECRET"))
     headers = {"x-hasura-admin-secret": hasura_admin_secret}
@@ -750,7 +414,6 @@ def gql(query: str, variables: dict) -> dict:
         if r.status_code == 200:
             payload = r.json()
             if "errors" not in payload:
-                # print(f"Hasura URL: {HASURA_URL}, \n Query: {query}, \nVariables: {variables}, \n Headers: {HEADERS}, \nResponse: {payload}")
                 return payload["data"]
             raise RuntimeError(payload["errors"])
         if r.status_code in (502, 503, 504):

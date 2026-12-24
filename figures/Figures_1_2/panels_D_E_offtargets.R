@@ -8,7 +8,7 @@ source(file.path(root, "figures", "_paths.R"))
 #
 # Reads the cached plotdata + variants RDS from ver-1 (no DB hit), rebuilds
 # both gradient panels using `bin_gradient_spectral` (0=teal → 5+=red), saves
-# PDF + PNG + ggplot RDS into ver-2 tree.
+# PDF + PNG + ggplot RDS into the work tree.
 # =============================================================================
 
 suppressPackageStartupMessages({
@@ -44,6 +44,8 @@ variants_long <- readRDS(VAR_RDS)
 
 # Recompute bystander totals (ver-1's panel_bystander chunk used a
 # clean_subset filtered on !is.na(dna_hits_85))
+#' Turn counts into bin labels: the count itself as text, and `top` or more as
+#' "<top>+" ("5+" by default). NA stays NA.
 bin_count <- function(x, top = 5L) {
   ifelse(is.na(x), NA_character_,
          ifelse(x >= top, paste0(top, "+"), as.character(x)))
@@ -64,6 +66,11 @@ totals_bys <- clean_subset %>%
 # Gradient panel builder - matches ver-1's make_gradient_panel exactly
 # except for the fill palette (bin_gradient → bin_gradient_spectral).
 # -------------------------------------------------------------------------
+#' A bar chart with one bar per bin, filled from `bin_gradient_spectral` with
+#' no legend, and the count printed above each bar. `totals` holds the bin
+#' factor in the column named by `x_var` and the counts in `Total`; a bin with
+#' no row keeps its place on the axis. `x_lab` is the axis title and
+#' `tag_label` the panel letter. Returns the ggplot.
 make_gradient_panel <- function(totals, x_var, x_lab, tag_label) {
   ggplot(totals, aes(x = .data[[x_var]], y = Total, fill = .data[[x_var]])) +
     geom_col(width = 0.6, colour = "black", linewidth = 0.4) +

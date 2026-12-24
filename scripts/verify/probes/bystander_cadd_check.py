@@ -40,6 +40,13 @@ DELETERIOUS_PHRED = 25.0
 
 
 def main(nulls_only: bool) -> None:
+    """Look the published bystanders up in the local CADD file and print how the two compare.
+
+    Counts the bystanders whose stored and local scores are identical, different, present on
+    one side only or missing on both, and how many deleterious calls (PHRED >= 25) would flip.
+    With `nulls_only`, only bystanders stored without a score are looked up, and the ones the
+    file does score are listed.
+    """
     env = load_env(main_checkout() / ".env.test")
     db = published()
     rows = query(db, SQL + (" AND b.cadd_phred IS NULL" if nulls_only else ""))

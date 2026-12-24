@@ -18,6 +18,12 @@ SQL = """SELECT b.variant_id, g.type, g.sequence, b.in_cds, coalesce(b.genomic_p
 
 
 def main(name: str) -> None:
+    """Print, for four bystander fields, which way the run called `name` differs from published.
+
+    For the reference codon, SIFT, CADD and AlphaMissense: how many matched bystanders went
+    from blank to a value, from a value to blank, and from one value to another. Then how many
+    of the bystanders that gained a CADD score reach PHRED 25.
+    """
     dbs = databases(name)
     p = {tuple(r[:5]): r[5:] for r in query(dbs["published"], SQL)}
     r = {tuple(x[:5]): x[5:] for x in query(dbs["run"], SQL)}

@@ -59,7 +59,7 @@ Drop annotations on the right of each arrow show how many variants were
 filtered out at each stage.
 
 Five filter steps (matches the exploratory notebook's main path, dropping
-his branch siblings):
+its side branches):
 
 | step | filter |
 |---:|---|
@@ -69,7 +69,7 @@ his branch siblings):
 | 4 | + gene has SFARI Gene Score |
 | 5 | + consequence ∈ {StopGained, Missense, Splice, Frameshift, Synonymous, StartLost, StopRetained} |
 
-Step 5's row count (9,632) is exactly the variant count cached by
+Step 5's row count (9,962) is exactly the variant count cached by
 `00_prep_data.rmd`.
 
 # Read-only GraphQL wrapper
@@ -81,6 +81,12 @@ HASURA_URL    <- if (nzchar(params$hasura_url)) params$hasura_url else asd_hasur
 HASURA_SECRET <- Sys.getenv("HASURA_ADMIN_SECRET")
 stopifnot(nchar(HASURA_SECRET) > 0)
 
+#' POST one read-only GraphQL query to Hasura and return the reply's `data`.
+#'
+#' Refuses a query that does not start with `query` or `{`, or that contains
+#' "mutation", "insert_", "update_" or "delete_" anywhere. A connection error
+#' is retried, up to `max_retries` attempts with a doubling wait; a GraphQL
+#' error stops at once.
 gql_read <- function(query, max_retries = 5) {
   q <- trimws(query)
   if (!grepl("^(query\\b|\\{)", q))

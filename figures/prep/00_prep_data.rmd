@@ -63,6 +63,10 @@ HASURA_SECRET <- Sys.getenv("HASURA_ADMIN_SECRET")
 stopifnot(nchar(HASURA_SECRET) > 0)
 
 # Read-only GraphQL caller.  REFUSES anything that isn't a pure read query.
+#' Returns the first field of the reply's `data` as a data frame, with nested
+#' objects flattened into dotted column names. A connection error or an HTTP
+#' 502/503/504 is retried, up to `max_retries` attempts with a doubling wait;
+#' a GraphQL error stops at once.
 gql_read <- function(query, variables = NULL, max_retries = 5) {
   q <- trimws(query)
   first <- regmatches(q, regexpr("^(query\\b|\\{)", q))
@@ -131,8 +135,8 @@ if (!params$regenerate && have_cache) {
 
 # Pull (only when `regenerate=TRUE`)
 
-The query below is copied verbatim from `ASD_code_try_ver4_130326_Nave_dataset.rmd`
-(the study team, March 2026).  Filters: SNV ∩ protein_coding
+The query below is copied verbatim from the study team's exploratory notebook
+(March 2026).  Filters: SNV ∩ protein_coding
 ∩ gene has a SFARI Gene Score ∩ consequence ∈ {StopGained, Missense, Splice,
 Frameshift, Synonymous, StartLost, StopRetained}.
 
@@ -210,10 +214,19 @@ message("Raw pull: ", nrow(df_raw), " rows in ",
 # Flatten into df_cds
 
 ```{r flatten, eval = params$regenerate}
+#' Apply `fn` to each element of a list column; NA where `fn` raises an error.
 safe_extract <- function(lst, fn) {
   sapply(lst, function(x) tryCatch(fn(x), error = function(e) NA))
 }
 
+#' One named score for every variant, read from the nested lists of `df_raw`.
+#'
+#' `kind` says which list: the qualitative or quantitative scores of the
+#' variant (`var_qual`, `var_quant`) or of its gene (`gene_qual`,
+#' `gene_quant`). A quantitative score comes back as a number, the first when
+#' the name occurs more than once; a qualitative one as text, several values
+#' joined with "&". NA where the variant, or its gene, has no score called
+#' `score_name`.
 xq <- function(score_name, kind = c("var_qual","var_quant","gene_qual","gene_quant")) {
   kind <- match.arg(kind)
   col <- switch(kind,
@@ -334,6 +347,7 @@ gene is reported as C>T.  This block creates strand-corrected `REF` / `ALT`
 columns, keeping the originals as `REF.VEP` / `ALT.VEP`.
 
 ```{r strand_correct, eval = params$regenerate}
+#' Complement each A, C, G or T; any other character is left as it is.
 complement_base <- function(b) chartr("ACGT", "TGCA", b)
 
 df_cds <- df_cds %>%
@@ -364,8 +378,8 @@ saveRDS(df_raw, raw_rds_path, compress = "gzip")       # full nested GraphQL blo
 # `scripts/verify_counts.py` checksums the content half only, so a re-run does not
 # look like a regression while the facts still cannot drift unnoticed.
 #
-# Paths are recorded relative to the output root -- they used to be absolute,
-# which wrote one machine's directory layout into a file a reader may well see.
+# Files are recorded by name only -- the paths used to be absolute, which
+# wrote one machine's directory layout into a file a reader may well see.
 manifest <- list(
   query_sha1     = digest::digest(variants_query, algo = "sha1"),
   n_variants     = nrow(df_cds),

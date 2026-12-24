@@ -17,8 +17,6 @@
 # panels use (figures/Figures_1_2/panels_D_E_offtargets.R). Both are kept
 # because both are still run; neither is dead. A panel that renders for the
 # manuscript uses the Spectral one.
-#
-# `bin_red_pink` was removed in this merge: nothing referenced it.
 # =============================================================================
 
 suppressPackageStartupMessages({
@@ -108,6 +106,11 @@ bin_gradient_spectral <- c(
 )
 
 # --- Publication theme (publication guide file 01) ---
+#' The ggplot theme every panel shares: `theme_classic()` with all text, axis lines and
+#' ticks in black and no background fill on the plot, panel, legend or facet strips.
+#'
+#' `x_angle` rotates the x tick labels: centred when it is 0, right-aligned otherwise.
+#' `y_bold` sets the y-axis title in bold. The font defaults to Nimbus Sans.
 theme_publication <- function(base_size = 12,
                               base_family = "Nimbus Sans",
                               x_angle = 0,
@@ -140,6 +143,10 @@ theme_publication <- function(base_size = 12,
 
 # --- Dual save: cairo_pdf + ggplot RDS (publication guide file 01) ---
 # RDS lets a composer rebuild composites without re-running upstream R.
+#' Save a panel as `<panel_id>.pdf` in `pdf_dir` (cairo PDF, transparent background) and
+#' as the plot object `<panel_id>_ggplot.rds` in `rds_dir`, creating both directories.
+#' `width` and `height` are in inches. Returns the two paths invisibly, as
+#' `list(pdf, rds)`.
 save_panel <- function(p, panel_id, pdf_dir, rds_dir,
                        width = 8, height = 6) {
   dir.create(pdf_dir, showWarnings = FALSE, recursive = TRUE)
@@ -171,6 +178,9 @@ save_panel <- function(p, panel_id, pdf_dir, rds_dir,
 # reading the Methods sentence describes.
 SIFT_CUT <- 0.05
 
+#' TRUE when the environment variable SIFT_TOLERATED_STRICT is TRUE, 1 or YES (in any
+#' case), which makes a score of exactly `SIFT_CUT` deleterious. FALSE otherwise,
+#' including when it is unset.
 sift_strict_default <- function() {
   toupper(Sys.getenv("SIFT_TOLERATED_STRICT", "FALSE")) %in% c("TRUE", "1", "YES")
 }

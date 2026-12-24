@@ -98,6 +98,11 @@ print(f"Existing PMID pool (triage + ver-1 mode B): {len(existing_pmids)}")
 ESEARCH = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
 
 def esearch(query, retmax=RETMAX):
+    """The PMIDs PubMed returns for a query, at most `retmax` of them.
+
+    A request that fails is reported on the console and gives an empty list, so one bad query
+    does not stop the run.
+    """
     params = {"db":"pubmed","term":query,"retmax":str(retmax),"retmode":"xml",
               "tool":"asd_mode_b_ver2","email":NCBI_EMAIL}
     url = f"{ESEARCH}?{urllib.parse.urlencode(params)}"

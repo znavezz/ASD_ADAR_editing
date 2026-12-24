@@ -132,7 +132,7 @@ df_varicarta_standard_positive.drop(columns=["hg19", "Original_ID"]).to_csv(path
 
 
 
-# ── VEP Annotation (replaces the %%bash cell) ──────────────────────────────
+# ── VEP Annotation ─────────────────────────────────────────────────────────
 vep_output_file_name = "varicarta_vepped"
 
 vep_output_dir = WORK_DIR / "VEP"

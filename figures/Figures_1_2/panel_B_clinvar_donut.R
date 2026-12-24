@@ -6,13 +6,9 @@ source(file.path(root, "figures", "_paths.R"))
 # Figure 1B (ver-2) - ClinVar × SFARI donut grid with the project Spectral palette.
 #
 # Reads the cached plotdata RDS from ver-1 (no DB hit), swaps the two slice
-# colours, and re-renders.
-#
-# 2026-07-08 iteration:
-#   - keep only the "white" variant (other = white; no yellow)
-#   - inner donut-hole outline linewidth = 0.5 (was 0.3)
-#   - centre label = fraction "G>A / Total" (e.g. "138/606")
-#   - small donuts (radius < 0.20) → label pushed outside via geom_label_repel
+# colours, and re-renders:
+#   - "other" slices are white (no yellow)
+#   - the label is the fraction "G>A / Total" (e.g. "138/606"), above each donut
 # =============================================================================
 
 suppressPackageStartupMessages({
