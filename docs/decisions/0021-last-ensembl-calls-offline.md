@@ -1,6 +1,6 @@
 # Decision 0021: the read-through SIFT and the Improve bystanders are annotated offline
 
-**Date:** 2026-12-23 · **Status:** proposed, awaiting the author's review · **Decided by:** -
+**Date:** 2026-12-23 · **Status:** accepted by the author on 2026-12-24 · **Decided by:** the author
 
 ## Why
 
