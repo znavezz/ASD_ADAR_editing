@@ -46,7 +46,7 @@ gql <- function(q) {
 }
 
 # --- 1. Pull CDS-group variant IDs (gene-sense G>A, MS/Spl/NS, Fix guide) ----
-q_cds <- '{ variants(where: {class: {_eq: "SNV"},
+q_cds <- '{ variants(order_by: {id: asc}, where: {class: {_eq: "SNV"},
   _or: [
     {ref: {_eq: "G"}, alt: {_eq: "A"}, gene: {strand: {_eq: "+"}}},
     {ref: {_eq: "C"}, alt: {_eq: "T"}, gene: {strand: {_eq: "-"}}}
@@ -60,7 +60,7 @@ cds_ids <- as.integer(gql(q_cds)$variants$id)
 cat("CDS group (gene-sense G>A):", length(cds_ids), "\n")
 
 # --- 2. Pull NonG2A_StopGained variant IDs, then filter to pass-quadrant ----
-q_rescue <- '{ variants(where: {class: {_eq: "SNV"},
+q_rescue <- '{ variants(order_by: {id: asc}, where: {class: {_eq: "SNV"},
   _not: { _or: [
     {ref: {_eq: "G"}, alt: {_eq: "A"}, gene: {strand: {_eq: "+"}}},
     {ref: {_eq: "C"}, alt: {_eq: "T"}, gene: {strand: {_eq: "-"}}}
@@ -75,7 +75,7 @@ cat("NonG2A StopGained universe:", length(rescue_universe_ids), "\n")
 # Per-variant canonical CADD + rescue_sift (chunked)
 chunks <- split(rescue_universe_ids, ceiling(seq_along(rescue_universe_ids) / 500))
 rescue_quality <- bind_rows(lapply(chunks, function(chunk) {
-  q <- sprintf('{ variants(where: {id: {_in: [%s]}}) {
+  q <- sprintf('{ variants(order_by: {id: asc}, where: {id: {_in: [%s]}}) {
     id
     variants_quantitative_scores(where: {quantitative_score: {name: {_eq: "CADD_phred"}}}) {
       quantitative_score { value }

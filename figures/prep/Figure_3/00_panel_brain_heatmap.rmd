@@ -143,9 +143,9 @@ if (!params$regenerate && have_cache) {
   # Build _in array literal for the genes we care about
   syms_lit <- paste0('"', top_genes, '"', collapse = ",")
   q <- sprintf('{
-    genes(where: { symbol: { _in: [%s] } }) {
+    genes(order_by: { ensg: asc }, where: { symbol: { _in: [%s] } }) {
       symbol
-      gene_expressions(where: { tissue: { organ_id: { _eq: %d } } }) {
+      gene_expressions(order_by: { tissue: { name: asc } }, where: { tissue: { organ_id: { _eq: %d } } }) {
         tissue { name }
         median_tpm
       }

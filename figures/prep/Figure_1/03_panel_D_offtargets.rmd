@@ -131,6 +131,7 @@ if (!params$regenerate && have_cache) {
   query <- '
   {
     variants(
+      order_by: { id: asc }
       where: {
         class: { _eq: "SNV" }
         _or: [

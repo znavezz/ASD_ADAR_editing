@@ -52,6 +52,7 @@ if (file.exists(nonsense_ids_rds)) {
 
   q <- '{
     variants(
+      order_by: {id: asc},
       where: {
         class: {_eq: "SNV"},
         nmd_escaping_variant: {_eq: false},

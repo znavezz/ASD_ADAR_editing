@@ -34,3 +34,46 @@ def test_the_snapshot_query_orders_its_rows_by_variant_id() -> None:
         "the df_cds query names no order, so the snapshot's row order is whatever the database "
         "returns, and it changes when the database is rebuilt"
     )
+
+
+FIGURES = PREP_DATA.parents[1]
+ROW_SELECTION = re.compile(r"(?<![\w.])(variants|genes)\(")
+
+
+def _row_selections(text: str) -> list[tuple[str, str]]:
+    """Every `variants(...)` or `genes(...)` selection in the text, with its argument list.
+
+    Those are the selections that return rows. The aggregates and the lists nested inside a
+    row have other names (`variants_aggregate`, `variants_consequences`)."""
+    found = []
+    for match in ROW_SELECTION.finditer(text):
+        depth, start = 1, match.end()
+        for index in range(start, len(text)):
+            depth += {"(": 1, ")": -1}.get(text[index], 0)
+            if depth == 0:
+                found.append((match.group(1), text[start:index]))
+                break
+    return found
+
+
+def test_a_selection_is_found_with_its_arguments() -> None:
+    text = 'q <- "{ variants(where: {a: {_in: [1]}}, limit: 5) { id } genes(order_by: {ensg: asc}) { ensg } }"'
+    assert _row_selections(text) == [("variants", "where: {a: {_in: [1]}}, limit: 5"), ("genes", "order_by: {ensg: asc}")]
+    assert _row_selections("variants_aggregate(where: {}) variants_consequences(where: {})") == []
+
+
+def test_every_query_of_the_figure_tree_that_returns_rows_names_an_order() -> None:
+    """The same reason as for the snapshot, for every other pull: with no order the rows come
+    back as they sit on disk, and the source-data files written from them change their row
+    order with every rebuild of the database."""
+    unordered = []
+    sources = sorted(p for p in FIGURES.rglob("*") if p.suffix in (".R", ".rmd"))
+    assert len(sources) > 20
+    selections = 0
+    for path in sources:
+        for name, arguments in _row_selections(path.read_text()):
+            selections += 1
+            if "order_by" not in arguments:
+                unordered.append(f"{path.relative_to(FIGURES)}: {name}(...)")
+    assert selections >= 9, "the scan no longer finds the figure tree's queries"
+    assert not unordered, f"these selections name no order: {unordered}"

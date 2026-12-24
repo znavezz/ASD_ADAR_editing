@@ -353,12 +353,15 @@ def connect(env_file: Path) -> Hasura:
 
 
 #: Manifest keys that describe *this run* rather than the snapshot: a wall-clock
-#: timestamp and the endpoint it happened to be pulled from. Hashing them would
-#: make every honest re-run look like a regression; dropping the manifest from the
-#: pinned set entirely would stop the facts it *does* carry -- row counts, the
-#: consequence breakdown, the query's own sha1 -- from being checked at all. So the
-#: checksum covers the content and skips the circumstances.
-_MANIFEST_RUN_CONTEXT = ("pulled_at", "hasura_url")
+#: timestamp, the endpoint it happened to be pulled from, and the byte size of the
+#: compressed raw answer. That size follows the order in which the database returns the
+#: lists inside a row, which differs from one rebuild of the database to the next while
+#: the rows stay the same (docs/decisions/0023). Hashing any of them would make an honest
+#: re-run look like a regression; dropping the manifest from the pinned set entirely would
+#: stop the facts it *does* carry -- row counts, the consequence breakdown, the query's
+#: own sha1 -- from being checked at all. So the checksum covers the content and skips
+#: the circumstances.
+_MANIFEST_RUN_CONTEXT = ("pulled_at", "hasura_url", "raw_rds_bytes")
 
 
 def hash_file(path: Path) -> tuple[str, int]:
