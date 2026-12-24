@@ -154,7 +154,8 @@ So `Work/` cannot be cleared wholesale. Both are open (issues 53 and 54).
 - A figure build redirected with `ASD_PAPER_OUT` alone, as every comparison build was until
   now, stops and asks for the work directory.
 - A reset with an environment file that lacks `POSTGRES_DIR` or `DB_DIR` is refused at the
-  start. It used to stop half way, or to use a value exported in the shell.
+  start, at every level. It used to stop half way, or to use a value exported in the shell, or,
+  at the level that reads neither directory, to complete. No environment file in use lacks them.
 
 ## Not done here
 
@@ -169,9 +170,10 @@ So `Work/` cannot be cleared wholesale. Both are open (issues 53 and 54).
 - The rebuild the gate asks for reads Tables S1 to S3 and the counts. It builds no figure, so
   it does not exercise the three pinned files under `Work/`: those rest on the figure builds
   above (decision 0015, "Not covered yet").
-- The two tests that ask the figure helpers where they point need R. The runner of the
-  `offline-tests` check has none, so there they are skipped: these rules of the figure tree are
-  checked only where the suite is run on a machine with R.
+- The tests that run R need R with knitr and rmarkdown: the two that ask the figure helpers
+  where they point, and those that run the figure driver on a tree of stand-ins. The runner of
+  the `offline-tests` check has no R, so there they are skipped: these rules of the figure tree
+  are checked only where the suite is run on a machine with R.
 
 ## Rejected
 

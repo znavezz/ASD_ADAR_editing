@@ -112,8 +112,8 @@ error inside a notebook was written into a temporary file and the next chunk ran
 that died was followed by the next one, and the run ended with "Done." and status 0. Over a
 work tree that already held panel files, the composites were then drawn from the old ones, with
 new dates. That is the regeneration this record asks for, so the driver now stops
-(`tests/unit/test_figure_build_stops.py`). A full build with it writes the same files as
-before. One cached list is still reused whenever its file exists, whatever `REGEN` says
+(`tests/unit/test_figure_build_stops.py`, which needs R and so does not run in the
+`offline-tests` check). A full build with it writes the same files as before. One cached list is still reused whenever its file exists, whatever `REGEN` says
 (`nonsense_rescue_894_ids.rds`), so the regeneration starts from an empty work tree
 (decision 0022 has the steps).
 

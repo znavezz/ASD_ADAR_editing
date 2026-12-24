@@ -139,21 +139,22 @@ def test_the_runner_takes_the_work_directory_from_the_file_not_from_the_shell(tm
 
 # ── the reset script, with a stand-in for docker ──
 
-def _fake_docker(tmp_path: Path) -> tuple[Path, Path]:
-    """A `docker` that records its arguments, reports the scratch container as running and
-    its schema as present, and does nothing."""
+def _fake_docker(tmp_path: Path, running: bool = True) -> tuple[Path, Path]:
+    """A `docker` that records its arguments, reports the scratch container as running (or as
+    stopped) and its schema as present, and does nothing."""
     bin_dir, log = tmp_path / "bin", tmp_path / "docker.log"
     bin_dir.mkdir()
+    listed = "echo scratch_pg" if running else ":"
     (bin_dir / "docker").write_text(
         f'#!/bin/bash\necho "$*" >> "{log}"\n'
-        'case "$1" in ps) echo scratch_pg ;; exec) [[ "$*" == *to_regclass* ]] && echo t ;; esac\nexit 0\n')
+        f'case "$1" in ps) {listed} ;; exec) [[ "$*" == *to_regclass* ]] && echo t ;; esac\nexit 0\n')
     (bin_dir / "docker").chmod(0o755)
     log.write_text("")
     return bin_dir, log
 
 
-def _reset(tmp_path: Path, before: str, lines: dict, **environment) -> tuple[subprocess.CompletedProcess, str]:
-    bin_dir, log = _fake_docker(tmp_path)
+def _reset(tmp_path: Path, before: str, lines: dict, running: bool = True, **environment) -> tuple[subprocess.CompletedProcess, str]:
+    bin_dir, log = _fake_docker(tmp_path, running)
     env_file = tmp_path / "reset.env"
     base = {"POSTGRES_DOCKER_CONTAINER": "scratch_pg", "POSTGRES_DB": "scratch", "POSTGRES_USER": "u",
             "HASURA_DOCKER_CONTAINER": "scratch_hasura", "DB_DIR": tmp_path / "db",
@@ -169,11 +170,12 @@ def _reset(tmp_path: Path, before: str, lines: dict, **environment) -> tuple[sub
 @pytest.mark.parametrize("before", ["3", "2", "1"])
 @pytest.mark.parametrize("lines", [{}, {"WORK_DIR": ""}])
 def test_a_reset_without_a_work_directory_stops_before_it_touches_the_database(tmp_path: Path, before: str, lines: dict) -> None:
-    """The check used to sit on the first `rm`, after the guide tables had been emptied."""
-    r, asked = _reset(tmp_path, before, lines)
+    """The check used to sit on the first `rm`, after the guide tables had been emptied.
+    The container is reported as stopped, so a check that came late would start the stack first."""
+    r, asked = _reset(tmp_path, before, lines, running=False)
     assert r.returncode != 0
     assert "WORK_DIR" in r.stderr
-    assert "TRUNCATE" not in asked and "exec" not in asked and "down" not in asked, asked
+    assert not [word for word in ("TRUNCATE", "exec", "down", "up -d") if word in asked], asked
 
 
 def test_a_reset_takes_the_work_directory_from_the_file_not_from_the_shell(tmp_path: Path) -> None:
@@ -188,9 +190,11 @@ def test_a_reset_takes_the_work_directory_from_the_file_not_from_the_shell(tmp_p
 
 @pytest.mark.parametrize("before", ["3", "2", "1"])
 @pytest.mark.parametrize("missing", ["POSTGRES_DIR", "DB_DIR"])
-def test_a_reset_takes_the_database_directories_from_the_file_not_from_the_shell(tmp_path: Path, before: str, missing: str) -> None:
-    """The same hole as the work directory's. With the line missing from the file and a value
-    left exported in the shell, a level 2 reset emptied the other stack's data directory."""
+@pytest.mark.parametrize("value", [None, ""])
+def test_a_reset_takes_the_database_directories_from_the_file_not_from_the_shell(tmp_path: Path, before: str, missing: str, value: str | None) -> None:
+    """The same hole as the work directory's. With the line missing from the file (or empty)
+    and a value left exported in the shell, a level 2 reset emptied the other stack's data
+    directory."""
     other = tmp_path / "other_stack" / "db"
     (other / "postgres" / "base").mkdir(parents=True)
     kept = [other / "postgres" / "base" / "PG_VERSION", other / "staging_vep_annotations_raw.csv"]
@@ -198,11 +202,11 @@ def test_a_reset_takes_the_database_directories_from_the_file_not_from_the_shell
         path.write_text("x")
     work = tmp_path / "work"
     work.mkdir()
-    r, asked = _reset(tmp_path, before, {"WORK_DIR": work, missing: None},
+    r, asked = _reset(tmp_path, before, {"WORK_DIR": work, missing: value}, running=False,
                       POSTGRES_DIR=str(other / "postgres"), DB_DIR=str(other))
     assert r.returncode != 0
     assert missing in r.stderr
-    assert "TRUNCATE" not in asked and "exec" not in asked and "down" not in asked, asked
+    assert not [word for word in ("TRUNCATE", "exec", "down", "up -d") if word in asked], asked
     assert all(path.exists() for path in kept), "the reset removed another stack's files"
 
 
@@ -222,6 +226,30 @@ def test_a_phase_3_reset_removes_working_files_and_leaves_the_output_directory_a
     assert (work / "VEP" / "a.txt").exists() and (work / "logs" / "preprocess.log").exists()   # phase 1's, kept at --before 3
     assert sorted(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file()) == [
         "Figures/Figure_1.pdf", "TableS1_Fixable_variants.csv", "logs/guides.log", "plots/a.svg"]
+
+
+@pytest.mark.parametrize("before, phase_1_files_left", [("2", True), ("1", False)])
+def test_a_deeper_reset_empties_the_data_directory_and_leaves_the_output_directory_alone(tmp_path: Path, before: str, phase_1_files_left: bool) -> None:
+    work, out, db = tmp_path / "work", tmp_path / "out", tmp_path / "db"
+    phase_1 = ["varicarta_standard_positive_clean_variants.vcf", "VEP/a.txt", "logs/preprocess.log"]
+    for rel in ["blat_results/a.psl", "plots/a.svg", "logs/guides.log", "logs/db_insertion.log", *phase_1]:
+        (work / rel).parent.mkdir(parents=True, exist_ok=True)
+        (work / rel).write_text("x")
+    for rel in ("postgres/base/PG_VERSION", "staging_varicarta_variants_raw.csv", "staging_vep_annotations_raw.csv"):
+        (db / rel).parent.mkdir(parents=True, exist_ok=True)
+        (db / rel).write_text("x")
+    for rel in ("Figures/Figure_1.pdf", "TableS1_Fixable_variants.csv"):
+        (out / rel).parent.mkdir(parents=True, exist_ok=True)
+        (out / rel).write_text("x")
+    r, asked = _reset(tmp_path, before, {"WORK_DIR": work})
+    assert r.returncode == 0, r.stderr
+    assert "TRUNCATE guides CASCADE" in asked and "compose down" in asked
+    assert list((db / "postgres").iterdir()) == [], "the data directory was not emptied"
+    assert sorted(p.name for p in db.iterdir()) == ["postgres"], "a staging file was left"
+    assert not (work / "logs" / "db_insertion.log").exists()
+    assert [(work / rel).exists() for rel in phase_1] == [phase_1_files_left] * 3
+    assert sorted(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file()) == [
+        "Figures/Figure_1.pdf", "TableS1_Fixable_variants.csv"]
 
 
 def test_the_environment_template_names_both_directories() -> None:
@@ -279,13 +307,13 @@ def test_a_figure_build_sent_elsewhere_must_say_where_its_working_files_go(tmp_p
     env.update(ASD_PAPER_ROOT=str(ROOT), ASD_PAPER_OUT=str(tmp_path / "out"))
     result = subprocess.run([shutil.which("Rscript"), "-e", code], capture_output=True, text=True, env=env, timeout=120)
     assert result.returncode != 0
-    assert "ASD_PAPER_WORK" in result.stderr
+    assert "ASD_PAPER_OUT is set and ASD_PAPER_WORK is not" in result.stderr
     # the other way round, the figures and tables would land in the checkout's own Output/
     env.pop("ASD_PAPER_OUT")
     env.update(ASD_PAPER_WORK=str(tmp_path / "work"))
     result = subprocess.run([shutil.which("Rscript"), "-e", code], capture_output=True, text=True, env=env, timeout=120)
     assert result.returncode != 0
-    assert "ASD_PAPER_OUT" in result.stderr
+    assert "ASD_PAPER_WORK is set and ASD_PAPER_OUT is not" in result.stderr
     # with neither set, both default to the checkout
     env.pop("ASD_PAPER_WORK")
     result = subprocess.run([shutil.which("Rscript"), "-e", code], capture_output=True, text=True, env=env, timeout=120)
