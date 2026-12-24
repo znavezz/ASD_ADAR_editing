@@ -117,6 +117,12 @@ new dates. That is the regeneration this record asks for, so the driver now stop
 (`nonsense_rescue_894_ids.rds`), so the regeneration starts from an empty work tree
 (decision 0022 has the steps).
 
+## Carried out on 2026-12-24
+
+The figures in `Output/` were regenerated from the published database, in the order decision
+0022 gives. The files they replace are in `Archive/superseded_pre-0020/`. The table behind
+Figure 2E now reads 889, 638, 425, 246, 131 and 92.
+
 ## What changes in the frozen record
 
 | Artifact | Published | Now |
