@@ -160,7 +160,7 @@ will be killed on a smaller or busier machine, so set it to suit what is free.
 ## Where the database runs
 
 Both stacks, production and scratch, run on **one host only**, named by `ASD_DB_HOST` in the
-env files (currently `alu17`). The project storage is shared, so every machine sees the same
+env files. The project storage is shared, so every machine sees the same
 data directory, and Postgres cannot detect a second server on another machine. Bringing the
 stack up on two hosts runs two servers on one database; that happened for three weeks in
 November 2026 (`docs/decisions/0006`).
@@ -170,7 +170,7 @@ November 2026 (`docs/decisions/0006`).
   `127.0.0.1`, so the env files need no change.
 - **Writing** (`run_pipeline.py`, `reset_db.sh`) must run on `ASD_DB_HOST`, because both reach
   Postgres through `docker exec`. Elsewhere they refuse, and say how to run them there:
-  `ssh alu17 'cd <this checkout> && ...'` (the storage is shared, so the path is the same).
+  `ssh <database host> 'cd <this checkout> && ...'` (the storage is shared, so the path is the same).
 - **`docker compose up`** on any other host starts a Postgres container that refuses to open the
   data directory and exits, so a stray `up` cannot create a second server.
 

@@ -4,7 +4,7 @@
 
 ## What was run
 
-Phases 1-3 from an empty, throwaway database on alu17, for `feature/land-perf` (`main` plus
+Phases 1-3 from an empty, throwaway database on the database host, for `feature/land-perf` (`main` plus
 `perf/phase2-server-side-transform`) and for `feature/perf-followups` on top of it. Each run had its
 own compose project, ports, data directory and output directory; the published and scratch stacks
 were never addressed. Each result was compared with the published database read-only.

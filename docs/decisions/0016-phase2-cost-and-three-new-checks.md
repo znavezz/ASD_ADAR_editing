@@ -124,3 +124,6 @@ and recorded in decision 0009 on `docs/manuscript-decisions`; it reports that ev
 number reproduces, TableS3 byte-identical and 42 of 48 tables identical including ids. This
 record does not re-assert that result, and the paper gate requires the rebuild status to be
 posted for the commit that actually merges.
+
+One sentence of this record was reworded on 2026-12-24, before publication. The decision is
+unchanged.

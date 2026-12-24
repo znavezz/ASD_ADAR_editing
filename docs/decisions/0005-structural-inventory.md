@@ -346,3 +346,6 @@ stale, and `perf/phase2-server-side-transform` will invalidate some of the `phas
 references when it lands. The alternative, fixing as the problems were found, would have mixed
 seven unrelated changes into one branch and put the published numbers at risk to save writing
 this down.
+
+Two sentences of this record were reworded on 2026-12-24, before publication. The decision is
+unchanged.
