@@ -4,17 +4,23 @@
 PYTHON ?= python
 V := scripts/verify
 
-.PHONY: test gate verify-rebuild verify-compare verify-post
+.PHONY: test lock gate verify-rebuild verify-compare verify-post
 
-# The offline suite: everything that needs no database, no Docker and no network.
+# The offline suite: everything that needs no database, no Docker and no network. Run it inside
+# the project's environment, or name that environment's interpreter: make test PYTHON=<env>/bin/python
 test:
 	$(PYTHON) -m pytest
+
+# Rewrite environment.lock.txt from the environment PYTHON runs in. The file is an input of every
+# run, so read the difference before committing it.
+lock:
+	$(PYTHON) scripts/lock_environment.py
 
 # What the paper gate would say about this branch against origin/main, before opening a pull request.
 gate:
 	$(PYTHON) scripts/gate/check_pr.py check --base origin/main --head HEAD --labels "$(LABELS)" --rebuild-status "$(STATUS)"
 
-# A full rebuild of REF into a throwaway stack, on the database host. About twelve hours.
+# A full rebuild of REF into a throwaway stack, on the database host. About three and a half hours.
 #   make verify-rebuild NAME=mybranch REF=feature/x PG_PORT=5451 HASURA_PORT=8801
 verify-rebuild:
 	$(V)/new_run.sh $(NAME) $(REF) $(PG_PORT) $(HASURA_PORT)

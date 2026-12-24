@@ -72,7 +72,7 @@ is rejected unless a full rebuild on the lab server reproduces the manuscript fr
 commit (`docs/decisions/0015`).
 
 ```bash
-make test                                    # the offline suite
+make test                                    # the offline suite, in the project's environment (see Environment)
 make gate                                    # what the gate would say about this branch
 make verify-rebuild NAME=x REF=my/branch PG_PORT=5451 HASURA_PORT=8801   # on the database host
 make verify-compare NAME=x                   # judge the finished run
@@ -194,8 +194,21 @@ the VEP output; `--before 3` removes only guides and bystanders.
 ## Environment
 
 `environment.yml` declares the conda environment; `environment.lock.txt` records the exact
-versions of all 287 conda and 14 pip packages used for the published run. Database credentials
-are read from a local `.env` - see `.env.example`. No credential is committed.
+versions of all 287 conda and 14 pip packages used for the published run. To restore it in a
+fresh clone and run the offline suite, which needs no database and no network:
+
+```bash
+conda create -n adar_asd_project --override-channels -c conda-forge -c bioconda --file environment.lock.txt
+conda activate adar_asd_project
+grep '^# pip: ' environment.lock.txt | sed 's/^# pip: //' | xargs python -m pip install --no-deps
+make test
+```
+
+Without activating the environment, name its interpreter: `make test PYTHON=<environment>/bin/python`.
+`make lock` rewrites the lock file from the environment that interpreter runs in. The tests of
+the figure code run only where R is installed, and are skipped elsewhere.
+
+Database credentials are read from a local `.env` - see `.env.example`. No credential is committed.
 
 ## A note on transcript choice
 

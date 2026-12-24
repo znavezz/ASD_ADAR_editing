@@ -6,6 +6,7 @@ and need no git history. docs/decisions/0015 states the rules in prose.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -150,27 +151,47 @@ def test_parsers_read_the_committed_files() -> None:
     assert all(len(sha) == 64 for sha in artifacts.values())
 
 
-@pytest.fixture()
-def repo(tmp_path: Path) -> Path:
+def _own_settings_only() -> dict[str, str]:
+    """An environment in which git reads the repository's own configuration and no other."""
+    return {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+
+def _base_repo(path: Path) -> Path:
     """A throwaway repository with one base commit, to exercise the git layer."""
     def git(*args: str) -> None:
-        subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(path), *args], check=True, capture_output=True, env=_own_settings_only())
+    path.mkdir(parents=True, exist_ok=True)
     git("init", "-q", "-b", "main")
     git("config", "user.email", "gate@example.invalid")
     git("config", "user.name", "gate test")
-    (tmp_path / "tests/golden/oracle").mkdir(parents=True)
-    (tmp_path / "pipeline").mkdir()
-    (tmp_path / COUNTS).write_text(json.dumps({"results": {"Q": {"counts": {ALIAS: 891}}}}))
-    (tmp_path / "pipeline/helpers.py").write_text("X = 1\n")
-    (tmp_path / "README.md").write_text("readme\n")
+    (path / "tests/golden/oracle").mkdir(parents=True)
+    (path / "pipeline").mkdir()
+    (path / COUNTS).write_text(json.dumps({"results": {"Q": {"counts": {ALIAS: 891}}}}))
+    (path / "pipeline/helpers.py").write_text("X = 1\n")
+    (path / "README.md").write_text("readme\n")
     git("add", "-A")
     git("commit", "-q", "-m", "base")
-    return tmp_path
+    return path
+
+
+@pytest.fixture()
+def repo(tmp_path: Path) -> Path:
+    return _base_repo(tmp_path)
+
+
+def test_the_git_tests_do_not_read_the_users_git_configuration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A user who signs every commit, with a key that is not on this machine, could not run them."""
+    settings = tmp_path / "gitconfig"
+    settings.write_text("[commit]\n\tgpgsign = true\n[user]\n\tsigningkey = 0000000000000000\n"
+                        "[gpg]\n\tprogram = /nonexistent/gpg\n")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(settings))
+    repo = _base_repo(tmp_path / "repo")
+    assert _commit(repo, "docs", {"README.md": "changed\n"})
 
 
 def _commit(repo: Path, branch: str, files: dict[str, str]) -> str:
     def git(*args: str) -> str:
-        return subprocess.run(["git", "-C", str(repo), *args], check=True,
+        return subprocess.run(["git", "-C", str(repo), *args], check=True, env=_own_settings_only(),
                               capture_output=True, text=True).stdout.strip()
     git("checkout", "-q", "-b", branch, "main")
     for path, text in files.items():
