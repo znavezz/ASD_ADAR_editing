@@ -85,9 +85,13 @@ No count changes and no query changes. `scripts/verify_counts.py` lists the new 
 - The reset script and the runner were run with and without a work directory, against a
   stand-in for `docker` (the tests above).
 - The offline suite passes.
-- **Not yet:** a rebuild. Phases 1 to 3 have not run with the new paths. The rebuild has to be
-  a full one, started from this branch's checkout: the `new_run.sh` on `main` gives a run no
-  work directory, and a phase 3 re-run would leave the changed phases 1 and 2 unexecuted.
+- **A full rebuild** of commit `638100e`, on 2026-12-24, started from this branch's checkout
+  (the `new_run.sh` on `main` gives a run no work directory). Phases 1 to 3 ran to the end
+  with the new paths. Every working file is under the run's work directory (the preprocessed
+  input, `VEP/`, the three offline annotation folders, `neighbor_drill/`, `blat_results/`,
+  `plots/`, `logs/`: 0.8 GB), and its output directory is empty. Tables S1 to S3 are identical
+  to the committed checksums and every oracle count agrees. What else that rebuild changed
+  belongs to decision 0021, which lists it.
 
 ## When this lands: what is done on disk, in this order
 

@@ -120,24 +120,38 @@ SFARI score, and everything that reads a neighbor edit requires one (the oracle'
 counts, Table S3, the figure's missense query, and the Improve pipeline's own variant set), so
 no Improve guide is built for them and no published value moves.
 
-## What a rebuild shows
+## What the rebuild showed
 
-Not run yet. The expectation, from the comparison above:
+A full rebuild of commit `638100e`, the stack that carries this change, finished on 2026-12-24
+after three hours and eighteen minutes. It was expected to show the following, written here
+before it ran, and it did:
 
-- Tables S1 to S3 identical byte for byte, and every oracle count unchanged;
-- `variants_guides.rescue_sift` different for the six variants above (the run's log then reads
-  4,902 of 4,921 scored, where it read 4,897);
-- bystander rows different for the mature-mRNA guides of the 14 variants (the log's count of
-  bystanders with a CADD score should then read 339,580 of 339,580, where it read 339,518: the
-  62 that stated a base the genome does not hold);
-- seven more rows in `neighbor_edits`, 11,666 where the published database holds 11,659, with
-  their score and consequence rows (the log then reads `plannable: 7946 | options: 11666` and
-  `'guard': 0`, where it read 7943, 11659 and 3);
-- and no other row.
+- **Tables S1 to S3** are identical byte for byte to the committed checksums, and every oracle
+  count and annotation agrees.
+- **Read-through SIFT.** 4,902 of 4,921 variants scored, where the earlier code scored 4,897.
+  Of 9,842 Rescue guide links, 12 differ: the six variants of the table above, each on its
+  pre-mRNA and its mature-mRNA guide, with the values of that table.
+- **Bystanders.** 359,289 in both databases. 77 rows differ, all on the mature-mRNA guides of
+  the 14 variants, now annotated at their own adenosine. 62 of them had no CADD score and have
+  one (the log reads 339,580 of 339,580 scored, where it read 339,518), and four reach CADD 25.
+  The consequence changes for 45 of them. No pre-mRNA bystander differs.
+- **Neighbor edits.** 11,666 where the published database holds 11,659 (the log reads
+  `plannable: 7946 | options: 11666` and `'guard': 0`, where it read 7943, 11659 and 3). The
+  seven new rows belong to variants 264843 (IGKJ3, three), 264874 (IGKJ2, one) and 503606
+  (CBWD7, three). VEP has no SIFT score for the two immunoglobulin segments, and the three
+  options of CBWD7 score 0.01, as deleterious as the variant, so none improves on it. Every
+  other neighbor edit is identical by content, scores and consequences included.
+- **The Improve pipeline.** 3,846 guides and 19,709 bystanders, 720 of them in the variant's
+  own codon, as before: all 19,763 questions were answered offline and every bystander has its
+  CADD from the local file.
+- Nothing else differs by content, and none of the genes involved has a SFARI score.
 
-Only the first is judged by `compare_run.sh`, which reads the tables and the counts.
-`scripts/verify/natural_diff.py` lists the guide links and the bystanders, and the neighbor
-edits are compared by hand, read-only. What the verifying rebuild showed is to be added here.
+`compare_run.sh` judged the first item and passed. The guide links and the bystanders were
+listed with `scripts/verify/natural_diff.py`, and the neighbor edits with a read-only
+comparison keyed on the variant and the edited positions, which is the table's own key: its
+serial ids shift after the first new row, so its two child tables differ as whole tables in
+the comparison's fingerprint while their content is the same. The outputs are kept with the
+run, in the verification folder.
 
 ## The published database
 
@@ -147,6 +161,9 @@ rebuild that verifies this change is the candidate to replace it. That is the au
 decision, as it was then. Until it is made the published database keeps the earlier values of
 those rows, and the oracle's counts and tables agree with either. One pinned file does not
 carry over to a replaced database: the checksum of the snapshot manifest (issue 57).
+
+The verifying rebuild's database is kept for that decision: its data directory on the database
+host, and a dump beside the dump of the database that decision 0019 replaced.
 
 ## Cost
 
