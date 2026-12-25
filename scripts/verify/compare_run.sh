@@ -2,15 +2,19 @@
 # compare_run.sh NAME - judge a finished verification run against the published state.
 #
 # Run on the database host. Read-only on the published database (default_transaction_read_only
-# is enforced at the server for every query sent to it). Three checks:
+# is enforced at the server for every query sent to it). Four checks:
 #   1. TableS1-S3 exported from the run's database against the checksums committed in the
 #      commit under test (tests/golden/oracle/artifacts.sha256)
 #   2. the oracle (counts, `# expect` annotations, derived statistics) against the run's database
-#   3. every table, run against published: row count, and a content fingerprint with and
+#   3. the figures, built from the run's database with the commit's own figure tree into
+#      figures/ of the run directory: the build has to finish, and the pinned files it writes
+#      (the snapshot, its manifest, the missense table) have to match the committed checksums
+#   4. every table, run against published: row count, and a content fingerprint with and
 #      without the id column (ids depend only on insertion order)
-# The run PASSES when 1 and 2 hold. 3 is reported, not judged: docs/decisions/0009 lists the
+# The run PASSES when 1, 2 and 3 hold. 4 is reported, not judged: docs/decisions/0009 lists the
 # differences that are expected there. Writes verdict.json into the run directory and exits
-# non-zero on failure. The figures are not rebuilt here; see TODO.md.
+# non-zero on failure. Needs R with the packages of figures/R-packages.lock; about five minutes
+# of the comparison are the figure build.
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 [[ $# -eq 1 ]] || { echo "usage: $0 NAME" >&2; exit 2; }
@@ -43,7 +47,21 @@ oracle_ok=true
 echo "   $(tail -1 "$V/oracle.log")"
 grep -E '^\s+- ' "$V/oracle.log" | head -20
 
-echo "-- 3. table by table, run against published (reported, not judged)"
+echo "-- 3. figures from the run's database"
+figures_ok=true
+B=$V/figures
+mkdir -p "$B"
+# The run's own Hasura and its secret: both come from verify.env, sourced above.
+( cd "$V/code" && ASD_PAPER_ROOT="$V/code" ASD_PAPER_OUT="$B/Output" ASD_PAPER_WORK="$B/Work" \
+    ASD_ENV_FILE="$V/verify.env" ASD_HASURA_URL="$HASURA_URL" REGEN=1 \
+    Rscript figures/run_all_figures.R ) > "$V/figures.log" 2>&1 \
+  || { figures_ok=false; echo "   the figure build FAILED (see $V/figures.log)"; }
+if $figures_ok; then
+  echo "   built: $(cd "$B/Output/Figures" 2>/dev/null && ls *.png 2>/dev/null | tr '\n' ' ')"
+  "$VERIFY_PYTHON" "$HERE/figure_pins.py" "$V/code" "$B" || figures_ok=false
+fi
+
+echo "-- 4. table by table, run against published (reported, not judged)"
 SQL="SELECT string_agg(format('SELECT %L AS t, count(*) AS n, coalesce(sum(hashtext(x::text)::bigint),0) AS h, coalesce(sum(hashtext((to_jsonb(x) - ''id'')::text)::bigint),0) AS h_noid FROM public.%I x', tablename, tablename), ' UNION ALL ') FROM pg_tables WHERE schemaname='public'"
 fingerprint() {   # container user db [ro]
   local opts=(); [[ "${4:-}" == ro ]] && opts=("${RO[@]}")
@@ -52,7 +70,7 @@ fingerprint() {   # container user db [ro]
 }
 fingerprint "$PUB_PG" "$PUB_USER" "$PUB_DB" ro > "$V/fp_published.tsv"
 fingerprint "$RUN_PG" "$RUN_USER" "$RUN_DB" > "$V/fp_run.tsv"
-RUN_OK=$run_ok TABLES_OK=$tables_ok ORACLE_OK=$oracle_ok "$VERIFY_PYTHON" - "$V" "$NAME" "$SHA" <<'PY'
+RUN_OK=$run_ok TABLES_OK=$tables_ok ORACLE_OK=$oracle_ok FIGURES_OK=$figures_ok "$VERIFY_PYTHON" - "$V" "$NAME" "$SHA" <<'PY'
 import json
 import os
 import sys
@@ -81,11 +99,11 @@ for t in sorted(set(pub) | set(run)):
               + (", same count, different content" if a and b and a[0] == b[0] else ""))
 total = len(set(pub) | set(run))
 print(f"   {same} of {total} tables identical including ids; {same_apart_from_ids} identical apart from ids")
-flags = {k: os.environ[k] == "true" for k in ("RUN_OK", "TABLES_OK", "ORACLE_OK")}
+flags = {k: os.environ[k] == "true" for k in ("RUN_OK", "TABLES_OK", "ORACLE_OK", "FIGURES_OK")}
 verdict = {
     "name": name, "sha": sha, "passed": all(flags.values()),
     "pipeline_exit_clean": flags["RUN_OK"], "tables_match_checksums": flags["TABLES_OK"],
-    "oracle_agrees": flags["ORACLE_OK"],
+    "oracle_agrees": flags["ORACLE_OK"], "figures_built_and_match_checksums": flags["FIGURES_OK"],
     "tables": {"total": total, "identical": same, "identical_apart_from_ids": same_apart_from_ids,
                "differing": differing},
 }

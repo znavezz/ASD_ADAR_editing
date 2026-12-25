@@ -99,3 +99,18 @@ rebuilt database returns. What was missing was only the demand that the record n
 Counts are now keyed by operation and alias. A record that changes a value whose alias other
 operations use has to name the operation as well. `tests/unit/test_paper_gate.py` lists the 15
 values and changes each in turn.
+
+## Amended 2026-12-25: the comparison builds the figures
+
+"Not covered yet" named the figures first: the comparison of a rebuild did not build them, and
+`post_status.sh` asked instead for a sentence on how they had been verified. Since the figure
+cleanup one variable moves a figure build to another database, and since decisions 0020 and
+0023 the snapshot does not depend on which rebuild it is pulled from. So `compare_run.sh` now
+builds the figures from the run's database with the figure tree of the commit under test, and
+the run passes only if that build finishes and the pinned files it writes (the snapshot, its
+manifest and the missense table) match the committed checksums (issue 20). The status says so.
+A verdict written before this carries no such check, and for one the sentence is still asked.
+
+What this does not check: the drawings themselves. Two builds of one commit give PNGs that are
+identical byte for byte, so comparing them with a kept build is possible, but no checksum of a
+PNG is committed.

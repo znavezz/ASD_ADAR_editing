@@ -7,8 +7,10 @@
 # Only ever posts success, and only when compare_run.sh passed for exactly that commit, or when
 # NEW_SHA differs from an already-passed OLD_SHA in nothing a rebuild depends on.
 #
-# compare_run.sh does not rebuild the figures. If the commit changes figures/, say how the
-# figures were verified with --figures-verified; the text is recorded in the status.
+# compare_run.sh builds the figures from the run's database and checks the pinned files that
+# build writes; the status says so. A verdict written before it did carries no such check:
+# for one, a commit that changes figures/ still needs --figures-verified "how". The text
+# given with --figures-verified is added to the status in either case.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 CONTEXT=paper-gate/rebuild
@@ -61,9 +63,11 @@ import sys
 verdict = json.load(open(sys.argv[1]))
 sys.exit(0 if verdict["passed"] and verdict["sha"] == sys.argv[2] else 1)
 PY
+built=$("$VERIFY_PYTHON" -c 'import json, sys; print(json.load(open(sys.argv[1])).get("figures_built_and_match_checksums", ""))' "$V/verdict.json")
 base=$(git merge-base origin/main "$sha")
-if [[ -n "$(git diff --name-only "$base" "$sha" -- figures/ ':(exclude)figures/**/*.md' ':(exclude)figures/*.md')" && -z "$figures" ]]; then
-  echo "$NAME: this commit changes figures/, which the rebuild does not check. Verify the figures and pass --figures-verified \"how\"" >&2
+if [[ "$built" != True && -n "$(git diff --name-only "$base" "$sha" -- figures/ ':(exclude)figures/**/*.md' ':(exclude)figures/*.md')" && -z "$figures" ]]; then
+  echo "$NAME: this commit changes figures/, and this run's comparison built no figure. Run compare_run.sh again, or verify the figures and pass --figures-verified \"how\"" >&2
   exit 1
 fi
-post "$sha" "rebuild $NAME reproduces the oracle and TableS1-S3${figures:+; figures: $figures}"
+[[ "$built" == True ]] && what="the oracle, TableS1-S3 and the figures' pinned files" || what="the oracle and TableS1-S3"
+post "$sha" "rebuild $NAME reproduces $what${figures:+; figures: $figures}"
