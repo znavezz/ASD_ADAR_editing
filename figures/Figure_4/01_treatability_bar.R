@@ -6,7 +6,10 @@ source(file.path(root, "figures", "_paths.R"))
 # Figure 4A, right - Treatability bar (top-20 SFARI-1 genes)
 #
 # Four categories:
-#   - Direct Repair      (2,421 total)
+#   - Direct Repair      (every gene-sense G>A row of the snapshot, 2,650: the 2,421
+#                         missense, nonsense and splice variants the text counts, and with
+#                         them 228 synonymous and 1 start-lost; 9 of the 228 are in the
+#                         twenty genes drawn)
 #   - Nonsense Rescue    (894, with nmd_escaping=false)
 #   - SIFT Optimization  (158 non-G>A missense w/ neighbor-edit rescue)
 #   - Untreatable        (remainder)

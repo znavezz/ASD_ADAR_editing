@@ -185,23 +185,24 @@ variants_query <- '
     alt_codon { nt1 nt2 nt3 is_stop amino_acid { letter full_name } }
 
     variants_consequences(
+      order_by: { consequence_id: asc }
       where: { consequence: { name: { _in: ["StopGained", "Missense", "Splice", "Frameshift", "Synonymous", "StartLost", "StopRetained"] } } }
     ) {
       consequence { name }
     }
 
     gene {
-      genes_quantitative_scores { quantitative_score { name value } }
+      genes_quantitative_scores(order_by: { quantitative_score_id: asc }) { quantitative_score { name value } }
     }
     gene {
-      genes_qualitative_scores  { qualitative_score  { name value } }
+      genes_qualitative_scores(order_by: { qualitative_score_id: asc })  { qualitative_score  { name value } }
     }
 
-    variants_subjects { subject_id }
-    variants_papers   { paper { paper_key } }
+    variants_subjects(order_by: { subject_id: asc }) { subject_id }
+    variants_papers(order_by: { paper_id: asc })   { paper { paper_key } }
 
-    variants_qualitative_scores  { qualitative_score  { name value } }
-    variants_quantitative_scores { quantitative_score { name value } }
+    variants_qualitative_scores(order_by: { qualitative_score_id: asc })  { qualitative_score  { name value } }
+    variants_quantitative_scores(order_by: { quantitative_score_id: asc }) { quantitative_score { name value } }
   }
 }'
 
