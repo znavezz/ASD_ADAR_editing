@@ -8,19 +8,21 @@
 # where a panel supports it.
 #
 # Order matters. Panels are built before the composites that assemble them, and
-# the two panels that feed Figure 3's bar chart depend on the missense set built
-# for Figure 2, so Figure 2 runs first.
+# the bar chart and the lollipop of Figure 4 depend on the missense set built
+# for Figure 3, so that set is built first.
 #
-# Every composite reports which panels it rebuilt and which it reused. A run that
-# prints "[inherited]" is telling you a panel has no regeneration path and came
-# from the recovered artifacts instead -- worth knowing before trusting the
-# output, because a composite that silently mixes the two is how a figure comes
-# to disagree with the code that claims to draw it.
+# A run that prints "[inherited]" is telling you a panel file was absent and the
+# recovered one was used instead -- worth knowing before trusting the output,
+# because a composite that silently mixes the two is how a figure comes to
+# disagree with the code that claims to draw it. Nothing is printed when a panel
+# file left by an earlier run is reused, so build into an empty work tree when
+# every panel has to be new.
 # =============================================================================
 
 if (!nzchar(Sys.getenv("ASD_PAPER_ROOT"))) {
   a    <- commandArgs(trailingOnly = FALSE)
-  self <- sub("^--file=", "", a[grep("^--file=", a)])
+  # Rscript writes each space of the script's path as "~+~" in what commandArgs() returns.
+  self <- gsub("~+~", " ", sub("^--file=", "", a[grep("^--file=", a)]), fixed = TRUE)
   if (!length(self)) {
     stop("ASD_PAPER_ROOT is unset and this script's path is unknown ",
          "(sourced rather than run with Rscript). Set it explicitly.",
@@ -42,9 +44,10 @@ message("REGEN          : ", REGEN, "\n")
 
 # A step that fails stops the build. The composites read whatever panel files are on disk,
 # so carrying on would draw them from an earlier run's files and report success.
+#' Run one R script, named by its path under figures/, in its own Rscript process.
 run_r <- function(rel) {
   message("\n=== ", rel)
-  status <- system2("Rscript", file.path(SRC, rel), stdout = "", stderr = "")
+  status <- system2("Rscript", shQuote(file.path(SRC, rel)), stdout = "", stderr = "")
   if (status != 0) {
     stop(rel, " failed (exit status ", status, "). The build stops here.", call. = FALSE)
   }

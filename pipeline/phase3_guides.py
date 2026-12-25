@@ -11,16 +11,17 @@ Everything downstream of annotation that concerns the edit itself:
     PHRED >= 25 count as potentially deleterious.
   * **Off-targets.** Each guide is aligned to hg19 with BLAT using the UCSC web tool's
     parameters (`-stepSize=5 -repMatch=2253 -minScore=20 -minIdentity=0`). Percent
-    identity is computed as UCSC does, over the aligned region, and hits at >= 85%
-    identity outside the variant's own locus are counted as off-target.
+    identity is computed as UCSC does, over the aligned region. The off-target count at
+    a threshold is the number of alignments at or above it, less one for the guide's own
+    locus: the code does not look at where an alignment lies.
   * **Read-through scores.** For nonsense variants, the SIFT score of recoding the stop
     to TGG (tryptophan). That substitution does not exist in the input, so it has no row
     in the phase 1 VEP output. It is annotated here with the same pinned VEP image, as a
     genomic record, because offline VEP takes no HGVS input (docs/decisions/0021).
   * **Alternative-codon edits**, delegated to `neighbor_drill/`.
 
-Run through `scripts/run_pipeline.py`. Needs BLAT on PATH, the genome FASTA, and Docker for
-the pinned VEP image. It asks no web service.
+Run through `scripts/run_pipeline.py`. Needs BLAT at the path `BLAT_PATH` names, the genome
+FASTA, and Docker for the pinned VEP image. It asks no web service.
 """
 
 # --- imports this stage needs -------------------------------------------------
@@ -390,6 +391,11 @@ def _build_rescue_sift_query(variant: dict) -> tuple[int, str, str] | None:
     return (variant["id"], hgvs, transcript_id)
 
 def _make_guide_obj(guide_type: str, variant_id: int, sequence: str, variant_idx: int, edit_type: str = None, rescue_sift: float | None = None) -> dict:
+    """A guide object as the rest of the stage passes it around.
+
+    The off-target counts and the bystanders start empty and are filled in by later steps.
+    `variant_idx` is the variant's 1-based place in `sequence`.
+    """
     return {
         "hits_85": None, "hits_90": None, "hits_95": None, "hits_100": None,
         "sequence": sequence,
@@ -403,6 +409,13 @@ def _make_guide_obj(guide_type: str, variant_id: int, sequence: str, variant_idx
 
 
 def _pick_tc(entry: dict | None, transcript_id: str | None = None) -> dict:
+    """The transcript annotation to read from one VEP answer.
+
+    With a `transcript_id`, that transcript's annotation, or {} when the answer does not
+    carry it: the fields then stay blank and no other transcript's values are used. Without
+    one, the first annotation in the answer, which is the transcript VEP picked. {} when
+    there is no answer.
+    """
     if entry is None:
         return {}
     tcs = entry.get("transcript_consequences", [])
@@ -412,6 +425,13 @@ def _pick_tc(entry: dict | None, transcript_id: str | None = None) -> dict:
 
 
 def _build_bystander_obj(bystander: dict, tc: dict, in_cds: bool) -> dict:
+    """A bystander record from its position and the transcript annotation chosen for it.
+
+    The position is stored as a CDS position when `in_cds` (a mature-mRNA guide) and as a
+    genomic one otherwise. Codons, SIFT, AlphaMissense and the consequence names come from
+    `tc` and stay blank when it is empty. The two CADD fields are set afterwards from the
+    local CADD file.
+    """
     am = tc.get("alphamissense") or {}
     codons = tc.get("codons")
     ref_codon = codons.split("/")[0].upper() if codons else None
@@ -605,7 +625,7 @@ else:
 if VERBOSE:
     logging.info("Phase 2.5: Rescue SIFT (reference codon → TGG, offline VEP)...")
 
-rescue_sift_queries = []  # list of (variant_id, hgvs_protein, transcript_id)
+rescue_sift_queries = []  # list of (variant_id, hgvs_coding, transcript_id)
 rescue_sift_lookup = {}   # {variant_id: sift_score}
 
 for vid, v in rescue_variant_lookup.items():
@@ -778,10 +798,11 @@ def _run_blat_chunk(chunk_guides: list[dict], reference: str, chunk_id: int, gui
     return df
 
 
-def _blat_all_guides(guides: list[dict], reference: str, guide_type: str, verbose: bool = False) -> dict[int, dict]:
+def _blat_all_guides(guides: list[dict], reference: str, guide_type: str, verbose: bool = False) -> dict[str, dict]:
     """
     Run BLAT for a list of guide objects against `reference`.
-    Returns {variant_id: {"hits_85": N, "hits_90": N, "hits_95": N, "hits_100": N}}.
+    Returns {variant_id: {"hits_85": N, "hits_90": N, "hits_95": N, "hits_100": N}}, keyed
+    on the variant id as text.
     """
     if not guides:
         return {}
@@ -816,7 +837,7 @@ def _blat_all_guides(guides: list[dict], reference: str, guide_type: str, verbos
         ), axis=1
     )
 
-    # Convert qName to int (variant_id)
+    # qName is the variant id; keep it as text, which is how the callers look it up
     blat_df['qName'] = blat_df['qName'].astype(str)
 
     # Count hits per variant_id per threshold
@@ -911,6 +932,9 @@ GUIDE_BATCH_SIZE = 100
 
 
 def _prepare_guide_for_insert(g: dict) -> dict:
+    """The nested insert object for one guide: the guide row and, under it, the link to its
+    variant with the variant's index, edit type and read-through SIFT. Bystanders are not
+    part of it; they are inserted once the guide ids are known."""
     return {
         "sequence": g["sequence"],
         "type": g["type"],
@@ -1092,13 +1116,22 @@ query GetVariantsWithHits ($cds_group: [String!]) {
 
 
 def plot_hits_consequences(variants_with_hits: list[dict], guide_type: str, hits_threshold: int = 85):
+    """Draw and save the stacked bar chart of off-target hits by consequence, for one guide type.
+
+    Each variant is placed by the number of off-target hits of its `guide_type` guide at
+    `hits_threshold` percent identity (bins 0 to 4 and 5+; a missing count is 0), and stacked
+    by consequence. A variant with several consequences is counted once, under the last one
+    the query returned, and only Synonymous, Missense, StopGained and Splice are drawn. The
+    chart is saved as an SVG under WORK_DIR/plots. Raises ValueError when a variant has no
+    guide of that type.
+    """
 
 
     # ── Parse data ──
 
     rows = []
     for v in variants_with_hits:
-        # Get hits_85 from guide (use first pre_mRNA guide)
+        # Get the hit count from the variant's guide of the requested type
         variants_guides = v.get("variants_guides", [])  
         if not variants_guides:
             raise ValueError(f"Variant {v['id']} has no associated guides, but was expected to have at least one.")
@@ -1113,15 +1146,15 @@ def plot_hits_consequences(variants_with_hits: list[dict], guide_type: str, hits
             raise ValueError(f"Variant {v['id']} has no associated guide of type {guide_type}, but was expected to have one.")
 
 
-        if variant_guide.get(f"hits_{hits_threshold}") is None:  # ← Access through "guide" object
+        if variant_guide.get(f"hits_{hits_threshold}") is None:
             hits = 0
         else:
-            hits = variant_guide[f"hits_{hits_threshold}"]  # ← Access through "guide" object
+            hits = variant_guide[f"hits_{hits_threshold}"]
         
         # Bin: 0, 1, 2, 3, 4, 5+
         hits_bin = str(hits) if hits < 5 else "5+"
         
-        # Get consequence (pick the one matching our filter)
+        # Take the last consequence the query returned for the variant
         consequence = None
         for vc in v.get("variants_consequences", []):
             consequence = vc["consequence"]["name"]
@@ -1242,7 +1275,7 @@ null_hits_count = sum(1 for v in variants_with_hits
                       v["variants_guides"][0]["guide"].get("hits_85") is None)
 logging.info(f"Variants with NULL hits_85: {null_hits_count}")
 
-# print 5 ids of variants without guides
+# log the ids of variants without guides
 logging.info("Example variant IDs without guides:")
 for v in variants_with_hits:
     if not v.get("variants_guides", []):
@@ -1397,6 +1430,9 @@ query CdsVsOtherProteinCodingSfari($cds: [String!]!) {
 """
 
 def run_and_print(title: str, query: str):
+    """Log, under `title`, how many variants carry a consequence of the CDS group and how
+    many do not, with percentages. `query` must return the two aggregates `total_variants`
+    and `cds_group_variants`."""
     res = gql(query, {"cds": CDS_GROUP})
     total = res["total_variants"]["aggregate"]["count"]
     cds = res["cds_group_variants"]["aggregate"]["count"]

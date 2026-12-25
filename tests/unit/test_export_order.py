@@ -6,7 +6,8 @@ differently, so TableS1 and TableS2 could not be reproduced byte for byte
 (docs/decisions/0009). They are now listed 5' to 3' along the transcript, which is the
 order the published tables already used everywhere but in those rows.
 
-`export_tables.py` loads `.env` at import, so the functions are lifted from its source.
+The functions are lifted from the script's source, as they had to be while it loaded `.env`
+at import.
 """
 import ast
 from pathlib import Path

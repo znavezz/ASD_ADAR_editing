@@ -6,8 +6,10 @@ Per variant: enumerate A→G codon edits (core) → map each codon's CDS positio
 release-87 GTF and express each edit as a genomic delins (verified against the variant's own
 coordinate + the genome FASTA) → offline VEP for SIFT → score, pick best → insert.
 
-Variants we can't verify (mapper mismatch / split codon / FASTA mismatch) or that have no SIFT are
-recorded WITHOUT a score. Idempotent: variants that already have neighbor_edits are excluded.
+Variants we can't verify (mapper mismatch / split codon / FASTA mismatch) are skipped: they are
+counted in the log and no row is written, so the next run tries them again. An option whose
+transcript VEP did not score is stored without a score. Idempotent: variants that already have
+neighbor_edits are excluded.
 
 `populate_neighbor_edits()` is called by phase3; it
 reads paths from the already-loaded environment.
@@ -78,6 +80,11 @@ mutation InsertNeighborEdits($objects: [neighbor_edits_insert_input!]!) {
 
 
 def _fetch_variants(gql, limit):
+    """The candidate variants, read 1,000 at a time, at most `limit` of them (None for all).
+
+    Candidates are missense SNVs with an adenosine in the patient's codon that are not
+    directly correctable and have no neighbor edits stored yet.
+    """
     rows, offset, page = [], 0, 1000
     while True:
         ps = page if limit is None else min(page, limit - len(rows))

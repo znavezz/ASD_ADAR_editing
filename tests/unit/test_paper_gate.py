@@ -6,6 +6,7 @@ and need no git history. docs/decisions/0015 states the rules in prose.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -36,8 +37,8 @@ def values_pr(**overrides: object) -> PullRequest:
         changed=("pipeline/helpers.py", COUNTS, ARTIFACTS, "docs/decisions/0099-corrected-count.md"),
         labels=frozenset({VALUES_LABEL}),
         rebuild_status="success",
-        counts_base={ALIAS: 891, "TotalVariants": 329279},
-        counts_head={ALIAS: 889, "TotalVariants": 329279},
+        counts_base={("Q", ALIAS): 891, ("Q", "TotalVariants"): 329279},
+        counts_head={("Q", ALIAS): 889, ("Q", "TotalVariants"): 329279},
         artifacts_base={"Output/TableS1_Fixable_variants.csv": "aaa"},
         artifacts_head={"Output/TableS1_Fixable_variants.csv": "bbb"},
         decisions_added={"docs/decisions/0099-corrected-count.md": ACCEPTED},
@@ -83,8 +84,8 @@ def test_a_fully_evidenced_value_change_passes() -> None:
     {"decisions_added": {"docs/decisions/0099-corrected-count.md": ACCEPTED.replace("889", "888")}},
     {"decisions_added": {"docs/decisions/0099-corrected-count.md": ACCEPTED.replace(ALIAS, "it")}},
     {"decisions_added": {"docs/decisions/0099-corrected-count.md": ACCEPTED.replace("TableS1_", "T_")}},
-    {"counts_head": {ALIAS: 889, "TotalVariants": 329278}},
-    {"counts_head": {"TotalVariants": 329279}},
+    {"counts_head": {("Q", ALIAS): 889, ("Q", "TotalVariants"): 329278}},
+    {"counts_head": {("Q", "TotalVariants"): 329279}},
 ])
 def test_a_value_change_missing_any_evidence_is_rejected(overrides: dict[str, object]) -> None:
     assert evaluate(values_pr(**overrides))
@@ -98,7 +99,7 @@ def test_values_cannot_ride_in_on_the_gate_label() -> None:
 def test_thousands_separators_do_not_matter() -> None:
     record = ACCEPTED.replace("891 to 889", "329,279 to 329_278").replace(ALIAS, "TotalVariants")
     pr = values_pr(
-        counts_base={"TotalVariants": 329279}, counts_head={"TotalVariants": 329278},
+        counts_base={("Q", "TotalVariants"): 329279}, counts_head={("Q", "TotalVariants"): 329278},
         decisions_added={"docs/decisions/0099-corrected-count.md": record},
     )
     assert evaluate(pr) == []
@@ -144,33 +145,107 @@ def test_path_classes_do_not_overlap_by_accident() -> None:
 
 def test_parsers_read_the_committed_files() -> None:
     counts = check_pr.parse_counts((REPO_ROOT / COUNTS).read_text())
-    assert counts["TotalVariants"] == 329_279
+    assert counts[("VariantsAnalysis", "TotalVariants")] == 329_279
     artifacts = check_pr.parse_artifacts((REPO_ROOT / ARTIFACTS).read_text())
     assert "Output/TableS1_Fixable_variants.csv" in artifacts
     assert all(len(sha) == 64 for sha in artifacts.values())
 
 
-@pytest.fixture()
-def repo(tmp_path: Path) -> Path:
+# The fifteen pinned values that share their alias with a later operation of counts.json. Read
+# by alias alone, each was overwritten by that later one, so a change to it was never seen.
+SHADOWED = [
+    ("GnomadAF_DirectRepair", "Absent", 1058), ("GnomadAF_DirectRepair", "AF_below_1e4", 1160),
+    ("GnomadAF_DirectRepair", "AF_1e4_to_1e3", 144), ("GnomadAF_DirectRepair", "AF_1e3_to_1e2", 42),
+    ("GnomadAF_DirectRepair", "AF_1e2_to_5e2", 15), ("GnomadAF_DirectRepair", "AF_5e2_plus", 2),
+    ("GnomadAF_DirectRepair", "Total", 2421),
+    ("GnomadAF_MissenseOptimization", "Absent", 93), ("GnomadAF_MissenseOptimization", "AF_below_1e4", 53),
+    ("GnomadAF_MissenseOptimization", "AF_1e4_to_1e3", 8), ("GnomadAF_MissenseOptimization", "AF_1e3_to_1e2", 4),
+    ("GnomadAF_MissenseOptimization", "AF_1e2_to_5e2", 0), ("GnomadAF_MissenseOptimization", "AF_5e2_plus", 0),
+    ("GnomadAF_MissenseOptimization", "Total", 158),
+    ("NonG2A_StopGained_0offTarget_Pass", "NonG2A_StopGained_Pass", 681),
+]
+
+
+def _committed_counts(change: tuple[str, str, int] | None = None) -> dict[tuple[str, str], int]:
+    """counts.json as the gate reads it, with one value replaced when `change` names it."""
+    data = json.loads((REPO_ROOT / COUNTS).read_text())
+    if change:
+        operation, alias, value = change
+        data["results"][operation]["counts"][alias] = value
+    return check_pr.parse_counts(json.dumps(data))
+
+
+def test_every_pinned_value_is_read_under_its_operation_and_its_alias() -> None:
+    counts = _committed_counts()
+    assert len(counts) == 48
+    for operation, alias, value in SHADOWED:
+        assert counts[(operation, alias)] == value
+    assert counts[("NonG2A_StopGained_Pass", "NonG2A_StopGained_Pass")] == 894
+
+
+@pytest.mark.parametrize("operation,alias,value", SHADOWED)
+def test_a_change_to_a_value_that_shares_its_alias_is_seen(operation: str, alias: str, value: int) -> None:
+    """The accepted record here names another count, so the rule has to fire for this one."""
+    pr = values_pr(changed=(COUNTS, "docs/decisions/0099-corrected-count.md"),
+                   counts_base=_committed_counts(), counts_head=_committed_counts((operation, alias, value + 1)),
+                   artifacts_base={}, artifacts_head={})
+    failures = evaluate(pr)
+    assert len(failures) == 1 and f"`{alias}` of `{operation}`" in failures[0], failures
+
+
+def test_a_shared_alias_has_to_be_named_with_its_operation() -> None:
+    """`Absent` is the alias of three operations: a record that says only "Absent is now 1,059" names none of them."""
+    def judged(record: str) -> list[str]:
+        return evaluate(values_pr(
+            changed=(COUNTS, "docs/decisions/0099-corrected-count.md"), artifacts_base={}, artifacts_head={},
+            counts_base=_committed_counts(), counts_head=_committed_counts(("GnomadAF_DirectRepair", "Absent", 1059)),
+            decisions_added={"docs/decisions/0099-corrected-count.md": record}))
+    record = ACCEPTED.replace(f"`{ALIAS}` moves from 891 to 889", "`Absent` moves from 1,058 to 1,059")
+    assert judged(record)
+    assert judged(record.replace("`Absent`", "`Absent` of `GnomadAF_DirectRepair`")) == []
+
+
+def _own_settings_only() -> dict[str, str]:
+    """An environment in which git reads the repository's own configuration and no other."""
+    return {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+
+def _base_repo(path: Path) -> Path:
     """A throwaway repository with one base commit, to exercise the git layer."""
     def git(*args: str) -> None:
-        subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(path), *args], check=True, capture_output=True, env=_own_settings_only())
+    path.mkdir(parents=True, exist_ok=True)
     git("init", "-q", "-b", "main")
     git("config", "user.email", "gate@example.invalid")
     git("config", "user.name", "gate test")
-    (tmp_path / "tests/golden/oracle").mkdir(parents=True)
-    (tmp_path / "pipeline").mkdir()
-    (tmp_path / COUNTS).write_text(json.dumps({"results": {"Q": {"counts": {ALIAS: 891}}}}))
-    (tmp_path / "pipeline/helpers.py").write_text("X = 1\n")
-    (tmp_path / "README.md").write_text("readme\n")
+    (path / "tests/golden/oracle").mkdir(parents=True)
+    (path / "pipeline").mkdir()
+    (path / COUNTS).write_text(json.dumps({"results": {"Q": {"counts": {ALIAS: 891}}}}))
+    (path / "pipeline/helpers.py").write_text("X = 1\n")
+    (path / "README.md").write_text("readme\n")
     git("add", "-A")
     git("commit", "-q", "-m", "base")
-    return tmp_path
+    return path
+
+
+@pytest.fixture()
+def repo(tmp_path: Path) -> Path:
+    return _base_repo(tmp_path)
+
+
+def test_the_git_tests_do_not_read_the_users_git_configuration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A user who signs every commit, with a key that is not on this machine, could not run them."""
+    settings = tmp_path / "gitconfig"
+    settings.write_text("[commit]\n\tgpgsign = true\n[user]\n\tsigningkey = 0000000000000000\n"
+                        "[gpg]\n\tprogram = /nonexistent/gpg\n")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(settings))
+    repo = _base_repo(tmp_path / "repo")
+    assert _commit(repo, "docs", {"README.md": "changed\n"})
 
 
 def _commit(repo: Path, branch: str, files: dict[str, str]) -> str:
     def git(*args: str) -> str:
-        return subprocess.run(["git", "-C", str(repo), *args], check=True,
+        return subprocess.run(["git", "-C", str(repo), *args], check=True, env=_own_settings_only(),
                               capture_output=True, text=True).stdout.strip()
     git("checkout", "-q", "-b", branch, "main")
     for path, text in files.items():
@@ -189,7 +264,7 @@ def test_git_layer_reads_a_value_change(repo: Path, monkeypatch: pytest.MonkeyPa
     monkeypatch.chdir(repo)
     pr = check_pr.load("main", head, frozenset({VALUES_LABEL}), "success")
     assert COUNTS in pr.changed
-    assert (pr.counts_base[ALIAS], pr.counts_head[ALIAS]) == (891, 889)
+    assert (pr.counts_base[("Q", ALIAS)], pr.counts_head[("Q", ALIAS)]) == (891, 889)
     assert list(pr.decisions_added) == ["docs/decisions/0099-corrected-count.md"]
     assert evaluate(pr) == []
     assert check_pr.main(["check", "--base", "main", "--head", head]) == 1

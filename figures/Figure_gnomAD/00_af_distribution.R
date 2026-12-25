@@ -22,8 +22,27 @@ suppressPackageStartupMessages({
 })
 source(asd_code("_theme.R"))   # theme_publication
 
-d <- read.csv(asd_work("Intermediate_tables", "gnomad_af_by_class.csv"),
-              stringsAsFactors = FALSE)
+# The counts are the oracle's: the three GnomadAF operations of queries/queries.txt, as
+# pinned in tests/golden/oracle/counts.json and checked against the database by
+# `scripts/verify_counts.py verify`. The figure used to read a table kept by hand in the work
+# tree, which no script wrote; reading the pinned counts needs no database and no such file.
+counts  <- jsonlite::fromJSON(file.path(ASD_ROOT, "tests", "golden", "oracle", "counts.json"))$results
+CLASSES <- c("Direct Repair"         = "GnomadAF_DirectRepair",
+             "Nonsense Rescue"       = "GnomadAF_NonsenseRescue",
+             "Missense Optimization" = "GnomadAF_MissenseOptimization")
+ALIASES <- c("Absent from gnomAD" = "Absent",
+             "< 0.0001"           = "AF_below_1e4",
+             "0.0001 - 0.001"     = "AF_1e4_to_1e3",
+             "0.001 - 0.01"       = "AF_1e3_to_1e2",
+             "0.01 - 0.05"        = "AF_1e2_to_5e2",
+             ">= 0.05"            = "AF_5e2_plus")
+d <- bind_rows(lapply(names(CLASSES), function(editing_class) {
+  found <- counts[[CLASSES[[editing_class]]]]$counts
+  n     <- as.integer(unlist(found[ALIASES]))
+  stopifnot(!anyNA(n), sum(n) == found$Total)   # the bands partition the class
+  data.frame(editing_class = editing_class, band = names(ALIASES), n = n,
+             total = as.integer(found$Total), stringsAsFactors = FALSE)
+}))
 
 # Collapse the two highest bands: >=1% is the threshold that carries meaning
 # (ACMG BS1), and separating 1-5% from >=5% produced slivers too small to read.
@@ -91,7 +110,9 @@ p <- ggplot(d, aes(x = pct, y = editing_class, fill = band)) +
     axis.title.x       = element_text(size = 10, colour = "grey25")
   )
 
-OUT <- asd_out_dir("Figures")
+# A supporting figure, not one of the manuscript's (docs/decisions/0008), so it is kept out of
+# Output/Figures/, which holds one file per manuscript figure.
+OUT <- asd_out_dir("Supporting_figures")
 ggsave(file.path(OUT, "Figure_gnomAD_AF_distribution.png"), p,
        width = 9.5, height = 4.2, dpi = 300, bg = "white")
 # cairo_pdf, as the rest of the suite uses: the default pdf device cannot

@@ -33,7 +33,17 @@ beside the database, under `DB_DIR`. `WORK_DIR` is required and has no default: 
 `reset_db.sh` read it from the environment file itself, refuse a missing or empty one before
 anything is created, truncated or removed, and ignore a value left exported in the shell. Each
 stack needs its own. The reset reads the other two directories it empties, `POSTGRES_DIR` and
-`DB_DIR`, the same way: they had the same hole.
+`DB_DIR`, the same way: they had the same hole. So does the runner, since 2026-12-24: it
+takes all three from the file and refuses before it creates anything (issue 58).
+
+The review before the next rebuild found the same hole for the stack itself (issue 63): with
+no line for the Hasura address, the container or the compose project, both scripts went on
+with whatever an earlier command had left exported, and a file that named the scratch container
+and no address would have sent a run's writes to the stack the shell named. Since 2026-12-24
+both demand, as lines of the file, every key that says which stack this is, where it is reached
+and where the run writes, and both refuse a `POSTGRES_DIR` that is not `DB_DIR/postgres`, the
+directory the compose file mounts. Not covered: an input path, or an option with a default in
+the code, can still come from the shell when the file has no line for it.
 
 **`OUTPUT_DIR`** is kept in the environment file as the deliverables directory, and the
 pipeline only creates it. What decides where a deliverable is written is `--out-dir` of
@@ -132,6 +142,20 @@ Run before step 4, the oracle fails on the snapshot: the one on disk is Septembe
 and 5 come before any replacement of the published database: the snapshot manifest's pinned
 checksum holds for the present one only (issue 57).
 
+## Carried out on 2026-12-24
+
+After the merge, in the order above, in the main checkout:
+
+- 22,708 files before the moves and 22,708 after: nothing was deleted. Forty moves, each
+  logged. `Output/` is left with the composed figures, the per-figure tables and Tables S1 to S3.
+- The figures were regenerated from an empty work tree that held only the two files of the
+  next section. The build pulled every panel anew, and its result equals the verified build of
+  the same commit: all 111 files present, every PNG and every CSV identical byte for byte, the
+  PDFs differing in their creation date only. The gnomAD figure, built by its own script, is
+  identical to September's.
+- The full oracle on the database host agrees, and each of the 16 pinned files hashes to its
+  pin.
+
 ## What stays in `Work/` although no pinned input regenerates it
 
 - `Intermediate_tables/gnomad_af_by_class.csv`, the only input of the gnomAD figure. No script
@@ -143,6 +167,13 @@ checksum holds for the present one only (issue 57).
   service answers today as it did.
 
 So `Work/` cannot be cleared wholesale. Both are open (issues 53 and 54).
+
+*Since closed (2026-12-24, decision 0024):* the gnomAD figure reads the oracle's pinned counts
+and the lollipop figures a tracked table of domains, so neither file is read any more and
+a figure build needs nothing that is in `Work/`. Two things stay true of the main checkout's
+`Work/` all the same: the oracle pins three files the figure build writes there, and the
+working files of the run that filled the published database are there, which no run writes
+again while that database stands (the README says what to do before emptying it).
 
 ## Cost
 
@@ -167,6 +198,10 @@ So `Work/` cannot be cleared wholesale. Both are open (issues 53 and 54).
   under `$ASD_SOURCE`, which has to be the recovered `source/` tree, now in the archive.
   A further one, `Figure_4/06_individual_lollipops.R`, now writes its single panels to the
   work tree.
+
+  *Since closed (2026-12-24, decision 0024):* the gnomAD figure is written to
+  `Output/Supporting_figures/`, and the treatability table runs and writes its note under the
+  work tree. The literature search is left as it was run (decision 0027).
 - The rebuild the gate asks for reads Tables S1 to S3 and the counts. It builds no figure, so
   it does not exercise the three pinned files under `Work/`: those rest on the figure builds
   above (decision 0015, "Not covered yet").

@@ -64,14 +64,25 @@ about the analysis.
 Output/
   Figures/Figure_1.{pdf,png,rds}   … Figure_4, Figure_S1
   Supp_Tables/                     per-figure supplementary tables
+  Supporting_figures/              the gnomAD figure, which is not in the manuscript
 Work/
   Figures_build/panels/            single panels
   Intermediate_tables/             the database snapshot, cached panel data, source-data CSVs
 ```
 
 The figure build writes one file per manuscript figure into `Output/Figures/`, and everything
-on the way to them under `Work/` (docs/decisions/0022). The gnomAD supporting figure, which
-is built by its own script, is written into `Output/Figures/` as well.
+on the way to them under `Work/` (docs/decisions/0022). Nothing under `Work/` is needed to
+start a build. The oracle pins three of the files a build writes there (the snapshot, its
+manifest and the missense table), so after emptying `Work/`, build before
+`scripts/verify_counts.py verify`.
+
+Two things the figures draw come from pinned files and not from the database:
+
+- **Protein domains** (Figure 4B, Figure S1): `Figure_4/uniprot_domains.tsv`, a tracked table
+  of UniProtKB features. No figure script asks a web service. To add a gene, run
+  `Figure_4/00_fetch_uniprot_domains.R` and look at the diff.
+- **The gnomAD supporting figure**: `Figure_gnomAD/00_af_distribution.R` reads the oracle's
+  pinned counts (`tests/golden/oracle/counts.json`), so it needs no database at all.
 
 ## Reproducibility
 

@@ -4,12 +4,13 @@ Unit tests for the pure neighbor_drill module (no DB / no network).
 Standard-library `unittest` - no third-party dependency needed. Also collected by pytest
 (see pytest.ini), so `pytest` from the repository root runs these alongside tests/.
 
-Run **from the repository root** - this file imports the `neighbor_drill` package, so the
-package's parent must be on sys.path:
+This file imports the `neighbor_drill` package, so the package's parent, `pipeline/`, must
+be on sys.path. pytest gets it from the root conftest.py; unittest gets it by running from
+`pipeline/`:
 
-    python -m unittest neighbor_drill.test_neighbor_drill -v
-    python -m unittest discover
-    python -m pytest neighbor_drill/test_neighbor_drill.py
+    python -m pytest pipeline/neighbor_drill/test_neighbor_drill.py    (from the repository root)
+    python -m unittest neighbor_drill.test_neighbor_drill -v           (from pipeline/)
+    python -m unittest discover                                        (from pipeline/)
 
 Running from inside neighbor_drill/ fails: that puts the package's own directory on
 sys.path rather than its parent, so `from neighbor_drill import ...` raises

@@ -39,15 +39,20 @@ set -- ${_args+"${_args[@]}"}
 # truncated the test database (docker exec uses the shell variable) while resolving
 # COMPOSE_PROJECT_NAME to the production project, so `docker compose down` would have
 # stopped the wrong stack.
-# The directories this script empties have to come from the env file itself. One left
-# exported by an earlier command would otherwise stand in for a missing line, and the reset
-# would remove another stack's files.
-unset WORK_DIR POSTGRES_DIR DB_DIR
+# What says which stack this is and where its files live has to come from the env file
+# itself. A value left exported by an earlier command would otherwise stand in for a missing
+# line, and the reset would empty another stack's tables or remove another stack's files.
+# The compose project and what the compose file reads belong to the list: this script runs
+# `docker compose down` and `up -d`.
+STACK_KEYS=(COMPOSE_PROJECT_NAME POSTGRES_DOCKER_CONTAINER POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD
+            POSTGRES_PORT HASURA_DOCKER_CONTAINER GRAPHQL_PORT HASURA_ADMIN_SECRET SERVER_HOST ASD_DB_HOST
+            WORK_DIR POSTGRES_DIR DB_DIR)
+unset "${STACK_KEYS[@]}"
 set -a
 source "$ENV_FILE"
 set +a
 
-echo "Target: ${POSTGRES_DOCKER_CONTAINER} / ${POSTGRES_DB} (${ENV_FILE})"
+echo "Target: ${POSTGRES_DOCKER_CONTAINER:-(not named)} / ${POSTGRES_DB:-(not named)} (${ENV_FILE})"
 echo "Compose project: $(docker compose config 2>/dev/null | awk '/^name:/{print $2; exit}')"
 
 # The published database is the one that produced the manuscript. A full reset deletes
@@ -56,11 +61,11 @@ echo "Compose project: $(docker compose config 2>/dev/null | awk '/^name:/{print
 # instance to protect; set it empty to disable the guard entirely.
 : "${ASD_PUBLISHED_CONTAINER:=asd_adar_postgres}"
 if [[ -n "${ASD_PUBLISHED_CONTAINER}" \
-   && "${POSTGRES_DOCKER_CONTAINER}" == "${ASD_PUBLISHED_CONTAINER}" \
+   && "${POSTGRES_DOCKER_CONTAINER:-}" == "${ASD_PUBLISHED_CONTAINER}" \
    && "${ASD_ALLOW_PUBLISHED_RESET:-}" != "yes" ]]; then
   echo "" >&2
   echo "Refusing: ${POSTGRES_DOCKER_CONTAINER} is the published database." >&2
-  echo "  A reset deletes ${POSTGRES_DIR}, which is the data behind the paper." >&2
+  echo "  A reset deletes ${POSTGRES_DIR:-its data directory}, which is the data behind the paper." >&2
   echo "" >&2
   echo "  To reset a scratch stack instead:  $0 --before 1 --env-file .env.test" >&2
   echo "  To proceed anyway:                 ASD_ALLOW_PUBLISHED_RESET=yes $0 $* --env-file ${ENV_FILE}" >&2
@@ -76,11 +81,23 @@ if [[ -n "${ASD_DB_HOST:-}" && "$(hostname -s)" != "${ASD_DB_HOST}" ]]; then
   exit 1
 fi
 
-# Checked here, before anything is stopped, truncated or removed. A missing one used to be
-# noticed only at its first `rm`, after the guide tables had been emptied.
-: "${WORK_DIR:?set WORK_DIR in ${ENV_FILE}, the directory the working files of this stack live in}"
-: "${POSTGRES_DIR:?set POSTGRES_DIR in ${ENV_FILE}, the data directory of this stack}"
-: "${DB_DIR:?set DB_DIR in ${ENV_FILE}, the directory the staging files of this stack live in}"
+# Checked here, before anything is stopped, truncated or removed. A missing directory used to
+# be noticed only at its first `rm`, after the guide tables had been emptied.
+missing=()
+for key in "${STACK_KEYS[@]}"; do [[ -n "${!key:-}" ]] || missing+=("$key"); done
+if (( ${#missing[@]} )); then
+  echo "Refusing: ${ENV_FILE} does not name ${missing[*]}." >&2
+  echo "  Each has to be a line of the environment file (see .env.example); a value exported in" >&2
+  echo "  the shell is not used." >&2
+  exit 1
+fi
+# The compose file mounts DB_DIR/postgres as the data directory and never reads POSTGRES_DIR,
+# which a deeper reset empties. So the two have to be the same directory.
+if [[ "$(realpath -m "${POSTGRES_DIR}")" != "$(realpath -m "${DB_DIR}")/postgres" ]]; then
+  echo "Refusing: POSTGRES_DIR in ${ENV_FILE} is not DB_DIR/postgres, the directory the compose" >&2
+  echo "  file mounts as the data directory. Write it as POSTGRES_DIR=\${DB_DIR}/postgres." >&2
+  exit 1
+fi
 
 # ── Argument parsing ──────────────────────────────────────────────────────────
 usage() {

@@ -1,10 +1,12 @@
-"""Phase 3 and the Improve pipeline annotate offline: neither asks a web service.
+"""No stage of the pipeline asks a web service.
 
 Phase 3 asked the Ensembl GRCh37 REST service for the read-through SIFT of every nonsense
 variant, and the Improve pipeline asked it about every bystander. The service's answers
 changed under the pipeline once already (docs/decisions/0009, 0014), so both now use the
-pinned VEP image and the local CADD file (docs/decisions/0021). These tests fail if a request
-to the service comes back.
+pinned VEP image and the local CADD file (docs/decisions/0021). Phase 2 kept one request
+that stored nothing: it asked the service about the missense variants without a SIFT score
+and logged the answer, and a run stopped when the service could not be reached. That one
+is gone too. These tests fail if a request to the service comes back.
 """
 import ast
 from pathlib import Path
@@ -12,6 +14,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PHASE3 = ROOT / "pipeline" / "phase3_guides.py"
 IMPROVE = ROOT / "pipeline" / "neighbor_drill" / "improve_guides_pipeline.py"
+#: Every module a pipeline run executes: the three stages and what they import from here.
+PIPELINE = sorted((ROOT / "pipeline").glob("*.py")) + sorted((ROOT / "pipeline" / "neighbor_drill").glob("*.py"))
 
 
 def _imports(path: Path) -> set[str]:
@@ -20,7 +24,7 @@ def _imports(path: Path) -> set[str]:
     return names | {node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
 
 
-#: Every way a module of this code base could reach a web service on its own.
+#: The HTTP client modules the scan looks for, each by its whole name.
 HTTP_CLIENTS = {"requests", "urllib", "urllib.request", "urllib3", "http", "http.client", "httpx", "aiohttp"}
 
 
@@ -33,6 +37,27 @@ def test_neither_pipeline_can_make_an_http_request_of_its_own() -> None:
 def test_neither_pipeline_reads_the_address_of_the_ensembl_service() -> None:
     for path in (PHASE3, IMPROVE):
         assert "VEP_SERVER" not in path.read_text(), f"{path.name} reads an Ensembl server address"
+
+
+def test_no_module_of_the_pipeline_but_helpers_imports_an_http_client() -> None:
+    """`helpers.py` holds the client of the local Hasura endpoint (`helpers.gql`). The scan reads
+    import statements and knows a client by its whole module name: it does not see a submodule
+    imported on its own (`requests.adapters`), nor a `curl` started as a subprocess, which is
+    how phase 2 posts Hasura's metadata to the local endpoint."""
+    assert len(PIPELINE) >= 12
+    offenders = {path.name: sorted(_imports(path) & HTTP_CLIENTS) for path in PIPELINE
+                 if path.name != "helpers.py" and _imports(path) & HTTP_CLIENTS}
+    assert not offenders, f"these modules import an HTTP client: {offenders}"
+
+
+def test_no_module_of_the_pipeline_names_an_ensembl_server() -> None:
+    offenders = [path.name for path in PIPELINE if "VEP_SERVER" in path.read_text()]
+    assert not offenders, f"these modules read an Ensembl server address: {offenders}"
+
+
+def test_the_environment_template_names_no_ensembl_server() -> None:
+    template = (ROOT / ".env.example").read_text()
+    assert "VEP_SERVER" not in template and "rest.ensembl.org" not in template
 
 
 def test_every_read_through_query_is_one_the_offline_annotator_can_place() -> None:

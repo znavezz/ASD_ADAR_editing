@@ -3,7 +3,7 @@ if (!nzchar(root)) stop("ASD_PAPER_ROOT is unset -- see figures/README.md")
 source(file.path(root, "figures", "_paths.R"))
 
 # =============================================================================
-# Ver-2 Figure 2 composite - vertical: A illustration on top, B scatter below.
+# Figure 3 composite - vertical: A illustration on top, B scatter below.
 #
 # A = Figure2A_illustration.png (Nonsense rescue vs Missense optimization diagram)
 # B = Ver-2 missense-optimization scatter (variant SIFT × post-edit SIFT), v7
@@ -27,6 +27,10 @@ cat(sprintf("illustration: %d × %d px, aspect %.3f\n",
             img_w_px, img_h_px, img_asp))
 img_grob <- rasterGrob(img, interpolate = TRUE)
 
+#' Panel A as a ggplot: the illustration centred, at its own aspect ratio, in
+#' a container of the given width and height, and tagged "A". Only the ratio
+#' of the two arguments is used: the image fills the side that limits it and
+#' is centred on the other.
 build_p_A <- function(W_container, H_container) {
   container_asp <- H_container / W_container
   if (img_asp > container_asp) {

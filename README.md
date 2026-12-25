@@ -37,9 +37,12 @@ Three directories hold what is generated or kept, and none is tracked
 | `Work/` | what a run writes on the way there: the pipeline's working files (`WORK_DIR` in the environment file) and the figures' snapshot, caches and single panels |
 | `Archive/` | what earlier runs left and nothing regenerates: the baseline of the first figures, the superseded tables |
 
-`Work/` is not all disposable: it also holds one file no script writes, the input of the
-gnomAD figure, and one written from a live service's answers, the UniProt cache behind
-Figure S1.
+`Work/` holds nothing by hand: a run or the figure build writes every file in it again. Two
+things to know before emptying it in the main checkout. The oracle pins three files the figure
+build writes there, so build the figures again before `verify_counts.py verify`, or pass
+`--skip-artifacts`. And the working files of the run that filled the published database are
+there (its VEP output and its logs, which `docs/provenance.md` cites): no run writes those
+again while that database stands, since a run into it is refused.
 
 ## Reproducing the published numbers
 
@@ -50,9 +53,10 @@ python scripts/verify_counts.py verify
 ```
 
 This re-runs every annotated count and fails loudly if any disagrees with the committed
-baseline: 18 values belonging to the numbers the manuscript reports, and 24 more that support
-them, across 15 operations. It never updates the baseline as a side effect; re-baselining is a separate,
-explicit command.
+baseline: 48 values across 18 operations. 25 belong to the twelve operations behind numbers the
+manuscript reports, 21 to the three allele-frequency distributions, and 2 to three operations
+that support them (one of which takes variables and records none). It never updates the
+baseline as a side effect; re-baselining is a separate, explicit command.
 
 The counts it checks are the paper's funnel and its three editing classes:
 
@@ -73,7 +77,7 @@ is rejected unless a full rebuild on the lab server reproduces the manuscript fr
 commit (`docs/decisions/0015`).
 
 ```bash
-make test                                    # the offline suite
+make test                                    # the offline suite, in the project's environment (see Environment)
 make gate                                    # what the gate would say about this branch
 make verify-rebuild NAME=x REF=my/branch PG_PORT=5451 HASURA_PORT=8801   # on the database host
 make verify-compare NAME=x                   # judge the finished run
@@ -109,6 +113,7 @@ one's release, checksum and source):
 
 | | size |
 |---|---|
+| CADD v1.7 GRCh37, whole-genome SNV scores (read with `tabix`) | **85 GB** |
 | Ensembl VEP cache, `113_GRCh37` | **43 GB** |
 | UCSC hg19 reference FASTA | 3.0 GB |
 | GTEx v10 (TPM matrix + annotations) | 2.2 GB |
@@ -118,11 +123,10 @@ one's release, checksum and source):
 | Ensembl GRCh37.87 GTF | 41 MB |
 | SFARI gene scores | 136 KB |
 
-**Software**: Docker (for PostgreSQL, Hasura and VEP), BLAT on `$PATH`, and the conda
-environment in `environment.yml`. No score comes from the network: CADD is read from the
-local file and every SIFT from the pinned VEP image (docs/decisions/0021). Network access is
-still required, by one check in phase 2 that asks the Ensembl REST service about variants
-without a SIFT score: it stores nothing, but the phase stops if the service cannot be reached.
+**Software**: Docker (for PostgreSQL, Hasura and VEP), BLAT at the path `BLAT_PATH` names,
+`tabix` on `$PATH`, and the conda environment in `environment.yml`. A run needs no network
+access once the data and the Docker images are in place: CADD is read from the local file and
+every SIFT from the pinned VEP image (docs/decisions/0021), and no stage asks a web service.
 
 **Disk for outputs**: about 4 GB, measured on a full run: the PostgreSQL data directory
 (2.3 GB), the two staging files phase 2 writes beside it (0.7 GB), `Work/` (0.8 GB, most of it
@@ -151,13 +155,14 @@ It is restartable, which matters: `--start_from db` and `--start_from guides` sk
 stages, and a run interrupted in phase 3 does not cost the phase 2 hours again.
 
 **Memory.** `BLAT_WORKERS` controls how many `blat` processes run at once in phase 3, and
-each loads the 3.0 GB genome into its own memory. The default of 64 needs ~190 GB and will be
-killed on a smaller or busier machine; lower it to suit what is free.
+each loads the genome into its own memory: about 5 GB per process, measured. There is no
+default; the environment file sets it (the template says 4). 48 workers need about 245 GB and
+will be killed on a smaller or busier machine, so set it to suit what is free.
 
 ## Where the database runs
 
 Both stacks, production and scratch, run on **one host only**, named by `ASD_DB_HOST` in the
-env files (currently `alu17`). The project storage is shared, so every machine sees the same
+env files. The project storage is shared, so every machine sees the same
 data directory, and Postgres cannot detect a second server on another machine. Bringing the
 stack up on two hosts runs two servers on one database; that happened for three weeks in
 November 2026 (`docs/decisions/0006`).
@@ -167,14 +172,14 @@ November 2026 (`docs/decisions/0006`).
   `127.0.0.1`, so the env files need no change.
 - **Writing** (`run_pipeline.py`, `reset_db.sh`) must run on `ASD_DB_HOST`, because both reach
   Postgres through `docker exec`. Elsewhere they refuse, and say how to run them there:
-  `ssh alu17 'cd <this checkout> && ...'` (the storage is shared, so the path is the same).
+  `ssh <database host> 'cd <this checkout> && ...'` (the storage is shared, so the path is the same).
 - **`docker compose up`** on any other host starts a Postgres container that refuses to open the
   data directory and exits, so a stray `up` cannot create a second server.
 
 ## Choosing which database a run writes to
 
 `scripts/run_pipeline.py` and `reset_db.sh` both write, and both take `--env-file`
-(default `.env`, or `$ASD_ENV_FILE`). The env file names the target database, so a
+(default `.env.test`, or `$ASD_ENV_FILE`). The env file names the target database, so a
 verification run can be pointed at a scratch stack without editing any source:
 
 Both default to `.env.test`, the scratch stack, because both destroy or overwrite
@@ -194,8 +199,23 @@ the VEP output; `--before 3` removes only guides and bystanders.
 ## Environment
 
 `environment.yml` declares the conda environment; `environment.lock.txt` records the exact
-versions of all 287 conda and 14 pip packages used for the published run. Database credentials
-are read from a local `.env` - see `.env.example`. No credential is committed.
+versions of all 287 conda and 14 pip packages used for the published run. To restore it in a
+fresh clone and run the offline suite, which needs no database and no network:
+
+```bash
+conda create -n adar_asd_project --override-channels -c conda-forge -c bioconda --file environment.lock.txt
+conda activate adar_asd_project
+grep '^# pip: ' environment.lock.txt | sed 's/^# pip: //' | xargs python -m pip install --no-deps
+make test
+```
+
+Without activating the environment, name its interpreter: `make test PYTHON=<environment>/bin/python`.
+`make lock` rewrites the lock file from the environment that interpreter runs in. The tests of
+the figure code run only where R is installed, and are skipped elsewhere. Restoring the
+environment was tried in a fresh clone on 2026-12-24: with conda 4.14, which solves slowly, it
+took about an hour; a current conda, or mamba, takes minutes, as the check on GitHub does.
+
+Database credentials are read from a local `.env` - see `.env.example`. No credential is committed.
 
 ## A note on transcript choice
 

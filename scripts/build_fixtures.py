@@ -146,6 +146,13 @@ def slice_vep(variant_ids: set[str]) -> tuple[list[str], list[str], set[str]]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Build the fixture (variants.vcf, vep_slice.txt, README.md) and write it, or with
+    `--check` compare it with the committed files instead. Returns 0.
+
+    Exits with a message when an input is missing, when a chosen variant is not in the VEP
+    output, when a committed file is missing or stale, or when the fixture written exceeds
+    MAX_BYTES.
+    """
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--check", action="store_true", help="Fail if the committed fixture is stale.")
     args = ap.parse_args(argv)
