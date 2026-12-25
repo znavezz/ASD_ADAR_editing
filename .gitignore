@@ -459,6 +459,10 @@ figures/**/*.pdf
 # The file the figure tree looks for first for the database secret (figures/_paths.R).
 .env.local
 
+# The manuscript itself, kept here beside the analysis and never committed: this
+# repository is public and the paper is unsubmitted. Drafts go in docs/manuscript/.
+docs/manuscript/
+
 # Internal notes: kept on disk, not part of the published repository. docs/provenance.md
 # and docs/decisions/ are reviewer-facing and ARE tracked.
 docs/manuscript_number_audit.md
