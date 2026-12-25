@@ -334,14 +334,15 @@ class Hasura:
 def connect(env_file: Path) -> Hasura:
     """The Hasura endpoint an env file names.
 
-    GRAPHQL_PORT, SERVER_HOST and HASURA_ADMIN_SECRET are taken from the process environment
-    first, then from the file; the port defaults to 8789 and the host to 127.0.0.1. Exits when
-    no admin secret is found.
+    GRAPHQL_PORT, SERVER_HOST and HASURA_ADMIN_SECRET are taken from the file. The process
+    environment supplies only what the file does not name: a value left exported by an earlier
+    command must not turn the check towards another stack than the one the file names. The
+    port defaults to 8789 and the host to 127.0.0.1. Exits when no admin secret is found.
     """
     env = load_env(env_file)
-    port = os.environ.get("GRAPHQL_PORT") or env.get("GRAPHQL_PORT", "8789")
-    host = os.environ.get("SERVER_HOST") or env.get("SERVER_HOST", "127.0.0.1")
-    secret = os.environ.get("HASURA_ADMIN_SECRET") or env.get("HASURA_ADMIN_SECRET", "")
+    port = env.get("GRAPHQL_PORT") or os.environ.get("GRAPHQL_PORT") or "8789"
+    host = env.get("SERVER_HOST") or os.environ.get("SERVER_HOST") or "127.0.0.1"
+    secret = env.get("HASURA_ADMIN_SECRET") or os.environ.get("HASURA_ADMIN_SECRET") or ""
     if not secret:
         raise SystemExit(f"No HASURA_ADMIN_SECRET found in {env_file} or the environment.")
     return Hasura(f"http://{host}:{port}/v1/graphql", secret)
@@ -480,6 +481,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Parsed {len(queries)} operations from {QUERIES_FILE.name}\n")
 
     hasura = connect(args.env_file)
+    print(f"Asking {hasura.url} ({args.env_file})\n")
     results, problems = run_all(hasura, queries)
 
     payload = {
