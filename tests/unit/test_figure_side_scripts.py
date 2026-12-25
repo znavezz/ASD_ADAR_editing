@@ -2,14 +2,16 @@
 
 `figures/run_all_figures.R` does not run these, so nothing exercised them when a run's working
 files left `Output/` (docs/decisions/0022): the gnomAD figure read a table no script wrote and
-put a supporting figure among the manuscript's, the treatability table asked its input for a
-category under a name the input does not use, and the literature search wrote into the tree
-that is now the archive.
+put a supporting figure among the manuscript's, and the treatability table asked its input for
+a category under a name the input does not use.
+
+The literature search is the one exception, and on purpose: it is kept as it was run
+(docs/decisions/0027), and the last test here holds its files to that.
 """
 import csv
+import hashlib
 import json
 import os
-import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -123,13 +125,21 @@ def test_the_bar_chart_reuses_its_cached_ids_only_when_told_to(tmp_path: Path, r
     assert json.loads(run.stdout.splitlines()[-1]) == {"requests": [requests], "used": used, "kept": used}
 
 
-def test_the_literature_search_writes_to_the_work_tree_not_to_the_archive() -> None:
-    """Its three scripts wrote under ASD_SOURCE, the recovered tree, which is read only."""
-    search = (FIGURES / "Lit_Search" / "04_mode_b_pubmed_search_ver2.py").read_text()
-    prompts = (FIGURES / "Lit_Search" / "05_mode_b_audit_generate_ver2.py").read_text()
-    runner = (FIGURES / "Lit_Search" / "06_mode_b_audit_runner_ver2.sh").read_text()
-    for text in (search, prompts, runner):
-        assert "ASD_PAPER_WORK" in text
-    assert "ASD_SOURCE" not in prompts.replace("# ASD_SOURCE", "") and "ASD_SOURCE" not in runner
-    written = [line for line in search.splitlines() if re.match(r"(OUT_DIR|RAW_DIR)\s*=", line)]
-    assert written and all("WORK /" in line for line in written), written
+#: The scripts and the description of the literature search, as they were when it was run.
+LITERATURE_SEARCH = {
+    "01_build_lit_queue_top20.R": "2b4a10519e1008e430c6720522f71b61ccfdbd0c0691e4c841e42b22253a8122",
+    "02_compare_ver1_coverage.R": "aa3e429af88fcaf3b92f55b15977f1bad845cc11638dbb74ead4158750fd52d6",
+    "03_extract_variants_from_mode_b.R": "a4838929ec9522e1a1754b0aa63d33e73753728daa326e6d905cc5ac113c9d38",
+    "04_mode_b_pubmed_search_ver2.py": "6528cfd0c0f0c53ee93bd7ddfaa1421fddd79013457764968f0aa8c5a08a6d5b",
+    "05_mode_b_audit_generate_ver2.py": "ef7a3bbbd987da2e3fc672fb54785ac0d75e65a3e04a0d1acf9f96460d3b708e",
+    "06_mode_b_audit_runner_ver2.sh": "7c0d1fbd90f630a43501c1a3a207e91c69dbe6de88781574d08647c07800d555",
+    "README.md": "d3e20f65261237f54d60d77c319485b96860f218e89a78d1968d58d495d08daa",
+}
+
+
+def test_the_literature_search_is_kept_as_it_was_run() -> None:
+    """It is the record of how the evidence behind Table 1 was produced, not code to run again
+    or to improve: a change to it, a comment or a path included, is the author's to make."""
+    folder = FIGURES / "Lit_Search"
+    now = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in folder.iterdir() if path.is_file()}
+    assert now == LITERATURE_SEARCH

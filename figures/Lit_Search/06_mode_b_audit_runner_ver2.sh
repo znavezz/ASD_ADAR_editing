@@ -7,12 +7,10 @@
 # =============================================================================
 set -uo pipefail
 
-# The work tree: the prompts of 05_mode_b_audit_generate_ver2.py are read from it, and the
-# audits and logs are written to it.
-WORK="${ASD_PAPER_WORK:?set ASD_PAPER_WORK to the work tree (see figures/README.md)}"
-PROMPTS_DIR="$WORK/Lit_Search/mode_b_ver2/prompts"
-OUT_DIR="$WORK/Lit_Search/mode_b_ver2/audits"
-LOG_DIR="$WORK/Lit_Search/mode_b_ver2/logs"
+VER2="${ASD_SOURCE}"
+PROMPTS_DIR="$VER2/Intermediate_tables/Lit_Search/mode_b_ver2/prompts"
+OUT_DIR="$VER2/Results_Plots_Tables/Lit_Search/mode_b_ver2/audits"
+LOG_DIR="$VER2/Intermediate_tables/Lit_Search/mode_b_ver2/logs"
 mkdir -p "$OUT_DIR" "$LOG_DIR"
 
 CONCURRENCY=5

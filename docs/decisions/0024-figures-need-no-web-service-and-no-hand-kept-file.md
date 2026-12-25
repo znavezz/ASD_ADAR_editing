@@ -32,10 +32,10 @@ some figure scripts did not fit the split between `Output/`, `Work/` and `Archiv
    are the ones `scripts/verify_counts.py verify` checks.
 3. **A supporting figure goes to `Output/Supporting_figures/`**, so that `Output/Figures/`
    holds one file per manuscript figure without exception.
-4. **Scripts outside the build write to the work tree**: the treatability table's note, the
-   R object beside the correctable-universe table, and everything the literature search
-   writes (`ASD_PAPER_WORK`; `ASD_SOURCE` is read only). The treatability table reads its
-   categories by the names the bar chart writes; it could not run before.
+4. **Scripts outside the build write to the work tree**: the treatability table's note and
+   the R object beside the correctable-universe table. The treatability table reads its
+   categories by the names the bar chart writes; it could not run before. The literature
+   search is the exception and is not touched (decision 0027).
 5. **The cached list of nonsense-rescue ids follows `REGEN`** like every other pull, and the
    driver quotes the paths it hands to `Rscript`.
 
@@ -65,10 +65,10 @@ some figure scripts did not fit the split between `Output/`, `Work/` and `Archiv
 
 ## Not done here
 
-- The literature search's three scripts were changed in where they write and could not be
-  run: they query PubMed and a language model. They parse, and a test holds the paths.
-- The patterns of `Lit_Search/03_extract_variants_from_mode_b.R` are left as they were
-  (issue 61): the committed evidence was produced with them.
+- The literature search (`figures/Lit_Search/`) is left exactly as it was run, by the author's
+  decision of 2026-12-25 (decision 0027). Its three later scripts therefore still write under
+  `ASD_SOURCE`, the recovered tree, which is now the read-only archive. An earlier state of
+  this change had moved those paths to the work tree; that was undone before it landed.
 
 ## Rejected
 

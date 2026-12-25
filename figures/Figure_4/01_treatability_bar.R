@@ -9,7 +9,9 @@ source(file.path(root, "figures", "_paths.R"))
 #   - Direct Repair      (every gene-sense G>A row of the snapshot, 2,650: the 2,421
 #                         missense, nonsense and splice variants the text counts, and with
 #                         them 228 synonymous and 1 start-lost; 9 of the 228 are in the
-#                         twenty genes drawn)
+#                         twenty genes drawn. The synonymous ones are counted on purpose:
+#                         a change that keeps the amino acid can still alter regulation at
+#                         the level of the sequence; docs/decisions/0026)
 #   - Nonsense Rescue    (894, with nmd_escaping=false)
 #   - SIFT Optimization  (158 non-G>A missense w/ neighbor-edit rescue)
 #   - Untreatable        (remainder)

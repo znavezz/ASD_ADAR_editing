@@ -6,7 +6,7 @@ source(file.path(root, "figures", "_paths.R"))
 # Build the ver-2 literature-search queue for TOP-20 SFARI-1 treatable variants.
 #
 # Universe (per the collaborators, 2026-07-08):
-#   1. Top-20 SFARI-1 genes only (same as the gene list of Figure 4)
+#   1. Top-20 SFARI-1 genes only (same as Fig 3 gene list)
 #   2. TREATABLE variants only: Direct Repair + Nonsense Rescue + SIFT-Opt
 #      (Untreatable excluded)
 #

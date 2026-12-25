@@ -4,11 +4,11 @@ Ver-2 Mode B - generate per-(gene, PMID) Sonnet audit prompts.
 
 Diffs from ver-1:
   - Reads the ver-2 candidate list (2,904 (gene, PMID) rows)
-  - Reads the ver-2 631-variant top-20 treatable queue (the CSV export
-    written by 01_build_lit_queue_top20.R)
-  - Caches PMC full-text at Lit_Search/text_cache/<pmid>.txt under the work tree
-    (ASD_PAPER_WORK), so a re-run doesn't re-fetch (fetch is the slow step, ~30-45 min)
-  - Writes prompts to Lit_Search/mode_b_ver2/prompts/ under the work tree
+  - Reads the ver-2 631-variant top-20 treatable queue (RDS via rpy2? No -
+    we use the CSV export written by 01_build_lit_queue_top20.R)
+  - Caches PMC full-text at Intermediate_tables/Lit_Search/text_cache/<pmid>.txt
+    so a re-run doesn't re-fetch (fetch is the slow step, ~30-45 min)
+  - Writes prompts to Intermediate_tables/Lit_Search/mode_b_ver2/prompts/
 """
 from __future__ import annotations
 import csv
@@ -27,16 +27,14 @@ NCBI_EMAIL = os.environ.get("NCBI_EMAIL", "")
 if not NCBI_EMAIL:
     raise SystemExit("set NCBI_EMAIL to a contact address before querying PubMed")
 
-# Everything here is read from and written to the work tree (ASD_PAPER_WORK; the figure tree's
-# default is Work/): the candidates of 04_mode_b_pubmed_search_ver2.py, the queue of
-# 01_build_lit_queue_top20.R, and this script's prompts, index and text cache.
-WORK = Path(os.environ["ASD_PAPER_WORK"])
+VER1 = Path(os.environ["ASD_SOURCE"]) / "ver1"
+VER2 = Path(os.environ["ASD_SOURCE"])
 
-CAND_CSV    = WORK / "Lit_Search/mode_b_ver2/ModeB_candidate_pmids_ver2.csv"
-QUEUE_CSV   = WORK / "Intermediate_tables/panels/queue_top20_treatable.csv"
-PROMPTS_DIR = WORK / "Lit_Search/mode_b_ver2/prompts"
-INDEX_CSV   = WORK / "Lit_Search/mode_b_ver2/audit_index.csv"
-TEXT_CACHE  = WORK / "Lit_Search/text_cache"
+CAND_CSV    = VER2 / "Results_Plots_Tables/Lit_Search/mode_b_ver2/ModeB_candidate_pmids_ver2.csv"
+QUEUE_CSV   = VER2 / "Intermediate_tables/Lit_Search/queue_top20_treatable.csv"
+PROMPTS_DIR = VER2 / "Intermediate_tables/Lit_Search/mode_b_ver2/prompts"
+INDEX_CSV   = VER2 / "Intermediate_tables/Lit_Search/mode_b_ver2/audit_index.csv"
+TEXT_CACHE  = VER2 / "Intermediate_tables/Lit_Search/text_cache"
 
 PROMPTS_DIR.mkdir(parents=True, exist_ok=True)
 INDEX_CSV.parent.mkdir(parents=True, exist_ok=True)
@@ -59,8 +57,6 @@ GENES = {"CHD8","ANK2","SCN2A","KMT2C","DSCAM","ASH1L","WDFY3","TSC2","ZNF292",
          "ARID1B","PTEN"}
 
 def to_one(name):
-    """One-letter code of an amino acid given by its full name (`*` for a stop). None when the
-    name is blank, `NA` or not in FULL_TO_ONE."""
     if not name or name == "NA":
         return None
     if name in FULL_TO_ONE:
@@ -130,8 +126,6 @@ ELINK  = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/elink.fcgi"
 EFETCH = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
 
 def pmid_to_pmcid(pmid):
-    """The PubMed Central id NCBI links to a PMID (the first one listed), or None when there
-    is none or the request fails."""
     params = {"dbfrom":"pubmed","db":"pmc","id":pmid,"retmode":"xml",
               "tool":"asd_mode_b_v2","email":NCBI_EMAIL}
     try:
@@ -146,8 +140,6 @@ def pmid_to_pmcid(pmid):
     return None
 
 def fetch_pmc(pmcid):
-    """The full text of a PubMed Central article: every piece of text in its XML, one per
-    line. None when the request fails."""
     params = {"db":"pmc","id":pmcid,"retmode":"xml","rettype":"full",
               "tool":"asd_mode_b_v2","email":NCBI_EMAIL}
     try:
@@ -159,8 +151,6 @@ def fetch_pmc(pmcid):
         return None
 
 def fetch_abstract(pmid):
-    """The title and abstract of a PubMed record as text, the title on a first line marked
-    `TITLE:`. None when the request fails."""
     params = {"db":"pubmed","id":pmid,"retmode":"xml","rettype":"abstract",
               "tool":"asd_mode_b_v2","email":NCBI_EMAIL}
     try:

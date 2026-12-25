@@ -200,8 +200,8 @@ again while that database stands (the README says what to do before emptying it)
   work tree.
 
   *Since closed (2026-12-24, decision 0024):* the gnomAD figure is written to
-  `Output/Supporting_figures/`, the treatability table runs and writes its note under the work
-  tree, and the literature search writes under `ASD_PAPER_WORK`.
+  `Output/Supporting_figures/`, and the treatability table runs and writes its note under the
+  work tree. The literature search is left as it was run (decision 0027).
 - The rebuild the gate asks for reads Tables S1 to S3 and the counts. It builds no figure, so
   it does not exercise the three pinned files under `Work/`: those rest on the figure builds
   above (decision 0015, "Not covered yet").

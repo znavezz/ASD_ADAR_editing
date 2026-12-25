@@ -11,9 +11,9 @@ Excludes PMIDs already covered by:
   - ver-1 triage corpus (per-variant .txt files)
   - ver-1 mode-B candidate list (ModeB_candidate_pmids.csv)
 
-Output (ver-2 only), under the work tree (ASD_PAPER_WORK):
-  Lit_Search/mode_b_ver2/ModeB_candidate_pmids_ver2.csv
-  Lit_Search/mode_b_ver2_raw_pmids_by_query.csv
+Output (ver-2 only):
+  Results_Plots_Tables/Lit_Search/mode_b_ver2/ModeB_candidate_pmids_ver2.csv
+  Intermediate_tables/Lit_Search/mode_b_ver2_raw_pmids_by_query.csv
 """
 from __future__ import annotations
 import csv
@@ -33,14 +33,12 @@ if not NCBI_EMAIL:
     raise SystemExit("set NCBI_EMAIL to a contact address before querying PubMed")
 
 VER1 = Path(os.environ["ASD_SOURCE"]) / "ver1"
-# ASD_SOURCE is the recovered tree of the earlier search (Archive/source): read only.
-# ASD_PAPER_WORK is the work tree, where this search writes (the figure tree's default is Work/).
-WORK = Path(os.environ["ASD_PAPER_WORK"])
+VER2 = Path(os.environ["ASD_SOURCE"])
 
 TRIAGE_DIR    = VER1 / "Results_Plots_Tables/Lit_Search/Correctable/by_variant"
 V1_CAND_CSV   = VER1 / "Results_Plots_Tables/Lit_Search/Correctable/ModeB_candidate_pmids.csv"
-OUT_DIR       = WORK / "Lit_Search/mode_b_ver2"
-RAW_DIR       = WORK / "Lit_Search"
+OUT_DIR       = VER2 / "Results_Plots_Tables/Lit_Search/mode_b_ver2"
+RAW_DIR       = VER2 / "Intermediate_tables/Lit_Search"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 RAW_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -100,11 +98,6 @@ print(f"Existing PMID pool (triage + ver-1 mode B): {len(existing_pmids)}")
 ESEARCH = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
 
 def esearch(query, retmax=RETMAX):
-    """The PMIDs PubMed returns for a query, at most `retmax` of them.
-
-    A request that fails is reported on the console and gives an empty list, so one bad query
-    does not stop the run.
-    """
     params = {"db":"pubmed","term":query,"retmax":str(retmax),"retmode":"xml",
               "tool":"asd_mode_b_ver2","email":NCBI_EMAIL}
     url = f"{ESEARCH}?{urllib.parse.urlencode(params)}"
