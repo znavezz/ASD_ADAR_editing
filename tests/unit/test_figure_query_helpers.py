@@ -1,8 +1,9 @@
 """The helpers the figure scripts carry do what the scripts rely on.
 
-Each script and notebook that asks the database has its own copy of `gql_read`. Every copy
+Six scripts and notebooks that ask the database carry their own copy of `gql_read`. Each copy
 must refuse anything that is not a read before it sends it, and must wait out a gateway
-error: one copy had no read check and one did not retry a 502, 503 or 504. The flat missense
+error: one copy had no read check and one did not retry a 502, 503 or 504. (Two scripts post
+their one fixed query directly and have no copy.) The flat missense
 table took its SIFT column by matching the word "sift" against the field that holds SIFT's
 verdict, so the column was empty on every row.
 
@@ -17,7 +18,19 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 FIGURES = ROOT / "figures"
-needs_r = pytest.mark.skipif(shutil.which("Rscript") is None, reason="needs R to run a figure helper")
+
+
+def _r_has(*packages: str) -> bool:
+    """R is here and has these packages."""
+    rscript = shutil.which("Rscript")
+    if rscript is None:
+        return False
+    ask = "quit(status = !all(vapply(commandArgs(TRUE), requireNamespace, logical(1), quietly = TRUE)))"
+    return subprocess.run([rscript, "-e", ask, *packages], capture_output=True, timeout=120).returncode == 0
+
+
+needs_r = pytest.mark.skipif(not _r_has("jsonlite", "httr", "knitr"),
+                             reason="needs R with jsonlite, httr and knitr to run a figure helper")
 
 GQL_READ_COPIES = (
     "Figure_3/00_test_queries.R",
@@ -68,7 +81,7 @@ refused <- vapply(writes, function(w) {
 }, logical(1))
 
 calls <- 0L
-statuses <- c(503L, 502L, 200L)
+statuses <- c(502L, 503L, 504L, 200L)
 answer <- tryCatch(gql_read("query { result: variants(limit: 1) { id } }"), error = function(e) conditionMessage(e))
 cat(toJSON(list(refused = unname(refused), answered = !is.character(answer), calls = calls), auto_unbox = TRUE))
 """
@@ -80,7 +93,21 @@ best <- data.frame(id = 7L)
 best$neighbor_edit_scores <- list(scores)
 unscored <- data.frame(id = 8L)
 unscored$neighbor_edit_scores <- list(scores[0, ])
-cat(toJSON(list(first = extract_neighbor_score(best),
+# Every use of the helper in its own script, direct or through vapply, with the names of the
+# arguments it is given there. A name the helper does not have stops the build at that line.
+uses <- list()
+walk <- function(e) {
+  if (is.call(e)) {
+    direct  <- identical(e[[1]], as.name("extract_neighbor_score"))
+    applied <- identical(e[[1]], as.name("vapply")) && length(e) >= 3 && identical(e[[3]], as.name("extract_neighbor_score"))
+    if (direct || applied) uses[[length(uses) + 1]] <<- as.character(setdiff(names(e), c("", "X", "FUN", "FUN.VALUE", "USE.NAMES")))
+    for (i in seq_along(e)) if (is.call(e[[i]])) walk(e[[i]])   # an empty argument, as in x[, 1], is no call
+  }
+}
+for (e in parse(args[1], keep.source = FALSE)) if (!(is.call(e) && identical(e[[1]], as.name("<-")) && identical(e[[2]], as.name("extract_neighbor_score")))) walk(e)
+unknown <- setdiff(unlist(uses), names(formals(extract_neighbor_score)))
+cat(toJSON(list(uses = length(uses), by_name = sum(lengths(uses) > 0), unknown = as.list(unknown),
+                first = extract_neighbor_score(best),
                 sift = extract_neighbor_score(best, source_re = "sift"),
                 other = is.na(extract_neighbor_score(best, source_re = "polyphen")),
                 unscored = is.na(extract_neighbor_score(unscored, source_re = "sift")),
@@ -114,13 +141,16 @@ def test_the_query_helper_refuses_a_write_before_sending_it(source: str, tmp_pat
 @needs_r
 @pytest.mark.parametrize("source", GQL_READ_COPIES)
 def test_the_query_helper_waits_out_a_gateway_error(source: str, tmp_path: Path) -> None:
-    """A 503 and a 502 carry a page, not an answer: the third reply is the one to read."""
+    """A 502, a 503 and a 504 carry a page, not an answer: the fourth reply is the one to read."""
     result = _r(ASK, tmp_path, source, "gql_read")
-    assert result["answered"] and result["calls"] == 3
+    assert result["answered"] and result["calls"] == 4
 
 
 @needs_r
 def test_the_sift_score_of_the_best_edit_is_found_by_the_name_of_the_predictor(tmp_path: Path) -> None:
     """`source` names the predictor; `label` holds its verdict and never says "sift"."""
     result = _r(SCORE, tmp_path, "Figure_3/00_test_queries.R", "pick_best_edit_row,extract_neighbor_score")
-    assert result == {"first": 31, "sift": 0.01, "other": True, "unscored": True, "none": True}
+    assert {key: result[key] for key in ("first", "sift", "other", "unscored", "none")} == {
+        "first": 31, "sift": 0.01, "other": True, "unscored": True, "none": True}
+    assert result["uses"] == 2 and result["by_name"] == 1, "the scan no longer finds where the script uses the helper"
+    assert result["unknown"] == [], "the script passes the helper an argument it does not have"

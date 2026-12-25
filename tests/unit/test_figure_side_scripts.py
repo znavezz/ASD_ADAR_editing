@@ -44,13 +44,18 @@ def test_the_gnomad_figure_is_built_from_the_pinned_counts_alone(tmp_path: Path)
         "Supporting_figures/Figure_gnomAD_AF_distribution_data.csv"], "it is a supporting figure, not a manuscript one"
     pinned = json.loads((ROOT / "tests" / "golden" / "oracle" / "counts.json").read_text())["results"]
     with (tmp_path / "out" / "Supporting_figures" / "Figure_gnomAD_AF_distribution_data.csv").open() as handle:
-        written = {(row["editing_class"], row["band"]): (int(row["n"]), int(row["total"])) for row in csv.DictReader(handle)}
+        rows = list(csv.DictReader(handle))
+    written = {(row["editing_class"], row["band"]): (int(row["n"]), int(row["total"])) for row in rows}
     for editing_class, operation in (("Direct Repair", "GnomadAF_DirectRepair"), ("Nonsense Rescue", "GnomadAF_NonsenseRescue"),
                                      ("Missense Optimization", "GnomadAF_MissenseOptimization")):
         counts = pinned[operation]["counts"]
         assert written[(editing_class, "Absent from gnomAD")] == (counts["Absent"], counts["Total"])
         assert written[(editing_class, "AF < 0.0001")] == (counts["AF_below_1e4"], counts["Total"])
         assert sum(n for (cls, _), (n, _) in written.items() if cls == editing_class) == counts["Total"]
+        # the five bands as the file lists them, rarest first; the last holds the two highest of the oracle
+        assert [int(row["n"]) for row in rows if row["editing_class"] == editing_class] == [
+            counts["Absent"], counts["AF_below_1e4"], counts["AF_1e4_to_1e3"], counts["AF_1e3_to_1e2"],
+            counts["AF_1e2_to_5e2"] + counts["AF_5e2_plus"]], "a band holds another band's count"
     assert len(written) == 15
 
 
@@ -70,6 +75,52 @@ def test_the_treatability_table_reads_the_categories_by_the_names_the_bar_chart_
     assert "Intermediate_tables/panels/Top20_treatability_breakdown.csv" in written
     assert "Notes/Top20_treatability_breakdown.md" in written
     assert _files(tmp_path / "archive") == [] and _files(tmp_path / "out") == []
+
+
+#: Lifts from the bar chart's script the line that reads REGEN and the block that pulls or
+#: reuses the nonsense-rescue ids, and runs them with the database replaced: it answers three
+#: ids and counts the requests. The cache, when there is one, holds a single other id.
+REUSE = r"""
+args <- commandArgs(trailingOnly = TRUE)
+suppressPackageStartupMessages(library(jsonlite))
+script <- parse(args[1], keep.source = FALSE)
+reads_regen <- Filter(function(e) is.call(e) && identical(e[[1]], as.name("<-")) && identical(e[[2]], as.name("REGEN")), script)
+pulls <- Filter(function(e) is.call(e) && identical(e[[1]], as.name("if")) && "nonsense_ids_rds" %in% all.names(e[[2]]), script)
+stopifnot(length(reads_regen) == 1, length(pulls) == 1)
+requests <- 0L
+POST <- function(...) { requests <<- requests + 1L; list() }
+content <- function(...) '{"data": {"variants": [{"id": 3}, {"id": 1}, {"id": 2}]}}'
+add_headers <- content_type_json <- timeout <- function(...) NULL
+asd_hasura_secret <- function() "stand-in"
+asd_hasura_url <- function() "http://stand-in.invalid"
+nonsense_ids_rds <- args[2]
+if (args[3] == "cached") saveRDS(99L, nonsense_ids_rds)
+eval(reads_regen[[1]])
+eval(pulls[[1]])
+cat("\n", toJSON(list(requests = requests, used = ids_nonsense, kept = readRDS(nonsense_ids_rds))), "\n", sep = "")
+"""
+
+
+@needs_r
+@pytest.mark.parametrize("regen, cache, requests, used", [
+    (None, "cached", 1, [3, 1, 2]),      # the default: pulled again, over the cache
+    ("1", "cached", 1, [3, 1, 2]),
+    ("0", "cached", 0, [99]),            # told to reuse, and there is something to reuse
+    ("0", "none", 1, [3, 1, 2]),         # told to reuse, and there is nothing
+])
+def test_the_bar_chart_reuses_its_cached_ids_only_when_told_to(tmp_path: Path, regen: str | None, cache: str,
+                                                              requests: int, used: list[int]) -> None:
+    """The ids were reused whenever the file existed, so a regeneration over a populated work
+    tree drew the bars from the ids of an earlier run."""
+    program = tmp_path / "reuse.R"
+    program.write_text(REUSE)
+    env = {k: v for k, v in os.environ.items() if k != "REGEN"}
+    if regen is not None:
+        env["REGEN"] = regen
+    run = subprocess.run([shutil.which("Rscript"), str(program), str(FIGURES / "Figure_4" / "01_treatability_bar.R"),
+                          str(tmp_path / "ids.rds"), cache], capture_output=True, text=True, env=env, timeout=120, cwd=tmp_path)
+    assert run.returncode == 0, run.stderr
+    assert json.loads(run.stdout.splitlines()[-1]) == {"requests": [requests], "used": used, "kept": used}
 
 
 def test_the_literature_search_writes_to_the_work_tree_not_to_the_archive() -> None:

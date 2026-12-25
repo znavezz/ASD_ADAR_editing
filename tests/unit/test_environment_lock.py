@@ -91,4 +91,5 @@ def test_the_command_the_environment_files_name_exists() -> None:
         assert "make lock" in (ROOT / name).read_text(), f"{name} no longer names the command"
     dry = subprocess.run(["make", "-n", "lock", "PYTHON=the-interpreter"], capture_output=True, text=True, cwd=ROOT)
     assert dry.returncode == 0, dry.stderr
-    assert dry.stdout.strip() == "the-interpreter scripts/lock_environment.py"
+    # under `make test` the inner make also prints the directory it enters and leaves
+    assert "the-interpreter scripts/lock_environment.py" in dry.stdout.splitlines()
