@@ -37,7 +37,12 @@ Three directories hold what is generated or kept, and none is tracked
 | `Work/` | what a run writes on the way there: the pipeline's working files (`WORK_DIR` in the environment file) and the figures' snapshot, caches and single panels |
 | `Archive/` | what earlier runs left and nothing regenerates: the baseline of the first figures, the superseded tables |
 
-`Work/` is disposable: every file in it is written again by a run or by the figure build.
+`Work/` holds nothing by hand: a run or the figure build writes every file in it again. Two
+things to know before emptying it in the main checkout. The oracle pins three files the figure
+build writes there, so build the figures again before `verify_counts.py verify`, or pass
+`--skip-artifacts`. And the working files of the run that filled the published database are
+there (its VEP output and its logs, which `docs/provenance.md` cites): no run writes those
+again while that database stands, since a run into it is refused.
 
 ## Reproducing the published numbers
 
@@ -206,7 +211,9 @@ make test
 
 Without activating the environment, name its interpreter: `make test PYTHON=<environment>/bin/python`.
 `make lock` rewrites the lock file from the environment that interpreter runs in. The tests of
-the figure code run only where R is installed, and are skipped elsewhere.
+the figure code run only where R is installed, and are skipped elsewhere. Restoring the
+environment was tried in a fresh clone on 2026-12-24: with conda 4.14, which solves slowly, it
+took about an hour; a current conda, or mamba, takes minutes, as the check on GitHub does.
 
 Database credentials are read from a local `.env` - see `.env.example`. No credential is committed.
 

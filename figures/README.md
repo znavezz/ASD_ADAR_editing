@@ -72,7 +72,9 @@ Work/
 
 The figure build writes one file per manuscript figure into `Output/Figures/`, and everything
 on the way to them under `Work/` (docs/decisions/0022). Nothing under `Work/` is needed to
-start a build: it can be emptied at any time.
+start a build. The oracle pins three of the files a build writes there (the snapshot, its
+manifest and the missense table), so after emptying `Work/`, build before
+`scripts/verify_counts.py verify`.
 
 Two things the figures draw come from pinned files and not from the database:
 

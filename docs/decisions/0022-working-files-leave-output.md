@@ -170,7 +170,10 @@ So `Work/` cannot be cleared wholesale. Both are open (issues 53 and 54).
 
 *Since closed (2026-12-24, decision 0024):* the gnomAD figure reads the oracle's pinned counts
 and the lollipop figures a tracked table of domains, so neither file is read any more and
-`Work/` can be emptied at any time.
+a figure build needs nothing that is in `Work/`. Two things stay true of the main checkout's
+`Work/` all the same: the oracle pins three files the figure build writes there, and the
+working files of the run that filled the published database are there, which no run writes
+again while that database stands (the README says what to do before emptying it).
 
 ## Cost
 
