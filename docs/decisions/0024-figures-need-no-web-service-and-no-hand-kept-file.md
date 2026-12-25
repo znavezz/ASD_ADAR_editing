@@ -25,7 +25,7 @@ some figure scripts did not fit the split between `Output/`, `Work/` and `Archiv
    reviewed human UniProtKB entry per gene, with its accession and entry version, 377 features
    for the twenty genes of Figure S1. The three lollipop scripts read it through one helper
    and stop when a gene is not in it. `Figure_4/00_fetch_uniprot_domains.R` writes the table
-   and is the only script of the figure tree that asks a web service; the build does not run
+   and is the only R script of the figure tree that asks a web service; the build does not run
    it. Figure S1 stops unless every gene has its panel.
 2. **The gnomAD figure reads the oracle's pinned counts** (`tests/golden/oracle/counts.json`,
    the three `GnomadAF` operations). It needs no database and no input file, and its numbers
@@ -53,8 +53,10 @@ some figure scripts did not fit the split between `Output/`, `Work/` and `Archiv
 
 ## Cost
 
-- Twenty saved per-gene plot objects differ byte for byte from earlier builds, because the
-  domain rows now come from a table and not from the service's parsed answer. The panels drawn
+- Twenty-two saved plot objects differ byte for byte from earlier builds: the twenty per-gene
+  panels of Figure S1, the panel object of Figure 4B and `Output/Figures/Figure_S1.rds`. The
+  domain rows now come from a table and not from the service's parsed answer, and R stores
+  their attributes in another order. The data in the objects is the same, and the panels drawn
   from them are identical.
 - A gene outside the twenty needs a row in the table before a lollipop can be drawn for it.
 - On disk, once this lands: the three gnomAD files move from `Output/Figures/` to

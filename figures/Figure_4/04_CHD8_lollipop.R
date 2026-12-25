@@ -77,7 +77,7 @@ print(table(df$consequence_simple, df$treat_class))
 # --- Protein length and domains, from the pinned table ----------------------
 up <- uniprot_domains(GENE)[[GENE]]
 cat("\nCHD8 protein length:", up$p_length, "AA\n")
-cat("CHD8 domains fetched:", nrow(up$domain_df), "\n")
+cat("CHD8 domains read from the pinned table:", nrow(up$domain_df), "\n")
 
 domains <- up$domain_df %>%
   mutate(clean_name = trimws(gsub(" [0-9]+$", "", domain_name)),

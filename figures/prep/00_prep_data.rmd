@@ -373,10 +373,14 @@ write.csv(df_cds, csv_path, row.names = FALSE)
 saveRDS(df_raw, raw_rds_path, compress = "gzip")       # full nested GraphQL blob
 
 # Content first, then the run context. The split is deliberate: everything above
-# `pulled_at` is a fact about the snapshot and is identical between two honest
-# pulls; everything below records the circumstances of one run and is not.
-# `scripts/verify_counts.py` checksums the content half only, so a re-run does not
-# look like a regression while the facts still cannot drift unnoticed.
+# `pulled_at` except `raw_rds_bytes` is a fact about the snapshot and is identical
+# between two honest pulls; `pulled_at` and `hasura_url` record the circumstances
+# of one run and are not. `raw_rds_bytes` is the size of the compressed raw answer:
+# it follows the order of the lists inside a row, which differs between two
+# rebuilds of the database while the rows stay the same (docs/decisions/0023).
+# `scripts/verify_counts.py` leaves it and the run context out of the checksum, so
+# a re-run does not look like a regression while the facts still cannot drift
+# unnoticed.
 #
 # Files are recorded by name only -- the paths used to be absolute, which
 # wrote one machine's directory layout into a file a reader may well see.

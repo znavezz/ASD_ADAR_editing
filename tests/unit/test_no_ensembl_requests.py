@@ -24,7 +24,7 @@ def _imports(path: Path) -> set[str]:
     return names | {node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
 
 
-#: Every way a module of this code base could reach a web service on its own.
+#: The HTTP client modules the scan looks for, each by its whole name.
 HTTP_CLIENTS = {"requests", "urllib", "urllib.request", "urllib3", "http", "http.client", "httpx", "aiohttp"}
 
 
@@ -39,9 +39,11 @@ def test_neither_pipeline_reads_the_address_of_the_ensembl_service() -> None:
         assert "VEP_SERVER" not in path.read_text(), f"{path.name} reads an Ensembl server address"
 
 
-def test_no_module_of_the_pipeline_can_make_an_http_request_of_its_own() -> None:
-    """Hasura is reached through `docker exec` and the local endpoint in `helpers.gql`, which
-    is the one place allowed to hold a client."""
+def test_no_module_of_the_pipeline_but_helpers_imports_an_http_client() -> None:
+    """`helpers.py` holds the client of the local Hasura endpoint (`helpers.gql`). The scan reads
+    import statements and knows a client by its whole module name: it does not see a submodule
+    imported on its own (`requests.adapters`), nor a `curl` started as a subprocess, which is
+    how phase 2 posts Hasura's metadata to the local endpoint."""
     assert len(PIPELINE) >= 12
     offenders = {path.name: sorted(_imports(path) & HTTP_CLIENTS) for path in PIPELINE
                  if path.name != "helpers.py" and _imports(path) & HTTP_CLIENTS}

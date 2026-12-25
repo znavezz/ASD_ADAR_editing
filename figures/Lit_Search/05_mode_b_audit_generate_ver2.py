@@ -6,9 +6,9 @@ Diffs from ver-1:
   - Reads the ver-2 candidate list (2,904 (gene, PMID) rows)
   - Reads the ver-2 631-variant top-20 treatable queue (the CSV export
     written by 01_build_lit_queue_top20.R)
-  - Caches PMC full-text at Intermediate_tables/Lit_Search/text_cache/<pmid>.txt
-    so a re-run doesn't re-fetch (fetch is the slow step, ~30-45 min)
-  - Writes prompts to Intermediate_tables/Lit_Search/mode_b_ver2/prompts/
+  - Caches PMC full-text at Lit_Search/text_cache/<pmid>.txt under the work tree
+    (ASD_PAPER_WORK), so a re-run doesn't re-fetch (fetch is the slow step, ~30-45 min)
+  - Writes prompts to Lit_Search/mode_b_ver2/prompts/ under the work tree
 """
 from __future__ import annotations
 import csv

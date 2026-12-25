@@ -51,6 +51,39 @@ def test_the_help_gives_the_size_of_the_rescue_set_after_its_last_filter() -> No
     assert "1092" not in HELP and "894" in HELP
 
 
+def _list(name: str) -> list[str]:
+    """A list the script defines at its top level, read from its source."""
+    for node in ast.parse(SOURCE).body:
+        if isinstance(node, ast.Assign) and any(getattr(target, "id", None) == name for target in node.targets):
+            return ast.literal_eval(node.value)
+    raise AssertionError(f"the script no longer defines {name}")
+
+
+def test_the_help_names_the_columns_of_the_rescue_set_and_no_other() -> None:
+    """It promised `rescue_resulting_codon` and `rescue_resulting_aa`, which no table carries."""
+    assert set(re.findall(r"\brescue_\w+", HELP)) == set(_list("RESCUE_EXTRA_COLUMNS"))
+
+
+def test_the_help_gives_a_base_only_to_columns_the_script_writes() -> None:
+    """It gave `cds_position (1-based)` as a column; the script writes none of that name."""
+    written = {column for column in _list("VARIANT_BASE_COLUMNS") + _list("BYSTANDER_TUPLE_HEADER")
+               if column.endswith("(1-based)")}
+    named = set(re.findall(r"\w+ \(1-based\)", HELP))
+    assert named and named <= written, f"the help names {sorted(named - written)}, which the script does not write"
+
+
+def test_the_help_names_the_fields_that_put_bystanders_in_transcript_order() -> None:
+    """It named the bystander's id, which is fetched and never read."""
+    order = [node for node in ast.parse(SOURCE).body
+             if isinstance(node, ast.FunctionDef) and node.name == "_bystander_order"]
+    assert order, "the script no longer defines _bystander_order"
+    read = {call.args[0].value for call in ast.walk(order[0])
+            if isinstance(call, ast.Call) and ast.unparse(call.func) == "b.get"}
+    assert len(read) == 2, "the scan no longer finds the fields _bystander_order reads"
+    said = next(part for part in HELP[:HELP.index("Usage:")].split(";") if "transcript order" in part)
+    assert all(field in said for field in read) and not re.search(r"\bid\b", said), said
+
+
 def test_the_help_prints_in_a_clone_with_no_environment_file(tmp_path: Path) -> None:
     run = _in_a_clone_with_no_environment_file(tmp_path, "--help")
     assert run.returncode == 0, run.stderr

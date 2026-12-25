@@ -7,9 +7,9 @@ source(file.path(root, "figures", "_paths.R"))
 # and domains that the lollipop figures draw (Figure 4B, Figure S1).
 #
 #   Rscript figures/Figure_4/00_fetch_uniprot_domains.R            # refresh the genes in the table
-#   Rscript figures/Figure_4/00_fetch_uniprot_domains.R GENE ...   # these genes, in this order
+#   Rscript figures/Figure_4/00_fetch_uniprot_domains.R GENE ...   # and add these genes after them
 #
-# Needs network access, and is the only script of the figure tree that asks a web
+# Needs network access, and is the only R script of the figure tree that asks a web
 # service. The figure build does not run it: it reads the table. Run it by hand
 # when a gene has to be added, and look at the diff before committing: the table
 # is what the figures show.
@@ -25,11 +25,13 @@ suppressPackageStartupMessages({ library(httr); library(jsonlite); library(dplyr
 
 TABLE <- asd_code("Figure_4", "uniprot_domains.tsv")
 
-genes <- commandArgs(trailingOnly = TRUE)
-if (!length(genes)) {
-  if (!file.exists(TABLE)) stop("No table yet: name the genes on the command line.", call. = FALSE)
-  genes <- unique(read.delim(TABLE, comment.char = "#", quote = "", stringsAsFactors = FALSE)$gene)
-}
+# The genes already in the table come first, in its order, so that naming a gene adds it and
+# leaves the others in place.
+pinned <- if (file.exists(TABLE)) {
+  read.delim(TABLE, comment.char = "#", quote = "", stringsAsFactors = FALSE)$gene
+} else character()
+genes <- unique(c(pinned, commandArgs(trailingOnly = TRUE)))
+if (!length(genes)) stop("No table yet: name the genes on the command line.", call. = FALSE)
 
 #' One gene's reviewed human entry as rows of the table. Stops unless exactly one entry answers.
 fetch_gene <- function(gene) {

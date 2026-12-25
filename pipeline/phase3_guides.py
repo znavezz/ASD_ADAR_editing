@@ -20,8 +20,8 @@ Everything downstream of annotation that concerns the edit itself:
     genomic record, because offline VEP takes no HGVS input (docs/decisions/0021).
   * **Alternative-codon edits**, delegated to `neighbor_drill/`.
 
-Run through `scripts/run_pipeline.py`. Needs BLAT on PATH, the genome FASTA, and Docker for
-the pinned VEP image. It asks no web service.
+Run through `scripts/run_pipeline.py`. Needs BLAT at the path `BLAT_PATH` names, the genome
+FASTA, and Docker for the pinned VEP image. It asks no web service.
 """
 
 # --- imports this stage needs -------------------------------------------------

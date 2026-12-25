@@ -21,7 +21,8 @@
 
 if (!nzchar(Sys.getenv("ASD_PAPER_ROOT"))) {
   a    <- commandArgs(trailingOnly = FALSE)
-  self <- sub("^--file=", "", a[grep("^--file=", a)])
+  # Rscript writes each space of the script's path as "~+~" in what commandArgs() returns.
+  self <- gsub("~+~", " ", sub("^--file=", "", a[grep("^--file=", a)]), fixed = TRUE)
   if (!length(self)) {
     stop("ASD_PAPER_ROOT is unset and this script's path is unknown ",
          "(sourced rather than run with Rscript). Set it explicitly.",

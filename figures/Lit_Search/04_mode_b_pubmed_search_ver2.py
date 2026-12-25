@@ -11,9 +11,9 @@ Excludes PMIDs already covered by:
   - ver-1 triage corpus (per-variant .txt files)
   - ver-1 mode-B candidate list (ModeB_candidate_pmids.csv)
 
-Output (ver-2 only):
-  Results_Plots_Tables/Lit_Search/mode_b_ver2/ModeB_candidate_pmids_ver2.csv
-  Intermediate_tables/Lit_Search/mode_b_ver2_raw_pmids_by_query.csv
+Output (ver-2 only), under the work tree (ASD_PAPER_WORK):
+  Lit_Search/mode_b_ver2/ModeB_candidate_pmids_ver2.csv
+  Lit_Search/mode_b_ver2_raw_pmids_by_query.csv
 """
 from __future__ import annotations
 import csv

@@ -65,7 +65,7 @@ treat_shapes <- c(
 #' class, taken in this order: Direct Repair (G>A), Nonsense Rescue, SIFT
 #' Optimization, else Untreatable. The protein's domains are a track below
 #' zero. The panel carries its own legend and a subtitle with the protein
-#' length. Returns NULL when the cache entry is missing or has no length, or
+#' length. Returns NULL when the gene's entry is missing or has no length, or
 #' when the gene has no such variant.
 build_lollipop <- function(gene_name, up_entry) {
   if (is.null(up_entry)) return(NULL)

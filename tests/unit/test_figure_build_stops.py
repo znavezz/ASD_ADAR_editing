@@ -61,8 +61,13 @@ def _r_can_knit() -> bool:
 needs_r = pytest.mark.skipif(not _r_can_knit(), reason="needs R with knitr and rmarkdown to run the figure driver")
 
 
-def _build(tmp_path: Path, failing: int | None = None, how: str = "error") -> tuple[subprocess.CompletedProcess, list[str]]:
-    """Run the driver on a tree of stand-ins. Returns the run and the lines the stand-ins logged."""
+def _build(tmp_path: Path, failing: int | None = None, how: str = "error",
+           root_in_the_environment: bool = True) -> tuple[subprocess.CompletedProcess, list[str]]:
+    """Run the driver on a tree of stand-ins. Returns the run and the lines the stand-ins logged.
+
+    The tree's root is given in ASD_PAPER_ROOT, or else a copy of the driver is run from inside
+    the tree, where it has to find the root from its own location.
+    """
     # A space in the checkout's path: every R step used to fail on it, its path unquoted.
     root = tmp_path / "check out"
     figures = root / "figures"
@@ -79,9 +84,13 @@ def _build(tmp_path: Path, failing: int | None = None, how: str = "error") -> tu
             path.write_text(LOG.format(line=rel) + "\n" + failure + "\n")
     (tmp_path / "work").mkdir()
     env = {k: v for k, v in os.environ.items() if not k.startswith("ASD_")}
-    env.update(ASD_PAPER_ROOT=str(root), ASD_PAPER_OUT=str(tmp_path / "out"),
-               ASD_PAPER_WORK=str(tmp_path / "work"))
-    run = subprocess.run([shutil.which("Rscript"), str(DRIVER)], capture_output=True, text=True,
+    env.update(ASD_PAPER_OUT=str(tmp_path / "out"), ASD_PAPER_WORK=str(tmp_path / "work"))
+    driver = DRIVER
+    if root_in_the_environment:
+        env.update(ASD_PAPER_ROOT=str(root))
+    else:
+        driver = Path(shutil.copy(DRIVER, figures / DRIVER.name))
+    run = subprocess.run([shutil.which("Rscript"), str(driver)], capture_output=True, text=True,
                          env=env, timeout=600, cwd=tmp_path)
     log = tmp_path / "work" / "ran.log"
     return run, log.read_text().splitlines() if log.exists() else []
@@ -115,6 +124,17 @@ def test_no_notebook_switches_the_stop_off() -> None:
 def test_a_build_in_which_nothing_fails_runs_every_step_and_says_done(tmp_path: Path) -> None:
     run, logged = _build(tmp_path)
     assert run.returncode == 0, run.stderr
+    assert _steps_run(logged) == [rel for _, rel in STEPS]
+    assert "Done." in run.stderr
+
+
+@needs_r
+def test_the_driver_finds_its_own_root_in_a_checkout_whose_path_holds_a_space(tmp_path: Path) -> None:
+    """Rscript hands the script's path to `commandArgs()` with each space written as `~+~`. The
+    driver took that text for its path, so with ASD_PAPER_ROOT unset it stopped before the first step."""
+    run, logged = _build(tmp_path, root_in_the_environment=False)
+    assert run.returncode == 0, run.stderr
+    assert f"ASD_PAPER_ROOT : {(tmp_path / 'check out').resolve()}\n" in run.stderr
     assert _steps_run(logged) == [rel for _, rel in STEPS]
     assert "Done." in run.stderr
 

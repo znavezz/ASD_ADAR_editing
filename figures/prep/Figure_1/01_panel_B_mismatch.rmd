@@ -1,5 +1,5 @@
 ---
-title: "Figure 2C - Mismatch Type Distribution"
+title: "Figure 2C - G>A consequence bar, and the mismatch distribution it is cut from"
 date: "`r Sys.Date()`"
 output:
   html_document:
@@ -8,7 +8,7 @@ output:
     code_folding: show
     theme: flatly
 params:
-  regenerate:        false                                                      # FALSE: reload cached ggplot, just re-save PDF
+  regenerate:        false                                                      # FALSE: reload the cached plot data and redraw
   panel_id:          "Figure_1B_mismatch"
   cache_db:         ""
   intermediate_dir: ""
@@ -133,9 +133,9 @@ print(totals)
 
 # Build the panel
 
-If a cached ggplot RDS exists and `regenerate=FALSE`, we reload it
-(useful when downstream composers re-run the figure) - *unless* you've
-edited the helpers, in which case rebuild from `plot_data`.
+The panel is always rebuilt from `plot_data`, also when a saved plot object
+exists, so that an edit to the helpers reaches it. The saved object is for
+the script that composes the figure.
 
 ```{r build_panel, fig.width=params$width, fig.height=params$height}
 have_ggplot <- file.exists(ggplot_rds)
@@ -183,7 +183,7 @@ save_panel(p, panel_id,
            height = params$height)
 ```
 
-# G>A-only version: single bar with in-segment count labels
+# G>A-only version: single bar with every count above it
 
 Requested by the collaborators: a focused version of Panel B that drops the other 11
 mismatches and shows only the G>A column.  Every count is written **above

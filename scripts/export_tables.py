@@ -7,8 +7,8 @@ Three variant SETS are supported (select with --set; default all):
                 StopGained/Missense/Splice consequence.
   * rescue    - Table S2. The 894 nonsense SNVs that are NOT directly G>A/C>T-correctable
                 and do not escape NMD: same SFARI/protein-coding filters, consequence
-                StopGained only. Rescue rows carry extra columns: rescue_sift and the
-                resulting codon/aa (see below).
+                StopGained only. Rescue rows carry one extra column, rescue_sift
+                (see below).
   * improve   - Table S3. Deleterious missense SNVs (SIFT < 0.05), not directly
                 correctable, whose best neighbor edit improves them. Improve rows carry
                 the columns of that edit (IMPROVE_EXTRA_COLUMNS).
@@ -34,13 +34,12 @@ The files, under --out-dir:
 
 All three formats share the same variant column order. Positions are 1-based
 (verified against hg19); position columns carry the base, e.g. `pos (1-based)`,
-`cds_position (1-based)`.
+`genomic_position (1-based)`.
 
 Rescue resulting codon: the pipeline rescues a premature stop by ADAR read-through
 to Trp - `_build_rescue_sift_query` in pipeline/phase3_guides.py always targets TGG, and
-`rescue_sift` is the VEP SIFT of (original AA -> Trp). The resulting codon is NOT
-stored in the DB but is constant by construction, so it is emitted here as
-rescue_resulting_codon=TGG / rescue_resulting_aa=Trp (reproducible, no DB change).
+`rescue_sift` is the VEP SIFT of (original AA -> Trp). The resulting codon is constant
+by construction (TGG, Trp) and is not written to the table.
 
 Bystander tuple field order (merged + wide):
     consequence; genomic_position (1-based); sift_score; sift_prediction;
@@ -49,8 +48,8 @@ Bystander tuple field order (merged + wide):
 
 Query notes: SIFT + CADD_phred are fetched by name and split into columns; results
 page via limit/offset; variants_guides is restricted to the `pre_mRNA` guide
-(off-targets, rescue_sift and bystanders all come from it); bystander id +
-genomic_position are fetched to put a variant's bystanders in transcript order.
+(off-targets, rescue_sift and bystanders all come from it); bystander
+genomic_position and cds_position put a variant's bystanders in transcript order.
 
 Usage:
     python scripts/export_tables.py [--set all|treatable|rescue|improve]
@@ -91,11 +90,6 @@ def load_environment() -> None:
     load_dotenv(env_path, override=True)
 
 
-# Rescue read-through target (see phase3_guides._build_rescue_sift_query, target "TGG").
-RESCUE_RESULTING_CODON = "TGG"
-RESCUE_RESULTING_AA = "Trp"
-
-
 def gql(query, variables):
     """Minimal Hasura client mirroring helpers.gql (admin secret + retries)."""
     url = str(os.environ["HASURA_URL"])
@@ -115,7 +109,7 @@ def gql(query, variables):
     raise RuntimeError("Hasura request failed after retries")
 
 
-# ── Variant set WHERE clauses (only difference between the two sets) ──
+# ── Variant set WHERE clauses (only difference between the three sets) ──
 WHERE_TREATABLE = """
       class: {_eq: "SNV"}
       _or: [

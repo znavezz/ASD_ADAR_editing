@@ -118,10 +118,10 @@ one's release, checksum and source):
 | Ensembl GRCh37.87 GTF | 41 MB |
 | SFARI gene scores | 136 KB |
 
-**Software**: Docker (for PostgreSQL, Hasura and VEP), BLAT and `tabix` on `$PATH`, and the
-conda environment in `environment.yml`. A run needs no network access once the data and the
-Docker images are in place: CADD is read from the local file and every SIFT from the pinned
-VEP image (docs/decisions/0021), and no stage asks a web service.
+**Software**: Docker (for PostgreSQL, Hasura and VEP), BLAT at the path `BLAT_PATH` names,
+`tabix` on `$PATH`, and the conda environment in `environment.yml`. A run needs no network
+access once the data and the Docker images are in place: CADD is read from the local file and
+every SIFT from the pinned VEP image (docs/decisions/0021), and no stage asks a web service.
 
 **Disk for outputs**: about 4 GB, measured on a full run: the PostgreSQL data directory
 (2.3 GB), the two staging files phase 2 writes beside it (0.7 GB), `Work/` (0.8 GB, most of it
