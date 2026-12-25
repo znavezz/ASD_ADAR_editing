@@ -32,27 +32,37 @@ from verify_counts import parse_queries  # noqa: E402
 QUERIES_FILE = REPO_ROOT / "queries" / "queries.txt"
 COUNTS_FILE = REPO_ROOT / "tests" / "golden" / "oracle" / "counts.json"
 
-# The headline numbers, as the manuscript states them. Keyed by the alias the
-# query returns, so a renamed alias fails here rather than silently stopping
-# being checked. Sources are marked [PUBLISHED] in queries.txt.
+# The numbers the manuscript states, each under the operation and the alias that return it.
+# An alias alone does not name a value (`NonG2A_StopGained_Pass` is 894 in one operation and
+# 681 in another), and a renamed alias fails here rather than silently stopping being checked.
+# Sources are marked [PUBLISHED] in queries.txt.
 PUBLISHED = {
-    "TotalVariants": 329_279,
-    "SNVsVariants": 281_812,
-    "ProteinCodingVariants": 190_709,
-    "SFARIVariants": 34_292,
-    "CDSVariants": 9_962,
-    "G2AVariants": 2_650,
-    "TreatableVariants": 2_421,
-    "NonG2A_StopGained": 1_092,
-    "TreatableSubjects": 3_166,
-    "TreatableVariants_NoDeleteriousBystander": 889,
-    "NonG2A_StopGained_Pass_Subjects": 1_417,
-    "NonG2A_Missense": 4_879,
-    "NonG2A_Missense_Editable": 1_963,
-    "NonG2A_Missense_Improve": 158,
-    "NonG2A_Missense_Improve_Simple": 360,
-    "NonG2A_Missense_Improve_Subjects": 201,
-    "DistinctSubjects_AnyEditingClass": 4_644,
+    ("VariantsAnalysis", "TotalVariants"): 329_279,
+    ("VariantsAnalysis", "SNVsVariants"): 281_812,
+    ("VariantsAnalysis", "ProteinCodingVariants"): 190_709,
+    ("VariantsAnalysis", "SFARIVariants"): 34_292,
+    ("VariantsAnalysis", "CDSVariants"): 9_962,
+    ("VariantsAnalysis", "G2AVariants"): 2_650,
+    ("VariantsAnalysis", "TreatableVariants"): 2_421,
+    ("VariantsAnalysis", "NonG2A_StopGained"): 1_092,
+    ("TreatableSubjects", "TreatableSubjects"): 3_166,
+    ("TreatableVariants_NoDeleteriousBystander", "TreatableVariants_NoDeleteriousBystander"): 889,
+    ("TreatableVariants_NoOffTarget", "TreatableVariants_NoOffTarget"): 1_923,
+    ("NonG2A_StopGained_Pass", "NonG2A_StopGained_Pass"): 894,
+    ("NonG2A_StopGained_0offTarget_Pass", "NonG2A_StopGained_Pass"): 681,
+    ("NonG2A_StopGained_Pass_NoDeleteriousBystander", "NonG2A_StopGained_Pass_NoDeleteriousBystander"): 403,
+    ("NonG2A_StopGained_Pass_Subjects", "NonG2A_StopGained_Pass_Subjects"): 1_417,
+    ("ImproveAnalysis", "NonG2A_Missense"): 4_879,
+    ("ImproveAnalysis", "NonG2A_Missense_Editable"): 1_963,
+    ("ImproveAnalysis", "NonG2A_Missense_Improve"): 158,
+    ("ImproveAnalysis", "NonG2A_Missense_Improve_Simple"): 360,
+    ("ImproveSubjects", "NonG2A_Missense_Improve_Subjects"): 201,
+    ("DistinctSubjects_AnyEditingClass", "DistinctSubjects_AnyEditingClass"): 4_644,
+    ("ClinVar_Pathogenic_SFARI1", "Pathogenic_SFARI1"): 606,
+    ("ClinVar_Pathogenic_SFARI1", "Pathogenic_SFARI1_G2A"): 138,
+    ("CHD8_Breakdown", "CHD8_Variants"): 156,
+    ("CHD8_Breakdown", "CHD8_G2A"): 35,
+    ("CHD8_Breakdown", "CHD8_NonG2A_StopGained"): 40,
 }
 
 
@@ -94,7 +104,8 @@ def test_annotations_and_baseline_agree(queries, baseline):
 
 def test_every_published_number_is_still_pinned(baseline):
     """Deleting an annotation must fail here, not pass quietly."""
-    captured = {k: v for r in baseline.values() for k, v in r.get("counts", {}).items()}
+    captured = {(operation, alias): value for operation, r in baseline.items()
+                for alias, value in r.get("counts", {}).items()}
     missing = sorted(set(PUBLISHED) - set(captured))
     assert not missing, f"published counts no longer captured by the oracle: {missing}"
     wrong = {
