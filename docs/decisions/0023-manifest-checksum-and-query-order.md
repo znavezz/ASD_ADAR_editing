@@ -1,9 +1,9 @@
 # Decision 0023: the manifest's checksum leaves out the size of the raw answer, and every figure query names an order
 
-**Date:** 2026-12-24 · **Status:** proposed, awaiting the author's review · **Decided by:** -
+**Date:** 2026-12-24 · **Status:** accepted by the author on 2026-12-27 · **Decided by:** the author
 
 The author agreed on 2026-12-24 that the checksum should be fixed (issue 57). This record
-states how, and what it changes in the frozen record; it is theirs to accept.
+states how, and what it changes in the frozen record. The author accepted it on 2026-12-27.
 
 ## Why
 

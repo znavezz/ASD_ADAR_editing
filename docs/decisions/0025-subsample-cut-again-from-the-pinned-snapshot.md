@@ -1,8 +1,8 @@
 # Decision 0025: the committed subsample is cut again from the pinned snapshot
 
-**Date:** 2026-12-24 · **Status:** proposed, awaiting the author's review · **Decided by:** -
+**Date:** 2026-12-24 · **Status:** accepted by the author on 2026-12-27 · **Decided by:** the author
 
-This changes a file of the frozen record, so it is the author's to accept.
+This changes a file of the frozen record. The author accepted it on 2026-12-27.
 
 ## Why
 
