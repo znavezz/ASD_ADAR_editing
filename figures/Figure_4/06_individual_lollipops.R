@@ -7,7 +7,7 @@ source(file.path(root, "figures", "_paths.R"))
 # Same visual style as the Figure 4B lollipop - full-size fonts,
 # 14 × 6 in canvas, one PDF + PNG + RDS per gene.
 #
-# Reads the protein domains from the pinned table, like 05_supp_all_lollipops.R.
+# Reads the protein domains through uniprot_domains(), like 05_supp_all_lollipops.R.
 # =============================================================================
 
 suppressPackageStartupMessages({

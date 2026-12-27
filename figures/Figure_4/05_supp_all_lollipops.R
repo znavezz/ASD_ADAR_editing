@@ -54,7 +54,7 @@ top_genes_tbl <- readRDS(asd_panel("top_genes.rds",
 top_genes     <- top_genes_tbl$gene_symbol
 cat("Genes to plot:", length(top_genes), "\n")
 
-# --- Protein length and domains, from the pinned table ----------------------
+# --- Protein length and domains: the pinned table, or UniProt for a gene outside it ---
 up_cache <- uniprot_domains(top_genes)
 
 # --- Aesthetic scales ------------------------------------------------------

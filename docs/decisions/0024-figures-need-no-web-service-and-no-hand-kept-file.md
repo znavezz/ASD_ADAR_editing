@@ -1,6 +1,6 @@
-# Decision 0024: the figures need no web service and no file kept by hand
+# Decision 0024: the published figures need no web service and no file kept by hand
 
-**Date:** 2026-12-24 · **Status:** proposed, awaiting the author's review · **Decided by:** -
+**Date:** 2026-12-24 · **Status:** accepted by the author on 2026-12-27, with one change (point 1) · **Decided by:** the author
 
 The author asked on 2026-12-24 for issues 53, 54, 55 and 59 to be fixed. This record says how.
 
@@ -21,12 +21,21 @@ some figure scripts did not fit the split between `Output/`, `Work/` and `Archiv
 
 ## Decision
 
-1. **Protein domains are a tracked table**, `figures/Figure_4/uniprot_domains.tsv`: one
-   reviewed human UniProtKB entry per gene, with its accession and entry version, 377 features
-   for the twenty genes of Figure S1. The three lollipop scripts read it through one helper
-   and stop when a gene is not in it. `Figure_4/00_fetch_uniprot_domains.R` writes the table
-   and is the only R script of the figure tree that asks a web service; the build does not run
-   it. Figure S1 stops unless every gene has its panel.
+1. **Protein domains of the published genes are a tracked table**,
+   `figures/Figure_4/uniprot_domains.tsv`: one reviewed human UniProtKB entry per gene, with
+   its accession and entry version, 377 features for the twenty genes of Figure S1. The three
+   lollipop scripts read it through one helper, and no request is made for a gene it holds.
+   **A gene the table does not hold is fetched from UniProt during the build**, one request
+   for each, and the build names the gene, the entry and its version, and the command that
+   pins it. The build stops only when the service has no single reviewed human entry for such
+   a gene. `Figure_4/00_fetch_uniprot_domains.R` writes the table with the same request; the
+   build does not run it. Figure S1 stops unless every gene has its panel.
+
+   The second half is the author's change of 2026-12-27. As proposed, the build stopped for a
+   gene outside the table. The genes drawn are taken from the data (the twenty SFARI genes
+   with the most variants), so a later change to the pipeline can change the list, and a
+   build that then failed was judged worse than one that asks the service for the new gene
+   and says so.
 2. **The gnomAD figure reads the oracle's pinned counts** (`tests/golden/oracle/counts.json`,
    the three `GnomadAF` operations). It needs no database and no input file, and its numbers
    are the ones `scripts/verify_counts.py verify` checks.
@@ -45,6 +54,10 @@ some figure scripts did not fit the split between `Output/`, `Work/` and `Archiv
   every feature's name and position, in order), and UniProt answered the same on 2026-12-24.
 - A full build with the table: every PNG and every CSV identical byte for byte to the build
   before it, no request to a web service, and no cache file written.
+- On 2026-12-27, with the helper that fetches: the twenty genes are served with no request; a
+  gene outside the table is fetched with one (against a stand-in service in the tests, and
+  MECP2 against UniProt itself); a gene UniProt does not know stops the build; and a refresh
+  of the table from UniProt wrote it byte for byte as it is committed.
 - The gnomAD figure built from the pinned counts, with an empty work tree and no database: its
   PNG and its data file are identical to the published ones.
 - The treatability table script runs to the end on stand-in plot data, and the driver's tests
@@ -58,7 +71,10 @@ some figure scripts did not fit the split between `Output/`, `Work/` and `Archiv
   domain rows now come from a table and not from the service's parsed answer, and R stores
   their attributes in another order. The data in the objects is the same, and the panels drawn
   from them are identical.
-- A gene outside the twenty needs a row in the table before a lollipop can be drawn for it.
+- A lollipop of a gene outside the table shows what UniProt answered on the day of the
+  build, so two builds of such a figure can differ until the gene is pinned. The build's
+  message names these genes. Such a build needs network access; the figures of the
+  manuscript do not, because every gene they draw is in the table.
 - On disk, once this lands: the three gnomAD files move from `Output/Figures/` to
   `Output/Supporting_figures/`, and `Work/Intermediate_tables/gnomad_af_by_class.csv` and the
   UniProt cache are no longer read (they go to `Archive/`, nothing is deleted).
@@ -72,6 +88,10 @@ some figure scripts did not fit the split between `Output/`, `Work/` and `Archiv
 
 ## Rejected
 
+- **Stopping the build for a gene the table does not hold.** Proposed first and changed by
+  the author: see point 1.
+- **Asking the service for every gene on every build**, as the scripts did. The published
+  figures would again depend on what the service answers on the day.
 - **A checksum in `Resources/manifest.tsv` for a downloaded UniProt file.** The inputs under
   `Resources/` are large and untracked; this table is 383 lines, and tracking it pins it more
   simply than a checksum does.

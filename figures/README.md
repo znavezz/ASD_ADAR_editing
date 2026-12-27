@@ -79,8 +79,11 @@ manifest and the missense table), so after emptying `Work/`, build before
 Two things the figures draw come from pinned files and not from the database:
 
 - **Protein domains** (Figure 4B, Figure S1): `Figure_4/uniprot_domains.tsv`, a tracked table
-  of UniProtKB features. No figure script asks a web service. To add a gene, run
-  `Figure_4/00_fetch_uniprot_domains.R` and look at the diff.
+  of UniProtKB features that holds every gene of the published figures, so they are built
+  with no request to a web service. The genes drawn come from the data: if the list changes,
+  the build fetches a gene the table does not hold from UniProt, names it in its output, and
+  gives the command that pins it (`Figure_4/00_fetch_uniprot_domains.R GENE`; look at the
+  diff). That is the only request a figure script makes (docs/decisions/0024).
 - **The gnomAD supporting figure**: `Figure_gnomAD/00_af_distribution.R` reads the oracle's
   pinned counts (`tests/golden/oracle/counts.json`), so it needs no database at all.
 

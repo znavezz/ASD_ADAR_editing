@@ -9,19 +9,20 @@ source(file.path(root, "figures", "_paths.R"))
 #   Rscript figures/Figure_4/00_fetch_uniprot_domains.R            # refresh the genes in the table
 #   Rscript figures/Figure_4/00_fetch_uniprot_domains.R GENE ...   # and add these genes after them
 #
-# Needs network access, and is the only R script of the figure tree that asks a web
-# service. The figure build does not run it: it reads the table. Run it by hand
-# when a gene has to be added, and look at the diff before committing: the table
-# is what the figures show.
+# Needs network access. The figure build does not run it: it reads the table, and
+# asks the service itself only for a gene the table does not hold, naming that gene
+# and this command. Run it by hand to pin such a gene, and look at the diff before
+# committing: the table is what the figures show.
 #
 # For each gene it takes the one reviewed human UniProtKB entry found by exact
 # gene name and keeps its features of type Domain, Region, Zinc finger, Motif and
-# Repeat. A feature is named by its description, or by its type when it has none,
-# without the word "domain". The accession and the entry version are written so
-# that a row can be traced to the record it came from.
+# Repeat (uniprot_fetch() in _uniprot.R, the request the build makes too). The
+# accession and the entry version are written so that a row can be traced to the
+# record it came from.
 # =============================================================================
 
-suppressPackageStartupMessages({ library(httr); library(jsonlite); library(dplyr) })
+suppressPackageStartupMessages({ library(httr); library(jsonlite) })
+source(asd_code("Figure_4", "_uniprot.R"))   # uniprot_fetch()
 
 TABLE <- asd_code("Figure_4", "uniprot_domains.tsv")
 
@@ -33,35 +34,7 @@ pinned <- if (file.exists(TABLE)) {
 genes <- unique(c(pinned, commandArgs(trailingOnly = TRUE)))
 if (!length(genes)) stop("No table yet: name the genes on the command line.", call. = FALSE)
 
-#' One gene's reviewed human entry as rows of the table. Stops unless exactly one entry answers.
-fetch_gene <- function(gene) {
-  url <- modify_url("https://rest.uniprot.org/uniprotkb/search",
-                    query = list(query = paste0("gene_exact:", gene,
-                                                " AND organism_id:9606 AND reviewed:true"),
-                                 format = "json"))
-  resp <- GET(url, timeout(30))
-  stop_for_status(resp)
-  parsed <- fromJSON(content(resp, "text", encoding = "UTF-8"), flatten = FALSE)
-  if (length(parsed$results$primaryAccession) != 1) {
-    stop(gene, ": ", length(parsed$results$primaryAccession), " reviewed human entries, expected one",
-         call. = FALSE)
-  }
-  features <- parsed$results$features[[1]] %>%
-    filter(type %in% c("Domain", "Region", "Zinc finger", "Motif", "Repeat")) %>%
-    mutate(domain_name = ifelse(!is.na(description) & description != "", description, type),
-           start = as.integer(location$start$value),
-           end   = as.integer(location$end$value)) %>%
-    select(domain_name, start, end)
-  features$domain_name <- gsub(" domain", "", features$domain_name, ignore.case = TRUE)
-  if (!nrow(features)) features <- data.frame(domain_name = "", start = NA_integer_, end = NA_integer_)
-  cbind(gene = gene,
-        accession = parsed$results$primaryAccession[1],
-        entry_version = parsed$results$entryAudit$entryVersion[1],
-        protein_length = as.integer(parsed$results$sequence$length[1]),
-        features, stringsAsFactors = FALSE)
-}
-
-rows <- bind_rows(lapply(genes, function(gene) { Sys.sleep(0.4); fetch_gene(gene) }))
+rows <- do.call(rbind, lapply(genes, function(gene) { Sys.sleep(0.4); uniprot_fetch(gene) }))
 stopifnot(!any(grepl("\t|#", rows$domain_name)))
 
 header <- c(
