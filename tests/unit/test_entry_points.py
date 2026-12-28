@@ -7,19 +7,13 @@ the rest of the suite all passed, because nothing invoked the script. These test
 invoke it.
 """
 import re
+import socket
 import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 ROOT = Path(__file__).resolve().parents[2]
-
-# `.env` names the database and is deliberately not committed, so a fresh clone
-# does not have one. The tests that need it skip rather than fail: a missing
-# credential file is not a defect in the code under test.
-needs_env = pytest.mark.skipif(
-    not (ROOT / ".env").exists(), reason="no .env in this tree (not committed)")
+PUBLISHED = "asd_adar_postgres"   # the container both scripts protect unless told otherwise
 
 
 def _run(*args):
@@ -77,19 +71,50 @@ def test_shell_entry_points_are_executable():
         assert mode & stat.S_IXUSR, f"{rel} is not executable"
 
 
-@needs_env
-def test_reset_refuses_the_published_database():
+def _names_the_published_database(tmp_path):
+    """An env file of the test's own that names the published container and this host, with
+    every directory under `tmp_path`, and a `docker` that only records what it is asked.
+
+    The two tests below used to pass the real `.env`. They passed because the guard refused,
+    so the only thing between the test and a full teardown of the published database was the
+    code under test. Here a guard that failed could empty a temporary folder and nothing else.
+    """
+    bin_dir, log = tmp_path / "bin", tmp_path / "docker.log"
+    bin_dir.mkdir()
+    (bin_dir / "docker").write_text(f'#!/bin/bash\necho "$*" >> "{log}"\nexit 0\n')
+    (bin_dir / "docker").chmod(0o755)
+    log.write_text("")
+    kept = {}
+    for key, name in (("WORK_DIR", "work"), ("DB_DIR", "db"), ("POSTGRES_DIR", "db/postgres"), ("OUTPUT_DIR", "out")):
+        (tmp_path / name).mkdir(parents=True, exist_ok=True)
+        kept[key] = tmp_path / name / "kept.txt"
+        kept[key].write_text("x")
+    lines = {"POSTGRES_DOCKER_CONTAINER": PUBLISHED, "POSTGRES_DB": "published", "POSTGRES_USER": "u",
+             "HASURA_DOCKER_CONTAINER": "published_hasura", "ASD_DB_HOST": socket.gethostname().split(".")[0],
+             **{key: path.parent for key, path in kept.items()}}
+    env_file = tmp_path / "published.env"
+    env_file.write_text("".join(f"{k}={v}\n" for k, v in lines.items()))
+    # nothing of the caller's shell reaches the script: no opt-in, no other stack's directories
+    environment = {"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path)}
+    return env_file, environment, log, list(kept.values())
+
+
+def test_reset_refuses_the_published_database(tmp_path):
     """Naming the published database must not be enough to delete it.
 
     --before 1 is a full teardown that removes the PostgreSQL data directory. The
-    default target is the scratch stack, so this asks for the real one by name and
-    asserts that asking is still refused without the opt-in.
+    default target is the scratch stack, so this asks for the published one by name and
+    asserts that asking is still refused without the opt-in, before anything is touched.
     """
+    env_file, environment, log, kept = _names_the_published_database(tmp_path)
     r = subprocess.run(
-        ["bash", str(ROOT / "reset_db.sh"), "--before", "1", "--env-file", ".env"],
-        capture_output=True, text=True, cwd=ROOT, timeout=120)
+        ["bash", str(ROOT / "reset_db.sh"), "--before", "1", "--env-file", str(env_file)],
+        capture_output=True, text=True, cwd=ROOT, timeout=120, env=environment)
     assert r.returncode != 0, "a full reset of the published database was not refused"
-    assert "published database" in r.stderr
+    assert f"{PUBLISHED} is the published database" in r.stderr
+    asked = log.read_text().splitlines()
+    assert asked in ([], ["compose config"]), f"docker was asked for more than the stack's name: {asked}"
+    assert all(path.exists() for path in kept)
 
 
 def test_destructive_entry_points_default_to_the_scratch_stack():
@@ -99,11 +124,15 @@ def test_destructive_entry_points_default_to_the_scratch_stack():
     assert '"ASD_ENV_FILE", ".env.test"' in (ROOT / "scripts" / "run_pipeline.py").read_text()
 
 
-@needs_env
-def test_pipeline_refuses_to_write_to_the_published_database():
-    r = _run("--env-file", ".env")
+def test_pipeline_refuses_to_write_to_the_published_database(tmp_path):
+    env_file, environment, log, kept = _names_the_published_database(tmp_path)
+    r = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "run_pipeline.py"), "--env-file", str(env_file)],
+        capture_output=True, text=True, cwd=ROOT, timeout=180, env=environment)
     assert r.returncode != 0
-    assert "published database" in (r.stderr + r.stdout)
+    assert f"{PUBLISHED} is the published database" in (r.stderr + r.stdout)
+    assert log.read_text() == "", "docker was asked for something before the refusal"
+    assert all(path.exists() for path in kept)
 
 
 def test_reset_wait_loop_survives_set_e():
@@ -116,7 +145,6 @@ def test_reset_wait_loop_survives_set_e():
     assert not offenders, f"post-increment in a set -e script aborts at 0: {offenders}"
 
 
-@needs_env
 def test_table_export_starts():
     """`export_tables.py` is the third script README.md names, and it was broken.
 

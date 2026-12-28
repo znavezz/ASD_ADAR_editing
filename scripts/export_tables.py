@@ -2,33 +2,44 @@
 """
 Export variant supplementary tables (flat) from Hasura.
 
-Two variant SETS are supported (select with --set; default both):
-  * treatable - ADAR A>G-correctable SNVs in SFARI protein-coding genes with a
-                StopGained/Missense/Splice consequence (the original query).
-  * rescue    - the 1092 NonG2A StopGained SNVs: same SFARI/protein-coding filters
-                but NOT directly G>A/C>T-correctable, consequence StopGained only.
-                Rescue rows carry extra columns: rescue_sift and the resulting
-                codon/aa (see below).
+Three variant SETS are supported (select with --set; default all):
+  * treatable - Table S1. ADAR A>G-correctable SNVs in SFARI protein-coding genes with a
+                StopGained/Missense/Splice consequence.
+  * rescue    - Table S2. The 894 nonsense SNVs that are NOT directly G>A/C>T-correctable
+                and do not escape NMD: same SFARI/protein-coding filters, consequence
+                StopGained only. Rescue rows carry one extra column, rescue_sift
+                (see below).
+  * improve   - Table S3. Deleterious missense SNVs (SIFT < 0.05), not directly
+                correctable, whose best neighbor edit improves them. Improve rows carry
+                the columns of that edit (IMPROVE_EXTRA_COLUMNS).
 
-Each set is written in three formats (select with --format; default all):
-  1. <set>.csv          - MERGED: one row per variant; all bystanders packed into
-                          one `bystanders(...)` column as ` | `-joined tuples.
-  2. <set>_wide.csv     - WIDE: one row per variant; each bystander in its own
-                          column (bystander_1 … bystander_20, the +-10 nt window
-                          max); unused slots are `NULL`.
-  3. Supplementary_Tables[_rescue].xlsx - single-sheet workbook mirroring the merged
-                          CSV (one row per variant; all bystanders packed into one
-                          column). No delimiters -> renders cleanly in Google Sheets/Excel.
+Each set can be written in three formats (select with --format; default merged):
+  1. MERGED CSV   - one row per variant; all bystanders packed into one
+                    `bystanders(...)` column as ` | `-joined tuples.
+  2. WIDE CSV     - one row per variant; each bystander in its own column
+                    (bystander_1 … bystander_20, the +-10 nt window max); unused
+                    slots are `NULL`.
+  3. XLSX         - single-sheet workbook mirroring the merged CSV (one row per
+                    variant; all bystanders packed into one column). No delimiters
+                    -> renders cleanly in Google Sheets/Excel.
+
+The files, under --out-dir:
+  treatable  TableS1_Fixable_variants.csv, TableS1_Fixable_variants_wide.csv,
+             TableS1_Fix_Supplementary_Tables.xlsx
+  rescue     TableS2_Rescue_variants.csv, TableS2_Rescue_variants_wide.csv,
+             TableS2_Rescue_Supplementary_Tables.xlsx
+  improve    TableS3_Missense_optimization_variants.csv,
+             TableS3_Missense_optimization_variants_wide.csv,
+             TableS3_Missense_Optimization_Supplementary_Tables.xlsx
 
 All three formats share the same variant column order. Positions are 1-based
 (verified against hg19); position columns carry the base, e.g. `pos (1-based)`,
-`cds_position (1-based)`.
+`genomic_position (1-based)`.
 
 Rescue resulting codon: the pipeline rescues a premature stop by ADAR read-through
 to Trp - `_build_rescue_sift_query` in pipeline/phase3_guides.py always targets TGG, and
-`rescue_sift` is the VEP SIFT of (original AA -> Trp). The resulting codon is NOT
-stored in the DB but is constant by construction, so it is emitted here as
-rescue_resulting_codon=TGG / rescue_resulting_aa=Trp (reproducible, no DB change).
+`rescue_sift` is the VEP SIFT of (original AA -> Trp). The resulting codon is constant
+by construction (TGG, Trp) and is not written to the table.
 
 Bystander tuple field order (merged + wide):
     consequence; genomic_position (1-based); sift_score; sift_prediction;
@@ -37,11 +48,11 @@ Bystander tuple field order (merged + wide):
 
 Query notes: SIFT + CADD_phred are fetched by name and split into columns; results
 page via limit/offset; variants_guides is restricted to the `pre_mRNA` guide
-(off-targets, rescue_sift and bystanders all come from it); bystander id +
-genomic_position are fetched for the tidy detail sheet.
+(off-targets, rescue_sift and bystanders all come from it); bystander
+genomic_position and cds_position put a variant's bystanders in transcript order.
 
 Usage:
-    python scripts/export_tables.py [--set all|treatable|rescue]
+    python scripts/export_tables.py [--set all|treatable|rescue|improve]
         [--format all|merged|wide|xlsx] [--out-dir DIR] [--limit N] [--page-size N]
 """
 
@@ -67,14 +78,16 @@ logging.basicConfig(
     datefmt="%Y-%m-%d %H:%M:%S",
 )
 
-env_path = PROJECT_ROOT / ".env"
-if not env_path.exists():
-    raise RuntimeError("Could not find .env file")
-load_dotenv(env_path, override=True)
 
-# Rescue read-through target (see phase3_guides._build_rescue_sift_query, target "TGG").
-RESCUE_RESULTING_CODON = "TGG"
-RESCUE_RESULTING_AA = "Trp"
+def load_environment() -> None:
+    """Load this checkout's `.env`, which says where Hasura is and holds its admin secret.
+
+    Called once the command line is parsed, so `--help` needs no environment file.
+    """
+    env_path = PROJECT_ROOT / ".env"
+    if not env_path.exists():
+        raise RuntimeError("Could not find .env file")
+    load_dotenv(env_path, override=True)
 
 
 def gql(query, variables):
@@ -96,7 +109,7 @@ def gql(query, variables):
     raise RuntimeError("Hasura request failed after retries")
 
 
-# ── Variant set WHERE clauses (only difference between the two sets) ──
+# ── Variant set WHERE clauses (only difference between the three sets) ──
 WHERE_TREATABLE = """
       class: {_eq: "SNV"}
       _or: [
@@ -261,6 +274,8 @@ IMPROVE_EXTRA_COLUMNS = [
 EXTRA_COLUMNS = {"rescue": RESCUE_EXTRA_COLUMNS, "improve": IMPROVE_EXTRA_COLUMNS}
 
 def variant_columns(extra):
+    """The per-variant column names of a set: the shared base columns, then the set's own
+    (`extra` is None, "rescue" or "improve")."""
     return VARIANT_BASE_COLUMNS + EXTRA_COLUMNS.get(extra, [])
 
 
@@ -440,7 +455,7 @@ def _bystander_order(b: dict[str, object], minus_strand: bool) -> tuple[bool, in
 
 
 def _bystander_tuple(b):
-    """'(consequence;cds_position;...)' - comma-free, never quoted by csv."""
+    """'(consequence;genomic_position;...)' - comma-free, never quoted by csv."""
     return "(" + ";".join(_fmt(b[k]) for k in BYSTANDER_TUPLE_FIELDS) + ")"
 
 
@@ -471,6 +486,8 @@ def _base_row(d, extra):
 
 
 def write_merged_csv(path, data, extra):
+    """Write the merged CSV: one row per variant, with all its bystanders packed into one
+    `bystanders(...)` column as ` | `-joined tuples (NULL when it has none)."""
     by_col = f"bystanders({'; '.join(BYSTANDER_TUPLE_HEADER)})"
     cols = variant_columns(extra) + ["bystanders_count", by_col]
     with open(path, "w", newline="", encoding="utf-8") as fh:
@@ -485,6 +502,10 @@ def write_merged_csv(path, data, extra):
 
 
 def write_wide_csv(path, data, max_bystanders, extra):
+    """Write the wide CSV: one row per variant, each bystander tuple in a column of its own.
+
+    `max_bystanders` is the largest number of bystanders any variant in `data` has.
+    """
     # Fixed 20 bystander columns (the +-10 nt window's theoretical max); unused are
     # NULL. Extend only if data exceeds 20, so nothing is ever silently dropped.
     n_cols = max(WINDOW_MAX_BYSTANDERS, max_bystanders)
@@ -536,6 +557,8 @@ def write_xlsx(path, data, extra):
 
 
 def fetch_variants(query, limit_total, page_size):
+    """Fetch the variants a query selects, `page_size` at a time, until a short page or until
+    `limit_total` rows are in hand (None for no limit)."""
     rows, offset = [], 0
     while True:
         page = page_size if limit_total is None else min(page_size, limit_total - len(rows))
@@ -551,6 +574,8 @@ def fetch_variants(query, limit_total, page_size):
 
 
 def run_set(set_name, fmt, out_dir, limit, page_size):
+    """Fetch one variant set and write it under `out_dir` in the format(s) `fmt` names
+    ("merged", "wide", "xlsx" or "all"). The file names come from SETS."""
     cfg = SETS[set_name]
     logging.info(f"=== set '{set_name}' ===")
     query = QUERY_TEMPLATE.replace("__WHERE__", cfg["where"])
@@ -569,6 +594,7 @@ def run_set(set_name, fmt, out_dir, limit, page_size):
 
 
 def main():
+    """Parse the command line and export the chosen set(s) in the chosen format(s)."""
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--set", choices=["all", "treatable", "rescue", "improve"], default="all",
@@ -580,6 +606,7 @@ def main():
     ap.add_argument("--limit", type=int, default=None, help="Max variants per set (default: all)")
     ap.add_argument("--page-size", type=int, default=200, help="Variants per GraphQL request")
     args = ap.parse_args()
+    load_environment()
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)

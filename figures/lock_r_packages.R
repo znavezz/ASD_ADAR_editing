@@ -27,6 +27,9 @@ here <- local({
 })
 LOCK <- file.path(here, "R-packages.lock")
 
+#' The packages the lock covers: those the figure scripts load (`DIRECT`) and everything
+#' they depend on, import or link to, recursively, as installed in this library.
+#' Returns the names sorted, without R's own base packages.
 closure <- function() {
   deps <- tools::package_dependencies(DIRECT, db = installed.packages(),
                                       which = c("Depends", "Imports", "LinkingTo"),
@@ -34,11 +37,16 @@ closure <- function() {
   sort(setdiff(unique(c(DIRECT, unlist(deps))), BASE))
 }
 
+#' Read R-packages.lock into a named vector: the locked version of each package, by name.
 read_lock <- function() {
   x <- read.delim(LOCK, comment.char = "#", stringsAsFactors = FALSE)
   setNames(x$version, x$package)
 }
 
+#' Compare the installed version of every locked package with the lock and print the
+#' result: the running and the locked R version, then one line per package that is missing
+#' or at another version. Returns TRUE invisibly when every package matches, else FALSE.
+#' A different R version is printed but does not fail the check.
 check <- function() {
   want <- read_lock()
   have <- vapply(names(want), function(p)

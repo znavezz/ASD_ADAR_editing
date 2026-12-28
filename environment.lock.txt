@@ -2,7 +2,7 @@
 # Regenerate with: make lock
 #
 # conda packages -- restore with:
-#   conda create -n adar_asd_project --file environment.lock.txt
+#   conda create -n adar_asd_project --override-channels -c conda-forge -c bioconda --file environment.lock.txt
 # then install the pip-only packages listed at the end of this file.
 # conda: 287  pip-only: 14
 

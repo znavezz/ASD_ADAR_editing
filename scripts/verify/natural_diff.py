@@ -38,6 +38,12 @@ SETS: dict[str, tuple[str, int, list[str]]] = {
 
 
 def main(name: str) -> None:
+    """Print, for each set in SETS, how the run called `name` differs from the published database.
+
+    Rows are matched on the set's key columns. One summary line per set (rows and duplicate
+    keys on each side, matched rows, rows found on one side only), then one line per differing
+    column with examples. Where a key is duplicated, the last row read stands for it.
+    """
     dbs = databases(name)
     for label, (sql, nkey, cols) in SETS.items():
         data: dict[str, tuple[dict[tuple[str, ...], list[str]], int, int]] = {}

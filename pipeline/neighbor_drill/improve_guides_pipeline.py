@@ -66,6 +66,12 @@ from ._repo import REPO as _REPO, resolve as _resolve
 
 # ── guide extraction + bystander finding (verbatim from phase3) ──
 def extract_guide(fasta_handle, key, pos, strand="+", n=20):
+    """The guide around 1-based `pos` of sequence `key`, and the variant's 0-based index in it.
+
+    The guide is `n` bases either side of the position (fewer at an end of the sequence), in
+    upper case. On the minus strand it is reverse-complemented and the index mirrored with it.
+    Raises ValueError when the position lies outside the sequence.
+    """
     full_seq = fasta_handle[key]
     seq_len = len(full_seq)
     idx = pos - 1
@@ -101,6 +107,12 @@ def find_bystanders(guide, variant_idx, position, strand="+", window_size=10):
 
 
 def make_guide_obj(guide_type, variant_id, sequence, variant_idx, edit_type=None):
+    """A guide object as the rest of this module passes it around.
+
+    The off-target counts and the bystanders start empty and are filled in by later steps.
+    `variant_idx` is the variant's 1-based place in `sequence`. An Improve guide has no
+    read-through SIFT, so `rescue_sift` is always None.
+    """
     return {"hits_85": None, "hits_90": None, "hits_95": None, "hits_100": None,
             "sequence": sequence, "variant_id": variant_id, "variant_idx": variant_idx,
             "bystanders": [], "type": guide_type, "edit_type": edit_type, "rescue_sift": None}
@@ -142,6 +154,12 @@ def process_variant_cpu(v, edit_type="Improve"):
 
 # ── BLAT (from phase3; ThreadPool since BLAT is a subprocess) ──
 def run_blat_chunk(chunk_guides, reference, chunk_id, guide_type):
+    """Align one chunk of guides to `reference` with BLAT and return the PSL rows as a DataFrame.
+
+    Each guide is written to the query FASTA under its variant id, which is how its hits are
+    found again. The query file and the result file are removed afterwards. A BLAT that exits
+    with an error raises.
+    """
     query_path = BLAT_DIR / f"improve_{guide_type}_chunk{chunk_id}.fa"
     results_path = BLAT_DIR / f"improve_{guide_type}_chunk{chunk_id}.psl"
     with open(query_path, "w") as f:
@@ -161,6 +179,13 @@ def run_blat_chunk(chunk_guides, reference, chunk_id, guide_type):
 
 
 def blat_all_guides(guides, reference, guide_type):
+    """Off-target counts for a list of guides aligned to `reference`.
+
+    Returns {variant id as text: {"hits_100": n, "hits_95": n, "hits_90": n, "hits_85": n}}:
+    the number of BLAT alignments at or above each percent identity, less one at every
+    threshold, the one taken to be the guide's own site. A guide with no alignment at all is
+    absent from the result.
+    """
     if not guides:
         return {}
     chunks = [guides[i:i + BLAT_CHUNK_SIZE] for i in range(0, len(guides), BLAT_CHUNK_SIZE)]
@@ -282,6 +307,8 @@ mutation($objects: [bystanders_insert_input!]!) {
 
 
 def _prepare_guide(g):
+    """The nested insert object for one guide: the guide row and, under it, the link to its
+    variant. Bystanders are inserted separately, once the guide ids are known."""
     return {"sequence": g["sequence"], "type": g["type"],
             "hits_85": g["hits_85"], "hits_90": g["hits_90"], "hits_95": g["hits_95"], "hits_100": g["hits_100"],
             "variants_guides": {"data": [{"variant_id": g["variant_id"], "variant_idx": g["variant_idx"],
@@ -291,6 +318,8 @@ def _prepare_guide(g):
 
 
 def _fetch_variants(gql, limit):
+    """The variants that need Improve guides, read 1,000 at a time, at most `limit` of them
+    (None for all). The query leaves out variants that already have an Improve guide."""
     rows, offset, page = [], 0, 1000
     while True:
         ps = page if limit is None else min(page, limit - len(rows))
@@ -416,6 +445,14 @@ def populate_improve_guides(limit=None, dry_run=False, forks=8):
     bystander_alleles: list[cadd_local.Allele | None] = []
 
     def bystander_obj(r, kind, b):
+        """The bystander record for one adenosine `b` of the variant result `r`.
+
+        `kind` is "p" for the pre-mRNA guide, where the position is genomic, and "r" for the
+        mature-mRNA guide, where it is a CDS position. Codons, SIFT and consequence come from
+        the codon-aware answer when one was asked for (a bystander in the variant's own
+        codon), and from the lone A→G answer otherwise. Also queues the record and its
+        genomic allele for the CADD lookup that follows.
+        """
         g = geom[r["variant_id"]]
         tid = r["transcript_id"]
         lone_tc = _pick_tc(vep.get(b["_lone"]), tid)

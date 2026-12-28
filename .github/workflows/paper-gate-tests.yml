@@ -2,8 +2,9 @@
 #
 # Everything that needs no database, Docker or network: the published counts and their two
 # committed records agree, the oracle parser, the entry points, the export order, the gate's own
-# rules. The full rebuild cannot run here (6 GB of inputs, VEP, BLAT, about twelve hours); it runs
-# on the lab server and reports as the commit status `paper-gate/rebuild` (docs/decisions/0015).
+# rules. The full rebuild cannot run here (6 GB of inputs, VEP, BLAT, about three and a half
+# hours); it runs on the lab server and reports as the commit status `paper-gate/rebuild`
+# (docs/decisions/0015).
 name: paper-gate-tests
 
 on:

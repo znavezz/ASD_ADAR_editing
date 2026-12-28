@@ -6,9 +6,12 @@ every figure after Figure 1 is built from. The full snapshot lives under the unt
 refactor that changes individual annotations -- not just row counts -- fails here with a
 readable diff.
 
-These tests assert intrinsic properties of the committed file, so they need no database,
-no network, and no access to the full snapshot.
+Most of these tests assert intrinsic properties of the committed file, so they need no
+database, no network, and no access to the full snapshot. One compares the file with a fresh
+cut of the snapshot, and runs only where the pinned snapshot is on disk.
 """
+import hashlib
+import sys
 from pathlib import Path
 
 import pandas as pd
@@ -16,6 +19,10 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SUBSAMPLE = REPO_ROOT / "tests" / "data" / "golden" / "cds_subsample.csv"
+SNAPSHOT = "Work/Intermediate_tables/00_db_snapshot/df_cds.csv"
+
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+import cut_subsample  # noqa: E402
 
 #: Column set and order of the snapshot, locked. A change here means the query behind
 #: `Work/Intermediate_tables/00_db_snapshot/` changed shape and the figures may move.
@@ -139,3 +146,29 @@ class TestInvariants:
         assert not rows.empty
         derived = ((rows["cds_position"].astype(int) - 1) % 3) + 1
         assert (derived == rows["position_in_codon"].astype(int)).all()
+
+    def test_consequence_terms_are_listed_in_sorted_order(self, sample):
+        """The snapshot lists a variant's consequences sorted, because the database returns them
+        in no fixed order. A cell in another order was cut from a snapshot older than that rule."""
+        unsorted = {int(i): c for i, c in zip(sample["id"], sample["Consequence"])
+                    if c.split(",") != sorted(c.split(","))}
+        assert not unsorted
+
+
+def _pinned_snapshot_is_here() -> bool:
+    """True when the snapshot on disk is the one `tests/golden/oracle/artifacts.sha256` pins."""
+    path = cut_subsample.SOURCE
+    if not path.exists():
+        return False
+    pins = {line.split(None, 2)[2].strip(): line.split()[0]
+            for line in (REPO_ROOT / "tests" / "golden" / "oracle" / "artifacts.sha256").read_text().splitlines()
+            if line.strip() and not line.startswith("#")}
+    return hashlib.sha256(path.read_bytes()).hexdigest() == pins[SNAPSHOT]
+
+
+def test_the_committed_file_is_the_cut_of_the_pinned_snapshot() -> None:
+    """`cut_subsample.py --check`, where it can run: a clone has no snapshot, and one that is
+    not the pinned one says nothing about the committed file."""
+    if not _pinned_snapshot_is_here():
+        pytest.skip(f"the pinned {SNAPSHOT} is not on disk")
+    assert cut_subsample.main(["--check"]) == 0

@@ -22,7 +22,21 @@ source(asd_code("_theme.R"))   # SIFT_CUT, sift_tolerated()
 HASURA_URL <- asd_hasura_url()
 asd_hasura_secret()
 
+#' POST one read-only GraphQL query to Hasura and return the reply's `data`.
+#'
+#' Refuses anything that is not a read: the text must start with `query` or
+#' `{` and must not contain a mutation or an `insert_`, `update_` or `delete_`
+#' field. A connection error or an HTTP 502/503/504 is retried, up to
+#' `max_retries` attempts with a doubling wait; a GraphQL error stops at once.
 gql_read <- function(query, max_retries = 5) {
+  q <- trimws(query)
+  if (!grepl("^(query\\b|\\{)", q))
+    stop("gql_read: query must start with 'query' or '{'.")
+  ql <- tolower(q)
+  for (tok in c("mutation ", "mutation{", "insert_", "update_", "delete_")) {
+    if (grepl(tok, ql, fixed = TRUE))
+      stop("gql_read: forbidden token '", tok, "' detected.")
+  }
   body <- toJSON(list(query = query), auto_unbox = TRUE)
   for (attempt in seq_len(max_retries)) {
     resp <- tryCatch(
@@ -43,9 +57,9 @@ gql_read <- function(query, max_retries = 5) {
 
 # =============================================================================
 # Loosened MissenseOptimization query.
-# CHANGES from the original:
-#   - variants_quantitative_scores : no more value:{_lt: 0.05} - any SIFT
-#   - neighbor_edits               : no more improves:{_eq: true} - any best edit
+# Differs from the query in 00_test_queries.R:
+#   - variants_quantitative_scores : no filter on the SIFT value - any SIFT
+#   - neighbor_edits               : no improves:{_eq: true} - any best edit
 # =============================================================================
 q <- '
 query MissenseOptimizationFull {
@@ -84,10 +98,15 @@ cat("full query elapsed:", format(round(Sys.time() - t0, 1)), "  rows:", nrow(ra
 saveRDS(raw, file.path(INT_DIR, "MissenseOptimization_full_raw.rds"))
 
 # --- Flatten ----------------------------------------------------------------
+#' The variant's own SIFT score, from one cell of the `variant_sift` list
+#' column. NA when the variant has no SIFT row.
 extract_sift <- function(vs_df) {
   if (is.null(vs_df) || nrow(vs_df) == 0) return(NA_real_)
   as.numeric(vs_df$quantitative_score.value[1])
 }
+#' The SIFT score of the variant's best neighbor edit: the value of the score
+#' row whose `source` is SIFT. NA when there is no best edit or it has no SIFT
+#' score.
 extract_best_sift <- function(be_df) {
   if (is.null(be_df) || nrow(be_df) == 0) return(NA_real_)
   sc <- be_df$neighbor_edit_scores[[1]]
@@ -96,6 +115,9 @@ extract_best_sift <- function(be_df) {
   if (nrow(sift) == 0) return(NA_real_)
   as.numeric(sift$value[1])
 }
+#' SIFT's verdict on the variant's best neighbor edit (tolerated, deleterious,
+#' ...), from the same score row. NA when there is no best edit or it has no
+#' SIFT score.
 extract_best_label <- function(be_df) {
   if (is.null(be_df) || nrow(be_df) == 0) return(NA_character_)
   sc <- be_df$neighbor_edit_scores[[1]]
@@ -104,6 +126,10 @@ extract_best_label <- function(be_df) {
   if (nrow(sift) == 0) return(NA_character_)
   as.character(sift$label[1])
 }
+#' The `improves` flag of the variant's best neighbor edit: TRUE when the edit
+#' restores the reference amino acid, or leaves one whose SIFT score is
+#' tolerated and higher than the patient's. NA when the variant has no best
+#' edit.
 extract_improves <- function(be_df) {
   if (is.null(be_df) || nrow(be_df) == 0) return(NA)
   as.logical(be_df$improves[1])

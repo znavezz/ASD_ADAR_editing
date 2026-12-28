@@ -3,20 +3,20 @@ if (!nzchar(root)) stop("ASD_PAPER_ROOT is unset -- see figures/README.md")
 source(file.path(root, "figures", "_paths.R"))
 
 # =============================================================================
-# Ver-2 Fig 3 Panel C - CHD8 domain lollipop.
+# Figure 4B - CHD8 domain lollipop.
 #
 # DESIGN (per the collaborators, 2026-07-08):
 #   SHAPE + COLOUR both by treatment class (ver-1 pairing style):
-#     Direct Repair  → circle,   #66C2A5 (teal green)
+#     Direct Repair      → square,   #66C2A5 (teal green)
 #     Nonsense Rescue    → triangle, #ABDDA4 (light green)
-#     SIFT Optimization  → diamond,  #FEE08B (yellow)      [new for ver-2]
-#     Untreatable        → square,   grey55
+#     SIFT Optimization  → diamond,  #FEE08B (yellow)
+#     Untreatable        → circle,   grey85
 #   HEIGHT = CADD PHRED score
-#   DOMAINS = alternating stripes using project palette (blue / orange)
+#   DOMAINS = uniform grey25 stripes, alpha 0.6
 # =============================================================================
 
 suppressPackageStartupMessages({
-  library(httr); library(jsonlite); library(dplyr)
+  library(dplyr)
   library(ggplot2); library(ggrepel); library(stringr); library(scales)
 })
 
@@ -36,6 +36,7 @@ dir.create(INT_DIR,  showWarnings = FALSE, recursive = TRUE)
 dir.create(OUT_MAIN, showWarnings = FALSE, recursive = TRUE)
 
 source(asd_code("_theme.R"))
+source(asd_code("Figure_4", "_uniprot.R"))   # uniprot_domains()
 
 GENE <- Sys.getenv("GENE", unset = "CHD8")
 
@@ -73,32 +74,10 @@ cat("colour (treat_class):\n"); print(table(df$treat_class))
 cat("counts by shape × colour:\n")
 print(table(df$consequence_simple, df$treat_class))
 
-# --- UniProt fetch ---------------------------------------------------------
-fetch_uniprot <- function(gene_symbol) {
-  url <- modify_url("https://rest.uniprot.org/uniprotkb/search",
-                    query = list(
-                      query = paste0("gene_exact:", gene_symbol,
-                                     " AND organism_id:9606 AND reviewed:true"),
-                      format = "json"))
-  resp <- GET(url, timeout(20))
-  parsed <- fromJSON(content(resp, "text", encoding = "UTF-8"), flatten = FALSE)
-  features <- parsed$results$features[[1]]
-  p_length <- as.integer(parsed$results$sequence$length[1])
-  domain_df <- features %>%
-    filter(type %in% c("Domain", "Region", "Zinc finger", "Motif", "Repeat")) %>%
-    mutate(domain_name = ifelse(!is.na(description) & description != "",
-                                 description, type),
-           start = as.numeric(location$start$value),
-           end   = as.numeric(location$end$value)) %>%
-    select(domain_name, start, end)
-  domain_df$domain_name <- gsub(" domain", "", domain_df$domain_name,
-                                ignore.case = TRUE)
-  list(domain_df = domain_df, p_length = p_length)
-}
-
-up <- fetch_uniprot(GENE)
+# --- Protein length and domains, from the pinned table ----------------------
+up <- uniprot_domains(GENE)[[GENE]]
 cat("\nCHD8 protein length:", up$p_length, "AA\n")
-cat("CHD8 domains fetched:", nrow(up$domain_df), "\n")
+cat("CHD8 domains read from the pinned table:", nrow(up$domain_df), "\n")
 
 domains <- up$domain_df %>%
   mutate(clean_name = trimws(gsub(" [0-9]+$", "", domain_name)),
@@ -127,7 +106,6 @@ treat_colors <- c(
   "Untreatable"       = "grey85"   # light grey to match Panel B fill (grey90)
 )
 # Shape by TREATMENT CLASS (paired with colour - ver-1 style).
-# Note: Direct Repair AND Untreatable both use circle now (per the collaborators, 2026-07-08).
 treat_shapes <- c(
   "Direct Repair"     = 22,   # filled square
   "Nonsense Rescue"   = 24,   # filled triangle
@@ -158,7 +136,7 @@ p <- ggplot() +
   annotate("rect", xmin = 0, xmax = up$p_length,
            ymin = y_track_bottom, ymax = y_track_top,
            fill = "gray97", colour = "gray70", linewidth = 0.3) +
-  # domain stripes - all grey25, alpha 0.6 (ymin/ymax now live in `domains`)
+  # domain stripes - all grey25, alpha 0.6 (ymin/ymax live in `domains`)
   geom_rect(data = domains,
             aes(xmin = xmin, xmax = xmax,
                 ymin = ymin,   ymax = ymax),

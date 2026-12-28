@@ -3,16 +3,20 @@ if (!nzchar(root)) stop("ASD_PAPER_ROOT is unset -- see figures/README.md")
 source(file.path(root, "figures", "_paths.R"))
 
 # =============================================================================
-# Ver-2 Fig 3 Panel B - Treatability bar (top-20 SFARI-1 genes)
+# Figure 4A, right - Treatability bar (top-20 SFARI-1 genes)
 #
-# CHANGES from ver-1 (figures/ver1/Figure_3/01_panel_B_treatability.rmd):
-#   1. FOUR categories instead of three:
-#        - Direct Repair            (unchanged, 2,421 total)
-#        - Nonsense Rescue              (was 1,092; now 894 with nmd_escaping=false)
-#        - SIFT Optimization  [NEW]     (158 non-G>A missense w/ neighbor-edit rescue)
-#        - Untreatable                  (remainder)
-#      Classification precedence: G>A > Nonsense > SIFT-Opt > Untreatable.
-#   2. Palette: the project Spectral palette.
+# Four categories:
+#   - Direct Repair      (every gene-sense G>A row of the snapshot, 2,650: the 2,421
+#                         missense, nonsense and splice variants the text counts, and with
+#                         them 228 synonymous and 1 start-lost; 9 of the 228 are in the
+#                         twenty genes drawn. The synonymous ones are counted on purpose:
+#                         a change that keeps the amino acid can still alter regulation at
+#                         the level of the sequence; docs/decisions/0026)
+#   - Nonsense Rescue    (894, with nmd_escaping=false)
+#   - SIFT Optimization  (158 non-G>A missense w/ neighbor-edit rescue)
+#   - Untreatable        (remainder)
+# Classification precedence: G>A > Nonsense > SIFT-Opt > Untreatable.
+# Palette: the project Spectral palette.
 # =============================================================================
 
 suppressPackageStartupMessages({
@@ -44,7 +48,11 @@ treat_colors <- c(
 # so resolving it to the recovered copy would make the rebuild unreachable.
 nonsense_ids_rds <- file.path(asd_intermediate_dir(), "nonsense_rescue_894_ids.rds")
 
-if (file.exists(nonsense_ids_rds)) {
+# Reused only when the build is told to reuse (REGEN=0), like the notebooks' caches. It used to
+# be reused whenever the file existed, so a regeneration over a populated work tree kept the
+# ids of an earlier run.
+REGEN <- toupper(Sys.getenv("REGEN", "TRUE")) %in% c("TRUE", "1", "YES")
+if (file.exists(nonsense_ids_rds) && !REGEN) {
   ids_nonsense <- readRDS(nonsense_ids_rds)
   cat("reused cached Nonsense-Rescue IDs:", length(ids_nonsense), "\n")
 } else {
@@ -53,6 +61,7 @@ if (file.exists(nonsense_ids_rds)) {
 
   q <- '{
     variants(
+      order_by: {id: asc},
       where: {
         class: {_eq: "SNV"},
         nmd_escaping_variant: {_eq: false},

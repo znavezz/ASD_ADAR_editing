@@ -7,22 +7,37 @@
 # Only ever posts success, and only when compare_run.sh passed for exactly that commit, or when
 # NEW_SHA differs from an already-passed OLD_SHA in nothing a rebuild depends on.
 #
-# compare_run.sh does not rebuild the figures. If the commit changes figures/, say how the
-# figures were verified with --figures-verified; the text is recorded in the status.
+# compare_run.sh builds the figures from the run's database and checks the pinned files that
+# build writes; the status says so. A verdict written before it did carries no such check:
+# for one, a commit that changes figures/ still needs --figures-verified "how". The text
+# given with --figures-verified is added to the status in either case.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/_common.sh"
 CONTEXT=paper-gate/rebuild
 cd "$CODE"
 repo=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 state_of() { gh api "repos/$repo/commits/$1/statuses" --jq "[.[] | select(.context == \"$CONTEXT\")][0].state // \"\""; }
+# The head branch of every open pull request whose head commit is SHA. A pull request stacked on
+# that commit contains it too, and its guard is not the one a status on SHA concerns.
+heads_at() {   # SHA
+  gh pr list --state open --limit 200 --json headRefName,headRefOid 2> /dev/null \
+    | "$VERIFY_PYTHON" -c 'import json, sys
+for pull in json.load(sys.stdin):
+    if pull["headRefOid"] == sys.argv[1]:
+        print(pull["headRefName"])' "$1" 2> /dev/null || true
+}
 post() {   # SHA DESCRIPTION
   gh api -X POST "repos/$repo/statuses/$1" -f state=success -f context="$CONTEXT" -f description="${2:0:140}" > /dev/null
   echo "posted $CONTEXT = success on ${1:0:7}: $2"
-  local branch run
-  branch=$(gh pr list --state open --search "$1" --json headRefName -q '.[0].headRefName' 2>/dev/null || true)
-  run=$([[ -n "$branch" ]] && gh run list --workflow paper-gate-guard.yml --branch "$branch" --limit 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
-  if [[ -n "$run" ]] && gh run rerun "$run" > /dev/null 2>&1; then echo "guard check re-run requested for $branch"
-  else echo "now re-run the guard check from the pull request page"; fi
+  local branch run found=0
+  while read -r branch; do
+    [[ -n "$branch" ]] || continue
+    found=1
+    run=$(gh run list --workflow paper-gate-guard.yml --branch "$branch" --limit 1 --json databaseId -q '.[0].databaseId' 2> /dev/null || true)
+    if [[ -n "$run" ]] && gh run rerun "$run" > /dev/null 2>&1; then echo "guard check re-run requested for $branch"
+    else echo "now re-run the guard check of $branch from its pull request page"; fi
+  done < <(heads_at "$1")
+  (( found )) || echo "no open pull request has ${1:0:7} as its head, so no guard check was re-run"
 }
 
 if [[ "${1:-}" == --same-as ]]; then
@@ -48,9 +63,11 @@ import sys
 verdict = json.load(open(sys.argv[1]))
 sys.exit(0 if verdict["passed"] and verdict["sha"] == sys.argv[2] else 1)
 PY
+built=$("$VERIFY_PYTHON" -c 'import json, sys; print(json.load(open(sys.argv[1])).get("figures_built_and_match_checksums", ""))' "$V/verdict.json")
 base=$(git merge-base origin/main "$sha")
-if [[ -n "$(git diff --name-only "$base" "$sha" -- figures/ ':(exclude)figures/**/*.md' ':(exclude)figures/*.md')" && -z "$figures" ]]; then
-  echo "$NAME: this commit changes figures/, which the rebuild does not check. Verify the figures and pass --figures-verified \"how\"" >&2
+if [[ "$built" != True && -n "$(git diff --name-only "$base" "$sha" -- figures/ ':(exclude)figures/**/*.md' ':(exclude)figures/*.md')" && -z "$figures" ]]; then
+  echo "$NAME: this commit changes figures/, and this run's comparison built no figure. Run compare_run.sh again, or verify the figures and pass --figures-verified \"how\"" >&2
   exit 1
 fi
-post "$sha" "rebuild $NAME reproduces the oracle and TableS1-S3${figures:+; figures: $figures}"
+[[ "$built" == True ]] && what="the oracle, TableS1-S3 and the figures' pinned files" || what="the oracle and TableS1-S3"
+post "$sha" "rebuild $NAME reproduces $what${figures:+; figures: $figures}"

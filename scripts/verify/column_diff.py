@@ -19,6 +19,12 @@ KEYS: dict[str, list[str]] = {
 
 
 def main(name: str, tables: list[str]) -> None:
+    """Print, for each table, how the run called `name` differs from the published database.
+
+    One summary line per table (rows on each side, rows found on one side only), then one
+    line per differing column with the number of matched rows that differ and two examples.
+    Every value is compared as text, with NULL spelled out.
+    """
     dbs = databases(name)
     for t in tables:
         cols = query_text(dbs["published"], "SELECT column_name FROM information_schema.columns "

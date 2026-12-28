@@ -24,6 +24,12 @@ ORDER BY vg.guide_id, vg.variant_id"""
 
 
 def main() -> None:
+    """Print what the shared-guide defect did to the published database.
+
+    Counts the guides linked to more than one variant, the variant-guide links left with no
+    bystanders, and the links holding more bystander rows than distinct positions. Then, for
+    each published table, lists which of its variants are among them.
+    """
     groups: dict[tuple[str, str], list[tuple[str, str, int, int]]] = defaultdict(list)
     for gid, gtype, vid, edit_type, n, ndistinct in query(published(), SQL):
         groups[(gid, gtype)].append((vid, edit_type, int(n), int(ndistinct)))

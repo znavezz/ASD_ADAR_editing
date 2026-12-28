@@ -18,6 +18,7 @@ REVCOMP = str.maketrans("ACGTacgt", "TGCAtgca")
 
 
 def rc(s):
+    """Reverse complement of a DNA string; the case of each base is kept."""
     return s.translate(REVCOMP)[::-1]
 
 
@@ -253,6 +254,7 @@ def genome_reader(genome_fasta: Path) -> ReferenceBases:
     prefixed = any(name.startswith("chr") for name in fasta.keys())
 
     def read(chrom: str, start: int, end: int) -> str:
+        """The bases from `start` to `end`, both 1-based and included, in upper case."""
         return str(fasta[f"chr{chrom}" if prefixed else chrom][start - 1:end]).upper()
 
     return read

@@ -3,7 +3,7 @@
 # None is tracked, so these checksums are the committed record.
 # Regenerate with: python scripts/verify_counts.py capture
 67de0046bac156978b60e75dfad8e44b8d0d184fefdee275f3a618044b2b62bb  9963  Work/Intermediate_tables/00_db_snapshot/df_cds.csv
-15464f0d27bf259c5d105444e5a75bd62158b3255f57e9c4faec1028ed8a0ce3  19  Work/Intermediate_tables/00_db_snapshot/manifest.json
+8a34e43a92e62ea23f4d0b5e3e70b00cd8653670a4d996fc0e980ffa331aa0e6  19  Work/Intermediate_tables/00_db_snapshot/manifest.json
 9ccead4c0d5c03badfd2eab0aa33337b5dd3337c4b641706da9b7f2325a43434  7  Archive/Figures_v1_2026-05-20/Figure1/Source_data_Figure_1A_funnel.csv
 d00f9bc41b6bf90f561f2cae40acc80a3604a7888e24ebc42809078dab0e17e9  50  Archive/Figures_v1_2026-05-20/Figure1/Source_data_Figure_1B_mismatch.csv
 64e5b076b07a491cfb9f62e22b0105baf61ba736a438957455af36c0eca1f6a7  10  Archive/Figures_v1_2026-05-20/Figure1/Source_data_Figure_1C_clinvar_donut.csv

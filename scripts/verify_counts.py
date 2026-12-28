@@ -147,6 +147,8 @@ class Query:
 
 
 def _resolve_alias(alias: str, counts: dict[str, int]) -> str | None:
+    """The key of `counts` an annotation's alias names: the alias itself, else the first
+    path under it (`Alias.avg.field`). None when nothing matches."""
     if alias in counts:
         return alias
     for key in counts:
@@ -284,6 +286,11 @@ def extract_counts(data: object, prefix: str = "") -> dict[str, float]:
 
 
 def load_env(env_file: Path) -> dict[str, str]:
+    """Read the KEY=VALUE lines of an env file into a dict; a missing file gives an empty one.
+
+    Blank lines and comment lines are skipped, and surrounding spaces and quotes are stripped
+    from each value.
+    """
     env: dict[str, str] = {}
     if not env_file.exists():
         return env
@@ -297,12 +304,18 @@ def load_env(env_file: Path) -> dict[str, str]:
 
 
 class Hasura:
+    """A Hasura GraphQL endpoint, with the admin secret that opens it."""
+
     def __init__(self, url: str, secret: str, timeout: int = 300):
         self.url = url
         self.secret = secret
         self.timeout = timeout
 
     def run(self, query: str, variables: dict | None = None) -> dict:
+        """Run one operation and return its `data`.
+
+        Raises on an HTTP error status, and RuntimeError when the reply carries GraphQL errors.
+        """
         import requests
 
         response = requests.post(
@@ -319,10 +332,17 @@ class Hasura:
 
 
 def connect(env_file: Path) -> Hasura:
+    """The Hasura endpoint an env file names.
+
+    GRAPHQL_PORT, SERVER_HOST and HASURA_ADMIN_SECRET are taken from the file. The process
+    environment supplies only what the file does not name: a value left exported by an earlier
+    command must not turn the check towards another stack than the one the file names. The
+    port defaults to 8789 and the host to 127.0.0.1. Exits when no admin secret is found.
+    """
     env = load_env(env_file)
-    port = os.environ.get("GRAPHQL_PORT") or env.get("GRAPHQL_PORT", "8789")
-    host = os.environ.get("SERVER_HOST") or env.get("SERVER_HOST", "127.0.0.1")
-    secret = os.environ.get("HASURA_ADMIN_SECRET") or env.get("HASURA_ADMIN_SECRET", "")
+    port = env.get("GRAPHQL_PORT") or os.environ.get("GRAPHQL_PORT") or "8789"
+    host = env.get("SERVER_HOST") or os.environ.get("SERVER_HOST") or "127.0.0.1"
+    secret = env.get("HASURA_ADMIN_SECRET") or os.environ.get("HASURA_ADMIN_SECRET") or ""
     if not secret:
         raise SystemExit(f"No HASURA_ADMIN_SECRET found in {env_file} or the environment.")
     return Hasura(f"http://{host}:{port}/v1/graphql", secret)
@@ -334,12 +354,15 @@ def connect(env_file: Path) -> Hasura:
 
 
 #: Manifest keys that describe *this run* rather than the snapshot: a wall-clock
-#: timestamp and the endpoint it happened to be pulled from. Hashing them would
-#: make every honest re-run look like a regression; dropping the manifest from the
-#: pinned set entirely would stop the facts it *does* carry -- row counts, the
-#: consequence breakdown, the query's own sha1 -- from being checked at all. So the
-#: checksum covers the content and skips the circumstances.
-_MANIFEST_RUN_CONTEXT = ("pulled_at", "hasura_url")
+#: timestamp, the endpoint it happened to be pulled from, and the byte size of the
+#: compressed raw answer. That size follows the order in which the database returns the
+#: lists inside a row, which differs from one rebuild of the database to the next while
+#: the rows stay the same (docs/decisions/0023). Hashing any of them would make an honest
+#: re-run look like a regression; dropping the manifest from the pinned set entirely would
+#: stop the facts it *does* carry -- row counts, the consequence breakdown, the query's
+#: own sha1 -- from being checked at all. So the checksum covers the content and skips
+#: the circumstances.
+_MANIFEST_RUN_CONTEXT = ("pulled_at", "hasura_url", "raw_rds_bytes")
 
 
 def hash_file(path: Path) -> tuple[str, int]:
@@ -368,6 +391,11 @@ def hash_file(path: Path) -> tuple[str, int]:
 
 
 def capture_artifacts() -> list[str]:
+    """The lines of artifacts.sha256: a comment header, then one row per golden artifact.
+
+    A row is `sha256  lines  path`. An artifact that is not on disk is written as a `MISSING`
+    row, which `verify` passes over.
+    """
     rows = [
         "# sha256  lines  path",
         "# Checksums of the Output/, Work/ and Archive/ artifacts that back the published figures and tables.",
@@ -390,6 +418,13 @@ def capture_artifacts() -> list[str]:
 
 
 def run_all(hasura: Hasura, queries: list[Query]) -> tuple[dict, list[str]]:
+    """Run every operation and return (results by query name, problems).
+
+    A result records the counts, the query's own `# expect:` annotations, its line and a sha1
+    of its text. A query that takes variables is recorded as skipped. One that fails is
+    recorded with its error and reported as a problem, and the remaining queries still run.
+    Prints one line per query.
+    """
     results: dict[str, dict] = {}
     problems: list[str] = []
     for query in queries:
@@ -423,6 +458,13 @@ def run_all(hasura: Hasura, queries: list[Query]) -> tuple[dict, list[str]]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run `capture` or `verify` and return the exit status: 0 when nothing is wrong, 1 otherwise.
+
+    Both modes run every operation and check it against its own annotations. `capture` then
+    writes counts.json and artifacts.sha256. `verify` writes nothing: it compares the counts
+    with the committed baseline, recomputes the derived statistics and checks the artifact
+    checksums. `--skip-artifacts` leaves the artifact file, or its check, out.
+    """
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("mode", choices=["capture", "verify"])
     # Read-only, so it defaults to the primary database: verifying the published
@@ -439,6 +481,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Parsed {len(queries)} operations from {QUERIES_FILE.name}\n")
 
     hasura = connect(args.env_file)
+    print(f"Asking {hasura.url} ({args.env_file})\n")
     results, problems = run_all(hasura, queries)
 
     payload = {
@@ -471,6 +514,13 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _verify_against_baseline(results: dict) -> list[str]:
+    """Problems for every count that differs from the committed baseline.
+
+    Compared per query that ran here: each count the baseline holds must come back with the
+    same value. Not reported: a count or a query the baseline does not hold, a query the
+    baseline holds that is no longer in queries.txt, and a query skipped or failed on either
+    side. A missing baseline file is one problem.
+    """
     if not COUNTS_FILE.exists():
         return [f"No baseline at {COUNTS_FILE.relative_to(REPO_ROOT)}; run `capture` first."]
     baseline = json.loads(COUNTS_FILE.read_text())["results"]
@@ -548,6 +598,8 @@ def bystander_stats(path: Path) -> dict[str, float]:
 
 
 def _verify_derived() -> list[str]:
+    """Problems for every statistic in DERIVED_STATS that TableS1 does not reproduce within
+    its tolerance, or one problem when the table is missing."""
     path = REPO_ROOT / BYSTANDER_TABLE
     if not path.exists():
         return [f"{BYSTANDER_TABLE}: needed for derived statistics but missing."]
@@ -561,6 +613,11 @@ def _verify_derived() -> list[str]:
 
 
 def _verify_artifacts() -> list[str]:
+    """Problems for every recorded artifact that is gone or whose sha256 changed.
+
+    An artifact recorded as MISSING is passed over, and so is the whole check when
+    artifacts.sha256 does not exist.
+    """
     if not ARTIFACTS_FILE.exists():
         return []
     problems = []

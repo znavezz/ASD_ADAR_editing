@@ -9,10 +9,11 @@ source(asd_code("_theme.R"))   # SIFT_CUT
 #
 #   CDS group (Direct Repair) : 2,421 gene-sense G>A SFARI SNVs in
 #                                {Missense, Nonsense, Splice} with a Fix guide
-#                                - same scope as Figure 1D/1E
+#                                - same scope as Figure 2D/2E
 #   Rescue group              :   81 NonG2A StopGained SFARI SNVs passing
 #                                CADD ≥ 25 AND rescue_sift ≥ 0.05
-#                                - pass quadrant of Figure 2
+#                                - the two cuts of the nonsense-rescue analysis
+#                                  (no panel of the build draws that scatter)
 #
 # Total Correctable = 2,502 (no overlap by definition: 94 G>A nonsense are in
 # the CDS group as Direct Repair; the 81 Rescue are non-G>A stop-gained).
@@ -32,6 +33,10 @@ OUT_DIR <- asd_supp_tables_dir("Correctable")
 
 secret <- asd_hasura_secret()
 HASURA <- asd_hasura_url()
+#' POST one GraphQL query to Hasura and return the reply's `data`, with nested
+#' objects flattened into dotted column names. Stops on a GraphQL error.
+#' There is no retry and no check that the query is a read: the only queries
+#' it is given are the ones written in this script.
 gql <- function(q) {
   r <- POST(HASURA, add_headers(`x-hasura-admin-secret` = secret),
             content_type_json(),
@@ -42,7 +47,7 @@ gql <- function(q) {
 }
 
 # --- 1. Pull CDS-group variant IDs (gene-sense G>A, MS/Spl/NS, Fix guide) ----
-q_cds <- '{ variants(where: {class: {_eq: "SNV"},
+q_cds <- '{ variants(order_by: {id: asc}, where: {class: {_eq: "SNV"},
   _or: [
     {ref: {_eq: "G"}, alt: {_eq: "A"}, gene: {strand: {_eq: "+"}}},
     {ref: {_eq: "C"}, alt: {_eq: "T"}, gene: {strand: {_eq: "-"}}}
@@ -56,7 +61,7 @@ cds_ids <- as.integer(gql(q_cds)$variants$id)
 cat("CDS group (gene-sense G>A):", length(cds_ids), "\n")
 
 # --- 2. Pull NonG2A_StopGained variant IDs, then filter to pass-quadrant ----
-q_rescue <- '{ variants(where: {class: {_eq: "SNV"},
+q_rescue <- '{ variants(order_by: {id: asc}, where: {class: {_eq: "SNV"},
   _not: { _or: [
     {ref: {_eq: "G"}, alt: {_eq: "A"}, gene: {strand: {_eq: "+"}}},
     {ref: {_eq: "C"}, alt: {_eq: "T"}, gene: {strand: {_eq: "-"}}}
@@ -71,7 +76,7 @@ cat("NonG2A StopGained universe:", length(rescue_universe_ids), "\n")
 # Per-variant canonical CADD + rescue_sift (chunked)
 chunks <- split(rescue_universe_ids, ceiling(seq_along(rescue_universe_ids) / 500))
 rescue_quality <- bind_rows(lapply(chunks, function(chunk) {
-  q <- sprintf('{ variants(where: {id: {_in: [%s]}}) {
+  q <- sprintf('{ variants(order_by: {id: asc}, where: {id: {_in: [%s]}}) {
     id
     variants_quantitative_scores(where: {quantitative_score: {name: {_eq: "CADD_phred"}}}) {
       quantitative_score { value }
@@ -177,7 +182,7 @@ print(correctable %>% count(sfari_gene_score))
 
 # --- 5. Save ----------------------------------------------------------------
 csv_path <- file.path(OUT_DIR, "Variants_correctable_2502.csv")
-rds_path <- file.path(OUT_DIR, "Variants_correctable_2502.rds")
+rds_path <- file.path(asd_intermediate_dir(), "Variants_correctable_2502.rds")   # a cache, not a table
 write.csv(correctable, csv_path, row.names = FALSE)
 saveRDS(correctable, rds_path)
 cat("\nWrote:\n  ", csv_path, "\n  ", rds_path, "\n", sep = "")

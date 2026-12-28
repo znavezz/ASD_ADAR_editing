@@ -1,5 +1,5 @@
 ---
-title: "Figure 3 panel - Brain expression heatmap (top SFARI-1 genes)"
+title: "Figure 4A, left - Brain expression heatmap (top SFARI-1 genes)"
 date: "`r Sys.Date()`"
 output:
   html_document:
@@ -50,10 +50,10 @@ source_csv     <- file.path(intermediate_dir, paste0("Source_data_", panel_id, "
 
 # Plan
 
-Adapted from `ASD_code_try_ver4_130326_Nave_dataset.rmd` "Figure 2B" - brain
-expression heatmap of the top SFARI-score-1 genes by variant count.  Two
-versions exist in the v4 code; the collaborators asked for the **clean** one (rows
-labelled "GENE" only, no SFARI annotation).  Tag = `A` of Figure 3.
+Adapted from the study team's exploratory notebook, "Figure 2B" - brain
+expression heatmap of the top SFARI-score-1 genes by variant count.  The
+collaborators asked for the **clean** version (rows labelled "GENE" only, no SFARI
+annotation).  It is the left half of Figure 4A in the manuscript.
 
 Inputs:
 
@@ -80,6 +80,13 @@ HASURA_URL    <- if (nzchar(params$hasura_url)) params$hasura_url else asd_hasur
 HASURA_SECRET <- Sys.getenv("HASURA_ADMIN_SECRET")
 stopifnot(nchar(HASURA_SECRET) > 0)
 
+#' POST one read-only GraphQL query to Hasura and return the reply's `data`.
+#'
+#' Refuses anything that is not a read: the text must start with `query` or
+#' `{` and must not contain a mutation or an `insert_`, `update_` or `delete_`
+#' field. A connection error or an HTTP 502/503/504 is retried, up to
+#' `max_retries` attempts with a doubling wait; a GraphQL error stops at once.
+#' Nested objects come back flattened into dotted column names.
 gql_read <- function(query, max_retries = 5) {
   q <- trimws(query)
   if (!grepl("^(query\\b|\\{)", q))
@@ -136,9 +143,9 @@ if (!params$regenerate && have_cache) {
   # Build _in array literal for the genes we care about
   syms_lit <- paste0('"', top_genes, '"', collapse = ",")
   q <- sprintf('{
-    genes(where: { symbol: { _in: [%s] } }) {
+    genes(order_by: { ensg: asc }, where: { symbol: { _in: [%s] } }) {
       symbol
-      gene_expressions(where: { tissue: { organ_id: { _eq: %d } } }) {
+      gene_expressions(order_by: { tissue: { name: asc } }, where: { tissue: { organ_id: { _eq: %d } } }) {
         tissue { name }
         median_tpm
       }

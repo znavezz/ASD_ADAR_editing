@@ -8,7 +8,8 @@
   VALUES   the committed record of what the manuscript reports. Frozen. Allowed only when ALL
            of these hold: the pull request carries the label `paper-values-change`; it adds a
            decision record whose Status is `accepted`; that record names every changed count
-           with its new value and every changed artifact; and the rebuild status is success,
+           with its new value (and with its operation, when other operations use the same
+           alias) and every changed artifact; and the rebuild status is success,
            which means a rebuild from this commit produced exactly the new values.
   GATE     the checks themselves. Allowed only with the label `gate-change`.
 
@@ -29,8 +30,10 @@ import json
 import re
 import subprocess
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TypeVar
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from verify_counts import parse_queries  # noqa: E402  (standard library only at import time)
@@ -38,6 +41,8 @@ from verify_counts import parse_queries  # noqa: E402  (standard library only at
 VALUES_LABEL = "paper-values-change"
 GATE_LABEL = "gate-change"
 REBUILD_CONTEXT = "paper-gate/rebuild"
+
+K = TypeVar("K", str, tuple[str, str])
 
 COUNTS_FILE = "tests/golden/oracle/counts.json"
 ARTIFACTS_FILE = "tests/golden/oracle/artifacts.sha256"
@@ -80,14 +85,21 @@ _STATUS = re.compile(r"\*\*Status:\*\*\s*([^·\n]+)")
 
 
 def _under(path: str, prefixes: tuple[str, ...]) -> bool:
+    """True when the path equals one of `prefixes`, or lies under one that ends in a slash."""
     return any(path.startswith(p) if p.endswith("/") else path == p for p in prefixes)
 
 
 def is_values(path: str) -> bool:
+    """True when the path is part of the frozen record of what the manuscript reports."""
     return _under(path, VALUES_PATHS)
 
 
 def is_gate(path: str) -> bool:
+    """True when the path is one of the checks themselves.
+
+    A path that is both under GATE_PATHS and a frozen value (the oracle files under
+    tests/golden/) counts as a value, not as a check.
+    """
     return _under(path, GATE_PATHS) and not is_values(path)
 
 
@@ -103,8 +115,8 @@ class PullRequest:
     changed: tuple[str, ...]
     labels: frozenset[str] = frozenset()
     rebuild_status: str | None = None
-    counts_base: dict[str, int] = field(default_factory=dict)
-    counts_head: dict[str, int] = field(default_factory=dict)
+    counts_base: dict[tuple[str, str], int] = field(default_factory=dict)
+    counts_head: dict[tuple[str, str], int] = field(default_factory=dict)
     artifacts_base: dict[str, str] = field(default_factory=dict)
     artifacts_head: dict[str, str] = field(default_factory=dict)
     queries_base: dict[str, str] = field(default_factory=dict)
@@ -112,12 +124,17 @@ class PullRequest:
     decisions_added: dict[str, str] = field(default_factory=dict)
 
 
-def parse_counts(text: str) -> dict[str, int]:
-    """Flatten counts.json to {alias: value}, the names the manuscript's numbers are pinned under."""
+def parse_counts(text: str) -> dict[tuple[str, str], int]:
+    """Flatten counts.json to {(operation, alias): value}.
+
+    An alias alone does not name a value: the three allele-frequency operations each pin an
+    `Absent` and a `Total`, and read by alias each would overwrite the one before it.
+    """
     if not text.strip():
         return {}
     results = json.loads(text).get("results", {})
-    return {alias: value for r in results.values() for alias, value in r.get("counts", {}).items()}
+    return {(operation, alias): value
+            for operation, r in results.items() for alias, value in r.get("counts", {}).items()}
 
 
 def parse_artifacts(text: str) -> dict[str, str]:
@@ -156,7 +173,8 @@ def parse_query_file(text: str) -> dict[str, str]:
     return out
 
 
-def _changed_keys(base: dict[str, object], head: dict[str, object]) -> list[str]:
+def _changed_keys(base: Mapping[K, object], head: Mapping[K, object]) -> list[K]:
+    """Keys whose value differs between the two dicts, sorted; added and removed keys count."""
     return sorted(k for k in set(base) | set(head) if base.get(k) != head.get(k))
 
 
@@ -166,6 +184,7 @@ def _digits(text: str) -> str:
 
 
 def _accepted(decision: str) -> bool:
+    """True when the decision record's `**Status:**` field begins with "accepted"."""
     m = _STATUS.search(decision)
     return bool(m) and m.group(1).strip().lower().startswith("accepted")
 
@@ -215,17 +234,22 @@ def evaluate(pr: PullRequest) -> list[str]:
                         f"query `{name}` in {QUERIES_FILE} changes what it asks or expects, and "
                         "the accepted decision record does not name it"
                     )
-            for alias in _changed_keys(pr.counts_base, pr.counts_head):
-                new = pr.counts_head.get(alias)
+            aliases = [alias for _, alias in set(pr.counts_base) | set(pr.counts_head)]
+            for operation, alias in _changed_keys(pr.counts_base, pr.counts_head):
+                new = pr.counts_head.get((operation, alias))
+                shared = aliases.count(alias) > 1  # then the alias alone does not say which value
                 if new is None:
                     failures.append(
-                        f"count `{alias}` is removed. A published count can be corrected, "
-                        "never dropped"
+                        f"count `{alias}` of `{operation}` is removed. A published count can be "
+                        "corrected, never dropped"
                     )
-                elif alias not in text or str(new) not in text:
+                elif alias not in text or str(new) not in text or (shared and operation not in text):
                     failures.append(
-                        f"count `{alias}` changes from {pr.counts_base.get(alias)} to {new}, and the "
-                        "accepted decision record does not name it together with its new value"
+                        f"count `{alias}` of `{operation}` changes from "
+                        f"{pr.counts_base.get((operation, alias))} to {new}, and the accepted decision "
+                        "record does not name it together with its new value"
+                        + (" and its operation, which it needs because other operations use the same alias"
+                           if shared else "")
                     )
             for path in _changed_keys(pr.artifacts_base, pr.artifacts_head):
                 if path.rsplit("/", 1)[-1] not in text:
@@ -243,11 +267,14 @@ def _git(*args: str) -> str:
 
 
 def _show(sha: str, path: str) -> str:
+    """The content of a file at a commit, or an empty string when the commit has no such file."""
     r = subprocess.run(["git", "show", f"{sha}:{path}"], capture_output=True, text=True)
     return r.stdout if r.returncode == 0 else ""
 
 
 def _name_status(spec: str) -> list[tuple[str, list[str]]]:
+    """The rows of `git diff --name-status -M` as (status, paths). A rename carries two
+    paths, the old one and the new one."""
     rows = []
     for line in _git("diff", "--name-status", "-M", spec).splitlines():
         status, *paths = line.split("\t")
@@ -282,6 +309,12 @@ def same_rebuild_inputs(old: str, new: str) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run one of the two commands and return the exit status.
+
+    `check` prints every reason the pull request is rejected and returns 0 when there is none.
+    `same-rebuild-inputs` prints every path that differs between the two commits and that a
+    rebuild's verdict depends on, and returns 0 when there is none.
+    """
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="mode", required=True)
     check = sub.add_parser("check", help="judge a pull request")

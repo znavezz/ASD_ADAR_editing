@@ -12,6 +12,12 @@ from _db import databases, query_text
 
 
 def main(name: str, variant_id: int) -> None:
+    """Print five views of one variant, each from the published database and from the run.
+
+    The variant itself, its guides, its bystanders per guide type, the other variants whose
+    guide has the same sequence, and the bystanders stored under its guides, counted per
+    variant they are filed under.
+    """
     v = variant_id
     probes = {
         "variant": f"SELECT v.id, c.chr, c.start, v.ref, v.alt, g.strand, g.symbol FROM variants v JOIN coordinates c ON c.id=v.coordinate_id JOIN genes g ON g.ensg=v.gene_ensg WHERE v.id={v}",

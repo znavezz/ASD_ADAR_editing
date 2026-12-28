@@ -10,8 +10,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     ports:
       - "${SERVER_HOST}:${POSTGRES_PORT}:5432"
-    # One host only. /private8 is shared, so the same data directory is visible from
-    # every machine, and Postgres's own lock cannot see a server on another host. Two
+    # One host only. The project storage is shared, so the same data directory is visible
+    # from every machine, and Postgres's own lock cannot see a server on another host. Two
     # hosts each bringing this stack up after a reboot ran two servers on the published
     # database for three weeks (docs/decisions/0006). The container now refuses to start
     # anywhere but ASD_DB_HOST, before Postgres ever opens the data directory.
@@ -37,7 +37,6 @@ services:
     depends_on:
       - postgres
     environment:
-      # Reuse variables to dynamically build the URL
       HASURA_GRAPHQL_DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       HASURA_GRAPHQL_ENABLE_CONSOLE: "true"
       HASURA_GRAPHQL_ADMIN_SECRET: ${HASURA_ADMIN_SECRET}

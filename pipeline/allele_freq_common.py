@@ -3,11 +3,9 @@ Shared allele-frequency helpers - the single source of truth for turning VEP
 `Extra` columns into rows of `public.allele_frequencies` (one row per variant that
 carries any population frequency).
 
-Used by both:
-  * phase2_db.py            - populates the table during a normal pipeline run
-
-Keeping the column map, the value coercion, the variant lookup and the upsert
-mutation here guarantees the pipeline and the backfill write byte-identical rows.
+Used by phase2_db.py, which populates the table during a normal pipeline run.
+The column map, the value coercion, the variant lookup and the upsert mutation
+all live here.
 
 Frequencies reach VEP via `--everything` (gnomAD `--af_gnomade`/`--af_gnomadg` +
 1000G + `--max_af`) - see phase1_preprocess.py. This table stores the gnomAD
@@ -58,6 +56,8 @@ _NULL_TOKENS = {"", "-", ".", "nan", "none", "null", "na"}
 
 
 def _to_float(x):
+    """A VEP value as a float. None for a missing value, a NaN, one of the null tokens
+    (`-`, `.`, `NA`, ...) and anything that does not parse as a number."""
     if x is None:
         return None
     if isinstance(x, float) and x != x:  # NaN
@@ -72,6 +72,7 @@ def _to_float(x):
 
 
 def _to_text(x):
+    """A VEP value as stripped text. None for a missing value, a NaN and the null tokens."""
     if x is None:
         return None
     if isinstance(x, float) and x != x:
