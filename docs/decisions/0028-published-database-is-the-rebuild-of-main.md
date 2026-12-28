@@ -72,6 +72,22 @@ the oracle pins is among them, and the supplementary tables are the same byte fo
   corrected ones answer 889.
 - A dump of the rebuild itself.
 
+## The kept dump of the pre-correction database restores
+
+Checked on 2026-12-28, because the dump is what stands behind the numbers of the manuscript
+as it was submitted. It was restored into an empty throwaway database and judged:
+
+- the restore reported no error and gave all 48 tables;
+- the row count and the content fingerprint of every table equal those taken of the live
+  database on 2026-12-22, before decision 0019 replaced it;
+- the oracle of the branch `reference/before-shared-guide-correction`, which pins the values
+  as submitted, agrees in every count (891, 404 and 315 among them), and the oracle of `main`
+  disagrees in those three and in nothing else;
+- TableS1, TableS2 and TableS3 exported from it with that branch's script are identical to
+  that branch's checksums.
+
+The throwaway database was removed afterwards.
+
 ## To undo
 
 Stop the published stack, move the current data directory aside, rename the kept one back, and
