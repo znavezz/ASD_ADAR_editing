@@ -1,38 +1,40 @@
-"""The off-target counts of the manuscript (1,923 and 681 guides with none) rest on two steps.
-
-BLAT's alignments are given a percent identity by the formula of the UCSC web tool
-(`helpers.calculate_psl_percent_identity`), and `_blat_all_guides` of phase 3 counts, for each
-guide and each threshold, the alignments at or above it and takes one off for the guide's own
-locus. Neither step ran in a test: both are exercised here with BLAT's own run replaced by
-rows of its output format, so no genome is searched.
-
-Phase 3 is a script that queries the database at import, so its function is lifted out of
-the source and executed alone rather than imported.
-"""
-import ast
-from concurrent.futures import ThreadPoolExecutor, as_completed
+"""Study alignment counts from synthetic PSL rows, without searching a genome."""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Sequence, TypedDict
+from unittest.mock import patch
 
 import pandas as pd
 import pytest
 
+import guide_building as shared
 import helpers
 
-ROOT = Path(__file__).resolve().parents[2]
-PHASE3 = ROOT / "pipeline" / "phase3_guides.py"
+
+class Row(TypedDict):
+    matches: int
+    misMatches: int
+    repMatches: int
+    qNumInsert: int
+    tNumInsert: int
+    qName: str
+    qStart: int
+    qEnd: int
+    tStart: int
+    tEnd: int
 
 
-def _row(query: str, matches: int, mismatches: int = 0, target_span: int | None = None, **more: int) -> dict:
-    """One alignment of a 41-nt guide as a row of BLAT's PSL output."""
+def _row(query: str, matches: int, mismatches: int = 0, target_span: int | None = None, qNumInsert: int = 0) -> Row:
     aligned = matches + mismatches
-    row = {"matches": matches, "misMatches": mismatches, "repMatches": 0, "qNumInsert": 0, "tNumInsert": 0,
-           "qName": query, "qStart": 0, "qEnd": aligned, "tStart": 1000, "tEnd": 1000 + (target_span or aligned)}
-    return {**row, **more}
+    return {"matches": matches, "misMatches": mismatches, "repMatches": 0, "qNumInsert": qNumInsert, "tNumInsert": 0,
+            "qName": query, "qStart": 0, "qEnd": aligned, "tStart": 1000, "tEnd": 1000 + (target_span or aligned)}
 
 
-def _identity(row: dict) -> float:
-    return helpers.calculate_psl_percent_identity(*(row[key] for key in (
-        "matches", "misMatches", "repMatches", "qNumInsert", "tNumInsert", "qStart", "qEnd", "tStart", "tEnd")))
+def _identity(row: Row) -> float:
+    return helpers.calculate_psl_percent_identity(
+        row["matches"], row["misMatches"], row["repMatches"], row["qNumInsert"], row["tNumInsert"],
+        row["qStart"], row["qEnd"], row["tStart"], row["tEnd"],
+    )
 
 
 def test_six_mismatches_in_41_are_an_off_target_and_seven_are_not() -> None:
@@ -50,23 +52,15 @@ def test_a_gap_and_a_difference_in_length_count_against_the_identity() -> None:
     assert _identity(_row("g", 0)) == 0.0, "an empty alignment is no match at all"
 
 
-def _count(rows: list[dict], guides: list[str]) -> dict[str, dict]:
-    """Run phase 3's `_blat_all_guides` on these guides with BLAT's answer set to `rows`."""
-    source = ast.parse(PHASE3.read_text())
-    wanted = [node for node in source.body
-              if (isinstance(node, ast.FunctionDef) and node.name == "_blat_all_guides")
-              or (isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") in ("IDENTITY_THRESHOLDS", "BLAT_CHUNK_SIZE"))]
-    assert len(wanted) == 3, "phase 3 no longer defines the counter, its thresholds and its chunk size"
-    columns = ["matches", "misMatches", "repMatches", "qNumInsert", "tNumInsert", "qName", "qStart", "qEnd", "tStart", "tEnd"]
-    namespace = {
-        "pd": pd, "hp": helpers, "as_completed": as_completed, "ProcessPoolExecutor": ThreadPoolExecutor,
-        "BLAT_WORKERS": 2,
-        # every chunk gets the alignments of its own guides, as BLAT would return them
-        "_run_blat_chunk": lambda chunk, reference, index, kind: pd.DataFrame(
-            [row for row in rows if row["qName"] in {str(guide["variant_id"]) for guide in chunk}], columns=columns),
-    }
-    exec(compile(ast.Module(wanted, []), str(PHASE3), "exec"), namespace)
-    return namespace["_blat_all_guides"]([{"variant_id": int(guide), "sequence": "A" * 41} for guide in guides], "genome", "pre_mRNA")
+def _count(rows: list[Row], guides: list[str]) -> dict[str, dict[str, int]]:
+    def align(chunk: Sequence[shared.Guide], *args: object) -> pd.DataFrame:
+        ids = {str(guide["variant_id"]) for guide in chunk}
+        return pd.DataFrame([row for row in rows if row["qName"] in ids])
+
+    config = shared.Blat("blat", Path("."), 2, "test", ThreadPoolExecutor)
+    records = [shared.build_guide({"1": "A" * 41}, "1", 21, "+", "pre_mRNA", int(g), "Fix")[0] for g in guides]
+    with patch.object(shared, "run_blat_chunk", side_effect=align):
+        return shared.count_hits(records, "genome", "pre_mRNA", config)
 
 
 def test_a_guide_that_aligns_only_to_its_own_locus_has_no_off_target() -> None:

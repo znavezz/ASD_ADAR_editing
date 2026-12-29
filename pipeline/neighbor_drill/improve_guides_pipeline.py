@@ -18,7 +18,7 @@ Scope + scoring (locked spec):
   * Marginal/net SIFT is left to the analyst - derivable from the already-stored variant SIFT and
     the intended-edit SIFT (neighbor_edit_scores); no extra columns.
 
-The guide-extraction / bystander-finding / BLAT helpers are copied from phase3 (self-contained).
+Guide construction and alignment use the same implementation as Fix and Rescue.
 `populate_improve_guides()` is called by phase3.
 """
 
@@ -26,10 +26,8 @@ import os
 import sys
 import logging
 from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 
-import pandas as pd
-from Bio.Seq import Seq
 from pyfaidx import Fasta
 from tqdm import tqdm
 
@@ -38,6 +36,7 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 import cadd_local
 import helpers as hp
+import guide_building as guides
 from . import offline_vep as ov
 
 log = logging.getLogger(__name__)
@@ -45,80 +44,13 @@ log = logging.getLogger(__name__)
 # module-level config, set by populate_improve_guides()
 genome_fasta = cds_fasta = None
 needs_chr_prefix = False
-BLAT_PATH = None
-BLAT_WORKERS = 8
-BLAT_DIR = None
-
-BLAT_CHUNK_SIZE = 500
-IDENTITY_THRESHOLDS = [100, 95, 90, 85]
-col_names = ['matches', 'misMatches', 'repMatches', 'nCount', 'qNumInsert', 'qBaseInsert',
-             'tNumInsert', 'tBaseInsert', 'strand', 'qName', 'qSize', 'qStart', 'qEnd',
-             'tName', 'tSize', 'tStart', 'tEnd', 'blockCount', 'blockSizes', 'qStarts', 'tStarts']
-
-
 # _ROOT is pipeline/ - right for the sys.path insert above, since helpers.py lives there.
 # Data paths are relative to the REPOSITORY, one level further up. Conflating the two
 # resolved Resources/... to pipeline/Resources/... once neighbor_drill moved a level deeper.
-from ._repo import REPO as _REPO, resolve as _resolve
+from ._repo import resolve as _resolve
 
 
-
-
-# ── guide extraction + bystander finding (verbatim from phase3) ──
-def extract_guide(fasta_handle, key, pos, strand="+", n=20):
-    """The guide around 1-based `pos` of sequence `key`, and the variant's 0-based index in it.
-
-    The guide is `n` bases either side of the position (fewer at an end of the sequence), in
-    upper case. On the minus strand it is reverse-complemented and the index mirrored with it.
-    Raises ValueError when the position lies outside the sequence.
-    """
-    full_seq = fasta_handle[key]
-    seq_len = len(full_seq)
-    idx = pos - 1
-    if idx < 0 or idx >= seq_len:
-        raise ValueError(f"Position {pos} out of bounds for {key} ({seq_len})")
-    start = max(0, idx - n)
-    end = min(seq_len, idx + n + 1)
-    guide_seq = str(full_seq[start:end])
-    variant_idx = idx - start
-    if strand == "-":
-        guide_seq = str(Seq(guide_seq).reverse_complement())
-        variant_idx = len(guide_seq) - 1 - variant_idx
-    return guide_seq.upper(), variant_idx
-
-
-def find_bystanders(guide, variant_idx, position, strand="+", window_size=10):
-    """Editable A's within ±window_size of the variant (variant itself excluded)."""
-    position = int(position)
-    context = guide.upper().replace("T", "U")
-    context_len = len(context)
-    out = []
-    for i in range(max(0, variant_idx - window_size), min(context_len, variant_idx + window_size + 1)):
-        if i == variant_idx:
-            continue
-        if context[i] == "A":
-            offset = i - variant_idx
-            if strand == "-":
-                offset = -offset
-            out.append({"has_u_before": (i > 0 and context[i - 1] == "U"),
-                        "has_u_after": (i < context_len - 1 and context[i + 1] == "U"),
-                        "position": position + offset})
-    return out
-
-
-def make_guide_obj(guide_type, variant_id, sequence, variant_idx, edit_type=None):
-    """A guide object as the rest of this module passes it around.
-
-    The off-target counts and the bystanders start empty and are filled in by later steps.
-    `variant_idx` is the variant's 1-based place in `sequence`. An Improve guide has no
-    read-through SIFT, so `rescue_sift` is always None.
-    """
-    return {"hits_85": None, "hits_90": None, "hits_95": None, "hits_100": None,
-            "sequence": sequence, "variant_id": variant_id, "variant_idx": variant_idx,
-            "bystanders": [], "type": guide_type, "edit_type": edit_type, "rescue_sift": None}
-
-
-def process_variant_cpu(v, edit_type="Improve"):
+def process_variant_cpu(v: guides.Variant, edit_type: str = "Improve") -> guides.GuideResult:
     """Guides + bystanders around the VARIANT (no network)."""
     vid = v["id"]
     strand = (v["gene"] or {}).get("strand") or "+"
@@ -126,15 +58,15 @@ def process_variant_cpu(v, edit_type="Improve"):
     if needs_chr_prefix and not chrom.startswith("chr"):
         chrom = "chr" + chrom
     gpos = v["coordinate"]["start"]
-    res = {"variant_id": vid, "strand": strand, "chrom": chrom, "transcript_id": None, "tid_ver": None,
+    res: guides.GuideResult = {"variant_id": vid, "strand": strand, "chrom": chrom, "transcript_id": None, "tid_ver": None,
            "pre_bystanders": [], "rna_bystanders": [], "dna_guide_obj": None, "rna_guide_obj": None}
     try:
-        dna_guide, dna_vi = extract_guide(genome_fasta, chrom, gpos, strand, 20)
+        res["dna_guide_obj"], res["pre_bystanders"] = guides.build_guide(
+            genome_fasta, chrom, gpos, strand, "pre_mRNA", vid, edit_type,
+        )
     except Exception as e:
         res["error"] = f"pre_mRNA: {e}"
         return res
-    res["dna_guide_obj"] = make_guide_obj("pre_mRNA", vid, dna_guide, dna_vi + 1, edit_type)
-    res["pre_bystanders"] = find_bystanders(dna_guide, dna_vi, gpos, strand)
     feats = v.get("variants_features") or []
     feat = (feats[0].get("feature") if feats else None) or {}
     tid = feat.get("identifier")
@@ -142,73 +74,14 @@ def process_variant_cpu(v, edit_type="Improve"):
         tid_ver = f"{tid}.{feat['version_number']}" if feat.get("version_number") else tid
         try:
             cds_pos = int(v["cds_position"])
-            rna_guide, rna_vi = extract_guide(cds_fasta, tid_ver, cds_pos)
-            res["rna_guide_obj"] = make_guide_obj("mature_mRNA", vid, rna_guide, rna_vi + 1, edit_type)
-            res["rna_bystanders"] = find_bystanders(rna_guide, rna_vi, cds_pos)
+            res["rna_guide_obj"], res["rna_bystanders"] = guides.build_guide(
+                cds_fasta, tid_ver, cds_pos, "+", "mature_mRNA", vid, edit_type,
+            )
             res["transcript_id"] = tid
             res["tid_ver"] = tid_ver
         except Exception as e:
             res["error_rna"] = f"mature: {e}"
     return res
-
-
-# ── BLAT (from phase3; ThreadPool since BLAT is a subprocess) ──
-def run_blat_chunk(chunk_guides, reference, chunk_id, guide_type):
-    """Align one chunk of guides to `reference` with BLAT and return the PSL rows as a DataFrame.
-
-    Each guide is written to the query FASTA under its variant id, which is how its hits are
-    found again. The query file and the result file are removed afterwards. A BLAT that exits
-    with an error raises.
-    """
-    query_path = BLAT_DIR / f"improve_{guide_type}_chunk{chunk_id}.fa"
-    results_path = BLAT_DIR / f"improve_{guide_type}_chunk{chunk_id}.psl"
-    with open(query_path, "w") as f:
-        for g in chunk_guides:
-            f.write(f">{g['variant_id']}\n{g['sequence']}\n")
-    import subprocess
-    subprocess.run([BLAT_PATH, str(reference), str(query_path), str(results_path),
-                    "-out=psl", "-stepSize=5", "-repMatch=2253", "-minScore=20", "-minIdentity=0"],
-                   check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    try:
-        df = pd.read_csv(results_path, sep="\t", skiprows=5, names=col_names)
-    except pd.errors.EmptyDataError:
-        df = pd.DataFrame(columns=col_names)
-    os.remove(query_path)
-    os.remove(results_path)
-    return df
-
-
-def blat_all_guides(guides, reference, guide_type):
-    """Off-target counts for a list of guides aligned to `reference`.
-
-    Returns {variant id as text: {"hits_100": n, "hits_95": n, "hits_90": n, "hits_85": n}}:
-    the number of BLAT alignments at or above each percent identity, less one at every
-    threshold, the one taken to be the guide's own site. A guide with no alignment at all is
-    absent from the result.
-    """
-    if not guides:
-        return {}
-    chunks = [guides[i:i + BLAT_CHUNK_SIZE] for i in range(0, len(guides), BLAT_CHUNK_SIZE)]
-    all_dfs = []
-    with ThreadPoolExecutor(max_workers=min(BLAT_WORKERS, len(chunks))) as pool:
-        futures = {pool.submit(run_blat_chunk, ch, reference, idx, guide_type): idx for idx, ch in enumerate(chunks)}
-        for fut in tqdm(as_completed(futures), total=len(futures), desc=f"BLAT {guide_type}"):
-            all_dfs.append(fut.result())
-    blat_df = pd.concat(all_dfs, ignore_index=True)
-    if blat_df.empty:
-        return {}
-    blat_df["identity"] = blat_df.apply(lambda r: hp.calculate_psl_percent_identity(
-        r["matches"], r["misMatches"], r["repMatches"], r["qNumInsert"], r["tNumInsert"],
-        r["qStart"], r["qEnd"], r["tStart"], r["tEnd"]), axis=1)
-    blat_df["qName"] = blat_df["qName"].astype(str)
-    hits = {}
-    for thr in IDENTITY_THRESHOLDS:
-        for vid, n in blat_df[blat_df["identity"] >= thr]["qName"].value_counts().to_dict().items():
-            hits.setdefault(vid, {})[f"hits_{thr}"] = max(0, n - 1)
-    for vid in hits:
-        for thr in IDENTITY_THRESHOLDS:
-            hits[vid].setdefault(f"hits_{thr}", 0)
-    return hits
 
 
 # ── offline VEP (SIFT, codons, consequence) ──
@@ -242,24 +115,13 @@ def _cadd_allele(lone_entry, lone_tc):
 TRANSCRIPT_MISSES = 0
 
 
-def _pick_tc(entry: dict | None, transcript_id: str | None = None) -> dict:
-    """The annotation of `transcript_id` in a VEP answer, or {} when it is absent.
-
-    An answer carries one transcript, the one VEP picks, usually but not always the one asked
-    about. This used to fall back to whatever transcript came back, scoring the bystander
-    with another isoform's codon, SIFT and consequence; phase 3 leaves it blank, and so does
-    this now (docs/decisions/0013).
-    """
+def _pick_tc(entry: guides.VepAnswer | None, transcript_id: str | None = None) -> guides.Annotation:
+    """Track misses for the Improve log while sharing the transcript rule."""
     global TRANSCRIPT_MISSES
-    if entry is None:
-        return {}
-    tcs = entry.get("transcript_consequences", []) or []
-    if transcript_id:
-        match = next((t for t in tcs if t.get("transcript_id") == transcript_id), None)
-        if match is None and tcs:
-            TRANSCRIPT_MISSES += 1
-        return match or {}
-    return tcs[0] if tcs else {}
+    selected = guides.pick_tc(entry, transcript_id)
+    if transcript_id and not selected and entry and entry.get("transcript_consequences"):
+        TRANSCRIPT_MISSES += 1
+    return selected
 
 
 GET_IMPROVE_GUIDE_VARIANTS = """
@@ -292,29 +154,11 @@ query($limit: Int!, $offset: Int!) {
 }
 """
 
-INSERT_GUIDES = """
-mutation($objects: [guides_insert_input!]!) {
-  insert_guides(objects: $objects,
-    on_conflict: {constraint: guides_sequence_type_key, update_columns: [hits_85, hits_90, hits_95, hits_100]}
-  ) { affected_rows returning { id sequence type } }
-}
-"""
 INSERT_BYSTANDERS = """
 mutation($objects: [bystanders_insert_input!]!) {
   insert_bystanders(objects: $objects, on_conflict: {constraint: bystanders_pkey, update_columns: []}) { affected_rows }
 }
 """
-
-
-def _prepare_guide(g):
-    """The nested insert object for one guide: the guide row and, under it, the link to its
-    variant. Bystanders are inserted separately, once the guide ids are known."""
-    return {"sequence": g["sequence"], "type": g["type"],
-            "hits_85": g["hits_85"], "hits_90": g["hits_90"], "hits_95": g["hits_95"], "hits_100": g["hits_100"],
-            "variants_guides": {"data": [{"variant_id": g["variant_id"], "variant_idx": g["variant_idx"],
-                                          "edit_type": g.get("edit_type"), "rescue_sift": None}],
-                                "on_conflict": {"constraint": "variants_guides_pkey",
-                                                "update_columns": ["variant_idx", "edit_type", "rescue_sift"]}}}
 
 
 def _fetch_variants(gql, limit):
@@ -333,10 +177,10 @@ def _fetch_variants(gql, limit):
     return rows
 
 
-def populate_improve_guides(limit=None, dry_run=False, forks=8):
+def populate_improve_guides(limit: int | None = None, dry_run: bool = False, forks: int = 8) -> None:
     """Build + insert Improve guides + bystanders (offline SIFT, CADD from the local file).
     Reads paths from env."""
-    global genome_fasta, cds_fasta, needs_chr_prefix, BLAT_PATH, BLAT_WORKERS, BLAT_DIR
+    global genome_fasta, cds_fasta, needs_chr_prefix
     gql = hp.gql
     GENOME = _resolve(os.environ["GENOME_REFERENCE_HG19"])
     CDS_REFERENCE = _resolve(os.environ["CDS_REFERENCE"])
@@ -491,11 +335,12 @@ def populate_improve_guides(limit=None, dry_run=False, forks=8):
     # ── BLAT off-target (guides are around the variant) ──
     pre = [g for g in all_guides if g["type"] == "pre_mRNA" and g["sequence"]]
     mat = [g for g in all_guides if g["type"] == "mature_mRNA" and g["sequence"]]
-    pre_hits = blat_all_guides(pre, GENOME, "pre_mRNA")
-    mat_hits = blat_all_guides(mat, MANE_CDS_REFERENCE, "mature_mRNA")
+    config = guides.Blat(BLAT_PATH, BLAT_DIR, BLAT_WORKERS, "improve", ThreadPoolExecutor)
+    pre_hits = guides.count_hits(pre, GENOME, "pre_mRNA", config, verbose=True)
+    mat_hits = guides.count_hits(mat, MANE_CDS_REFERENCE, "mature_mRNA", config, verbose=True)
     for g in all_guides:
         h = (pre_hits if g["type"] == "pre_mRNA" else mat_hits).get(str(g["variant_id"]))
-        for thr in IDENTITY_THRESHOLDS:
+        for thr in guides.IDENTITY_THRESHOLDS:
             g[f"hits_{thr}"] = (h or {}).get(f"hits_{thr}", 0)
 
     n_by = sum(len(g["bystanders"]) for g in all_guides)
@@ -511,7 +356,7 @@ def populate_improve_guides(limit=None, dry_run=False, forks=8):
 
     guide_ids: dict[tuple[str, str], int] = {}
     for i in tqdm(range(0, len(all_guides), 100), desc="Insert guides"):
-        res = gql(INSERT_GUIDES, {"objects": [_prepare_guide(g) for g in all_guides[i:i + 100]]})
+        res = gql(guides.INSERT_GUIDES_MUTATION, {"objects": [guides.prepare_guide(g) for g in all_guides[i:i + 100]]})
         for ret in res["insert_guides"]["returning"]:
             guide_ids[(ret["sequence"], ret["type"])] = ret["id"]
     # Linked from every guide object, so variants sharing a guide each keep their own

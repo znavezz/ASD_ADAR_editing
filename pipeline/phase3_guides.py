@@ -30,14 +30,12 @@ FASTA, and Docker for the pinned VEP image. It asks no web service.
 # for itself; only genuine shared state still arrives from the runner.
 import os
 import logging
-import subprocess
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 from tqdm import tqdm
-from typing import Tuple
 from pyfaidx import Fasta
-from Bio.Seq import Seq
+import guide_building as guides
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 
 import cadd_local
@@ -117,7 +115,6 @@ fix_variants = gql(GET_FIX_VARIANTS, {})["variants"]
 logging.info(f"✅ Found {len(fix_variants)} Fix variants")
 
 
-
 # Step 1: Query Rescue variants (StopGained, excluding G>A)
 GET_RESCUE_VARIANTS = """
 query GetRescueVariants {
@@ -180,41 +177,6 @@ rescue_variants = gql(GET_RESCUE_VARIANTS, {})["variants"]
 logging.info(f"✅ Found {len(rescue_variants)} Rescue variants")
 
 
-
-
-
-
-def _extract_guide(fasta_handle: Fasta, key: str, pos: int, strand: str = '+', n: int = 20) -> Tuple[str, int]:
-    """
-    Extract a guide sequence of length 2n+1 centered around the given position from the FASTA handle.
-    Returns:
-    - guide_seq: The extracted guide sequence (reverse complemented if strand is '-')
-    - variant_idx: The 0-based index of the variant position within the guide sequence
-    """
-    full_seq = fasta_handle[key]
-    seq_len = len(full_seq)
-    idx = pos - 1  # Convert to 0-based index
-
-    if idx < 0 or idx >= seq_len:
-        raise ValueError(f"Position {pos} out of bounds for sequence {key} of length {seq_len}")
-    
-    start = max(0, idx - n)
-    end = min(seq_len, idx + n + 1)
-    guide_seq = str(full_seq[start:end])
-    variant_idx = idx - start
-
-    if strand == '-':
-        guide_seq = str(Seq(guide_seq).reverse_complement())
-        variant_idx = len(guide_seq) - 1 - variant_idx  # Mirror the index after reverse complement
-
-    guide_seq = guide_seq.upper()
-
-    if len(guide_seq) < 2 * n + 1 and pos - n > 0 and pos + n <= seq_len:
-        raise ValueError(f"Extracted guide sequence is too short: expected {2*n+1} bases, got {len(guide_seq)} for {key}:{pos} ({strand})")
-    
-    return guide_seq, variant_idx
-
-
 GET_CODONS = """
 query GetCodons {
   codons {
@@ -231,102 +193,6 @@ codons_data = gql(GET_CODONS, {})["codons"]
 codons_lookup = {f"{c['nt1']}{c['nt2']}{c['nt3']}": c for c in codons_data}
 logging.info(f"✅ Loaded {len(codons_lookup)} codons")
 logging.info(codons_lookup)
-
-
-
-def _find_bystanders(guide: str, variant_idx: int, position: int, strand: str = '+', window_size: int = 10):
-    """
-    Find adenosines within ±window_size of variant position in RNA context.
-    
-    Args:
-        guide: guide sequence (already reverse-complemented for '-' strand)
-        variant_idx: Index of the variant in the guide (0-based)
-        position: position of the variant (genomic for pre-mRNA, CDS for mature mRNA)
-        strand: '+' or '-' - determines how offsets map to positions
-        window_size: Window size around variant (default: 10)
-    
-    Returns:
-        List of bystander dicts with all required schema fields
-    """
-    try:
-        position = int(position)
-    except (ValueError, TypeError):
-        raise ValueError(f"Invalid position value: {position}")
-    
-    if guide is None:
-        raise ValueError("Guide sequence must be provided")
-    
-    if variant_idx is None:
-        raise ValueError("Variant index must be provided")
-    
-    
-    context = guide.upper().replace('T', 'U')
-    context_len = len(context)
-    
-    if variant_idx < 0 or variant_idx >= context_len:
-        raise ValueError(f"Variant index {variant_idx} out of bounds for guide of length {context_len}")
-    
-    bystanders = []
-    start_idx = max(0, variant_idx - window_size)
-    end_idx = min(context_len, variant_idx + window_size + 1)
-    
-    for i in range(start_idx, end_idx):
-        if i == variant_idx:  # Skip variant position
-            continue
-        
-        if context[i] == 'A':
-            # Calculate absolute position accounting for strand
-            # '+' strand or CDS: moving right in guide = increasing position
-            # '-' strand (genomic): moving right in guide (RC'd) = decreasing genomic position
-            offset = i - variant_idx
-            if strand == '-':
-                offset = -offset
-            bystander_pos = position + offset
-            
-            # Check for adjacent U (context already has U not T)
-            has_U_before = (i > 0 and context[i - 1] == 'U')
-            has_U_after = (i < context_len - 1 and context[i + 1] == 'U')
-            
-            bystander_dict = {
-                "has_u_before": has_U_before,
-                "has_u_after": has_U_after,
-                "position": bystander_pos,
-            }
-            
-            bystanders.append(bystander_dict)
-    
-    return bystanders
-
-
-
-
-# graphql mutation for nested guides inserting 
-INSERT_GUIDES = """
-mutation InsertGuides($objects: [guide_insert_input!]!) {
-  insert_guide(objects: $objects) {
-    affected_rows
-    returning {
-      id
-      sequence
-      variant_id
-      variant { 
-        id
-        ref
-        alt
-        coordinate { chr start }
-        gene { strand }
-      }
-      bystanders {
-        id
-        position
-        has_adjacent_u
-      }
-    }
-  }
-}
-"""
-
-
 
 
 # ── Cell: Helper functions ──
@@ -390,40 +256,6 @@ def _build_rescue_sift_query(variant: dict) -> tuple[int, str, str] | None:
 
     return (variant["id"], hgvs, transcript_id)
 
-def _make_guide_obj(guide_type: str, variant_id: int, sequence: str, variant_idx: int, edit_type: str = None, rescue_sift: float | None = None) -> dict:
-    """A guide object as the rest of the stage passes it around.
-
-    The off-target counts and the bystanders start empty and are filled in by later steps.
-    `variant_idx` is the variant's 1-based place in `sequence`.
-    """
-    return {
-        "hits_85": None, "hits_90": None, "hits_95": None, "hits_100": None,
-        "sequence": sequence,
-        "variant_id": variant_id,
-        "variant_idx": variant_idx,
-        "bystanders": [],
-        "type": guide_type,
-        "edit_type": edit_type,
-        "rescue_sift": rescue_sift,
-    }
-
-
-def _pick_tc(entry: dict | None, transcript_id: str | None = None) -> dict:
-    """The transcript annotation to read from one VEP answer.
-
-    With a `transcript_id`, that transcript's annotation, or {} when the answer does not
-    carry it: the fields then stay blank and no other transcript's values are used. Without
-    one, the first annotation in the answer, which is the transcript VEP picked. {} when
-    there is no answer.
-    """
-    if entry is None:
-        return {}
-    tcs = entry.get("transcript_consequences", [])
-    if transcript_id:
-        return next((t for t in tcs if t.get("transcript_id") == transcript_id), {})
-    return tcs[0] if tcs else {}
-
-
 def _build_bystander_obj(bystander: dict, tc: dict, in_cds: bool) -> dict:
     """A bystander record from its position and the transcript annotation chosen for it.
 
@@ -454,10 +286,10 @@ def _build_bystander_obj(bystander: dict, tc: dict, in_cds: bool) -> dict:
         "consequence_names": hp.consequence_terms_to_regions(tc.get("consequence_terms")),
     }
 
-def _process_variant_cpu(variant: dict, edit_type: str = None) -> dict | None:
+def _process_variant_cpu(variant: guides.Variant, edit_type: str | None = None) -> guides.GuideResult:
     """
     CPU-only work per variant: extract guides + find bystanders + build HGVS strings.
-    Returns a dict with everything needed for the VEP stage, or None on failure.
+    Returns the VEP inputs and any errors recorded for this variant.
     No network calls here - safe for threads/processes.
     """
     vid = variant["id"]
@@ -467,12 +299,13 @@ def _process_variant_cpu(variant: dict, edit_type: str = None) -> dict | None:
         chrom = "chr" + chrom
     gpos = variant["coordinate"]["start"]
 
-    result = {"variant_id": vid, "errors": [], "edit_type": edit_type}
+    result: guides.GuideResult = {"variant_id": vid, "errors": [], "edit_type": edit_type}
 
     # ── pre-mRNA guide ──
     try:
-        dna_guide, dna_vi = _extract_guide(genome_fasta_hg19, chrom, gpos, strand, 20)
-        result["dna_guide_obj"] = _make_guide_obj("pre_mRNA", vid, dna_guide, dna_vi + 1, edit_type=edit_type)
+        result["dna_guide_obj"], pre_bystanders = guides.build_guide(
+            genome_fasta_hg19, chrom, gpos, strand, "pre_mRNA", vid, edit_type,
+        )
     except Exception as e:
         result["errors"].append((vid, "pre_mRNA", str(e)))
         return result  # can't continue without pre-mRNA guide
@@ -489,8 +322,9 @@ def _process_variant_cpu(variant: dict, edit_type: str = None) -> dict | None:
             transcript_id = variant["variants_features"][0]["feature"]["identifier"]
             tid_ver = f'{transcript_id}.{variant["variants_features"][0]["feature"]["version_number"]}'
             cds_pos = int(variant["cds_position"])
-            rna_guide, rna_vi = _extract_guide(cds_fasta, tid_ver, cds_pos)
-            result["rna_guide_obj"] = _make_guide_obj("mature_mRNA", vid, rna_guide, rna_vi + 1, edit_type=edit_type)
+            result["rna_guide_obj"], rna_bystanders = guides.build_guide(
+                cds_fasta, tid_ver, cds_pos, "+", "mature_mRNA", vid, edit_type,
+            )
             result["transcript_id"] = transcript_id
             result["tid_ver"] = tid_ver
         except Exception as e:
@@ -501,38 +335,16 @@ def _process_variant_cpu(variant: dict, edit_type: str = None) -> dict | None:
     # ── bystanders (CPU) ──
     allele_string = "T>C" if strand == "-" else "A>G"
 
-    # Process pre-mRNA bystanders
-    try:
-        pre_bystanders = _find_bystanders(dna_guide, dna_vi, gpos, strand)
-        pre_hgvs = [f"{chrom}:g.{b['position']}{allele_string}" for b in pre_bystanders]
-        result["pre_bystanders"] = pre_bystanders
-        result["pre_hgvs"] = pre_hgvs
-    except Exception as e:
-        result["errors"].append((vid, "pre_mRNA_bystanders", str(e)))
-        result["pre_bystanders"] = []
-        result["pre_hgvs"] = []
-
-    # Only process RNA bystanders if we have an RNA guide
+    result["pre_bystanders"] = pre_bystanders
+    result["pre_hgvs"] = [f"{chrom}:g.{b['position']}{allele_string}" for b in pre_bystanders]
     if result["rna_guide_obj"] is not None:
-        try:
-            rna_guide = result["rna_guide_obj"]["sequence"]
-            cds_pos = int(variant["cds_position"])
-            
-            rna_bystanders = _find_bystanders(rna_guide, rna_vi, cds_pos)
-            rna_hgvs = [f"{tid_ver}:c.{b['position']}A>G" for b in rna_bystanders]
-            
-            result["rna_bystanders"] = rna_bystanders
-            result["rna_hgvs"] = rna_hgvs
-        except Exception as e:
-            result["errors"].append((vid, "mature_mRNA_bystanders", str(e)))
-            result["rna_bystanders"] = []
-            result["rna_hgvs"] = []
+        result["rna_bystanders"] = rna_bystanders
+        result["rna_hgvs"] = [f"{tid_ver}:c.{b['position']}A>G" for b in rna_bystanders]
     else:
         result["rna_bystanders"] = []
         result["rna_hgvs"] = []
 
     return result
-
 
 
 # ── Cell: Main pipeline (parallel CPU + batched VEP) ──
@@ -654,7 +466,7 @@ if rescue_sift_queries:
         name="rescue_sift")
     for vid, entry, transcript_id in zip(rescue_vids, rescue_vep_results, rescue_transcripts):
         # Extract SIFT using the specific transcript
-        tc = _pick_tc(entry, transcript_id)
+        tc = guides.pick_tc(entry, transcript_id)
         rescue_sift_lookup[vid] = tc.get("sift_score")
 
 if VERBOSE:
@@ -682,7 +494,7 @@ for res, (start, n_pre, n_rna) in assembly_iter:
 
     try:
         res["dna_guide_obj"]["bystanders"] = [
-            _build_bystander_obj(b, _pick_tc(entry), in_cds=False)
+            _build_bystander_obj(b, guides.pick_tc(entry), in_cds=False)
             for b, entry in zip(res["pre_bystanders"], pre_vep)
         ]
         bystander_records.extend(res["dna_guide_obj"]["bystanders"])
@@ -694,7 +506,7 @@ for res, (start, n_pre, n_rna) in assembly_iter:
     if res["rna_guide_obj"] is not None:
         try:
             res["rna_guide_obj"]["bystanders"] = [
-                _build_bystander_obj(b, _pick_tc(entry, res["transcript_id"]), in_cds=True)
+                _build_bystander_obj(b, guides.pick_tc(entry, res["transcript_id"]), in_cds=True)
                 for b, entry in zip(res["rna_bystanders"], rna_vep)
             ]
             bystander_records.extend(res["rna_guide_obj"]["bystanders"])
@@ -736,7 +548,6 @@ if VERBOSE:
             logging.info(f"  Variant {vid} failed at {step}: {msg[0] if msg else ''}")
 
 
-
 # Where are the nulls coming from?
 no_ref_codon = sum(1 for v in rescue_variants if not v.get("ref_codon"))
 no_pos = sum(1 for v in rescue_variants if v.get("position_in_codon") is None)
@@ -754,107 +565,9 @@ logging.info(f"rescue_sift_lookup non-null: {sum(1 for v in rescue_sift_lookup.v
 logging.info(f"rescue_sift_lookup None values: {sum(1 for v in rescue_sift_lookup.values() if v is None)}")
 
 
-
 # ── Cell: Phase 4 - BLAT off-target analysis ──
 
-BLAT_CHUNK_SIZE = 500  # guides per BLAT query file
-
-col_names = [
-    'matches', 'misMatches', 'repMatches', 'nCount', 'qNumInsert', 'qBaseInsert',
-    'tNumInsert', 'tBaseInsert', 'strand', 'qName', 'qSize', 'qStart', 'qEnd',
-    'tName', 'tSize', 'tStart', 'tEnd', 'blockCount', 'blockSizes', 'qStarts', 'tStarts'
-]
-
-IDENTITY_THRESHOLDS = [100, 95, 90, 85]
-
-
-def _run_blat_chunk(chunk_guides: list[dict], reference: str, chunk_id: int, guide_type: str) -> pd.DataFrame:
-    """Write a chunk of guides to a temp FASTA, run BLAT, return parsed PSL DataFrame."""
-    query_path = BLAT_RESULTS_DIR / f"blat_{guide_type}_chunk{chunk_id}.fa"
-    results_path = BLAT_RESULTS_DIR / f"blat_{guide_type}_chunk{chunk_id}.psl"
-
-    # Write query FASTA - use variant_id as the sequence name for later joining
-    with open(query_path, 'w') as f:
-        for g in chunk_guides:
-            f.write(f">{g['variant_id']}\n{g['sequence']}\n")
-
-    blat_cmd = [
-        BLAT_PATH, reference, query_path, results_path,
-        '-out=psl', '-stepSize=5', '-repMatch=2253',
-        '-minScore=20', '-minIdentity=0',
-    ]
-    subprocess.run(blat_cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-    # Parse results
-    try:
-        df = pd.read_csv(results_path, sep='\t', skiprows=5, names=col_names)
-    except pd.errors.EmptyDataError:
-        df = pd.DataFrame(columns=col_names)
-
-    # Clean up temp files
-    os.remove(query_path)
-    os.remove(results_path)
-
-    return df
-
-
-def _blat_all_guides(guides: list[dict], reference: str, guide_type: str, verbose: bool = False) -> dict[str, dict]:
-    """
-    Run BLAT for a list of guide objects against `reference`.
-    Returns {variant_id: {"hits_85": N, "hits_90": N, "hits_95": N, "hits_100": N}}, keyed
-    on the variant id as text.
-    """
-    if not guides:
-        return {}
-
-    # Split into chunks
-    chunks = [guides[i:i + BLAT_CHUNK_SIZE] for i in range(0, len(guides), BLAT_CHUNK_SIZE)]
-
-    # Run BLAT chunks in parallel
-    all_dfs = []
-    with ProcessPoolExecutor(max_workers=min(BLAT_WORKERS, len(chunks))) as pool:
-        futures = {
-            pool.submit(_run_blat_chunk, chunk, reference, idx, guide_type): idx
-            for idx, chunk in enumerate(chunks)
-        }
-        completed = as_completed(futures)
-        if verbose:
-            completed = tqdm(completed, total=len(futures), desc=f"BLAT {guide_type}")
-        for future in completed:
-            all_dfs.append(future.result())
-
-    if not all_dfs:
-        return {}
-
-    blat_df = pd.concat(all_dfs, ignore_index=True)
-
-    # Calculate percent identity
-    blat_df['identity'] = blat_df.apply(
-        lambda row: hp.calculate_psl_percent_identity(
-            row['matches'], row['misMatches'], row['repMatches'],
-            row['qNumInsert'], row['tNumInsert'],
-            row['qStart'], row['qEnd'], row['tStart'], row['tEnd']
-        ), axis=1
-    )
-
-    # qName is the variant id; keep it as text, which is how the callers look it up
-    blat_df['qName'] = blat_df['qName'].astype(str)
-
-    # Count hits per variant_id per threshold
-    hit_counts = {}
-    for threshold in IDENTITY_THRESHOLDS:
-        threshold_df = blat_df[blat_df['identity'] >= threshold]
-        counts = threshold_df['qName'].value_counts().to_dict()
-        for vid_str, count in counts.items():
-            hit_counts.setdefault(vid_str, {})[f"hits_{threshold}"] = max(0, count - 1)  # Subtract 1 to exclude the perfect match to the intended target
-
-    # Fill missing thresholds with 0
-    for vid_str in hit_counts:
-        for threshold in IDENTITY_THRESHOLDS:
-            hit_counts[vid_str].setdefault(f"hits_{threshold}", 0)
-
-    return hit_counts
-
+blat_config = guides.Blat(BLAT_PATH, BLAT_RESULTS_DIR, BLAT_WORKERS, "blat", ProcessPoolExecutor)
 
 # ── Split guides by type ──
 pre_mrna_guides = [g for g in all_guide_objects if g["type"] == "pre_mRNA" and g["sequence"]]
@@ -866,8 +579,8 @@ if VERBOSE:
     logging.info(f"  mature_mRNA guides: {len(mature_mrna_guides)} → {MANE_CDS_REFERENCE}")
 
 # ── Run BLAT ──
-pre_mrna_hits = _blat_all_guides(pre_mrna_guides, GENOME_REFERENCE_HG19, "pre_mRNA", verbose=VERBOSE)
-mature_mrna_hits = _blat_all_guides(mature_mrna_guides, MANE_CDS_REFERENCE, "mature_mRNA", verbose=VERBOSE)
+pre_mrna_hits = guides.count_hits(pre_mrna_guides, GENOME_REFERENCE_HG19, "pre_mRNA", blat_config, verbose=VERBOSE)
+mature_mrna_hits = guides.count_hits(mature_mrna_guides, MANE_CDS_REFERENCE, "mature_mRNA", blat_config, verbose=VERBOSE)
 
 
 # ── Attach hit counts back to guide objects ──
@@ -879,7 +592,7 @@ for g in all_guide_objects:
         g.update(mature_mrna_hits[vid_str])
     else:
         # No BLAT hits at all → 0 for all thresholds
-        for threshold in IDENTITY_THRESHOLDS:
+        for threshold in guides.IDENTITY_THRESHOLDS:
             g[f"hits_{threshold}"] = 0
 
 
@@ -891,28 +604,7 @@ if VERBOSE:
     logging.info(f"✅ BLAT complete. All guide objects updated with hit counts.")
 
 
-
-
 # ── Cell: Phase 5 - Insert guides + bystanders into DB ──
-
-INSERT_GUIDES_MUTATION = """
-mutation InsertGuides($objects: [guides_insert_input!]!) {
-  insert_guides(
-    objects: $objects,
-    on_conflict: {
-      constraint: guides_sequence_type_key,
-      update_columns: [hits_85, hits_90, hits_95, hits_100]
-    }
-  ) {
-    affected_rows
-    returning {
-      id
-      sequence
-      type
-    }
-  }
-}
-"""
 
 INSERT_BYSTANDERS_MUTATION = """
 mutation InsertBystanders($objects: [bystanders_insert_input!]!) {
@@ -931,27 +623,6 @@ mutation InsertBystanders($objects: [bystanders_insert_input!]!) {
 GUIDE_BATCH_SIZE = 100
 
 
-def _prepare_guide_for_insert(g: dict) -> dict:
-    """The nested insert object for one guide: the guide row and, under it, the link to its
-    variant with the variant's index, edit type and read-through SIFT. Bystanders are not
-    part of it; they are inserted once the guide ids are known."""
-    return {
-        "sequence": g["sequence"],
-        "type": g["type"],
-        "hits_85": g["hits_85"],
-        "hits_90": g["hits_90"],
-        "hits_95": g["hits_95"],
-        "hits_100": g["hits_100"],
-        "variants_guides": {
-            "data": [{"variant_id": g["variant_id"], "variant_idx": g["variant_idx"], "edit_type": g.get("edit_type"), "rescue_sift": g.get("rescue_sift")}],
-            "on_conflict": {
-                "constraint": "variants_guides_pkey",
-                "update_columns": ["variant_idx", "edit_type", "rescue_sift"]
-            }
-        },
-    }
-
-
 total_guides_inserted = 0
 all_bystanders_to_insert = []
 
@@ -965,8 +636,8 @@ logging.info(f"Phase 5: Inserting {len(all_guide_objects)} guides in {len(batche
 guide_ids: dict[tuple[str, str], int] = {}
 
 for batch_num, batch in enumerate(tqdm(batches, desc="Inserting guides")):
-    objects = [_prepare_guide_for_insert(g) for g in batch]
-    result = gql(INSERT_GUIDES_MUTATION, {"objects": objects})
+    objects = [guides.prepare_guide(g) for g in batch]
+    result = gql(guides.INSERT_GUIDES_MUTATION, {"objects": objects})
     total_guides_inserted += result["insert_guides"]["affected_rows"]
     for returned_guide in result["insert_guides"]["returning"]:
         guide_ids[(returned_guide["sequence"], returned_guide["type"])] = returned_guide["id"]
@@ -1033,14 +704,12 @@ if all_bystanders_to_insert:
     logging.info(f"✅ Total bystander rows inserted: {total_bystanders}")
 
 
-
 logging.info(f"Finished processing variants{' successfully' if not failed_variants else ''}!")
 if failed_variants:
     logging.info(f"However, some variants failed at certain steps:")
     for variant_id, step, *msg in failed_variants:
         error_msg = msg[0] if msg else "Unknown error"
         logging.info(f"  Variant {variant_id} failed at {step}: {error_msg}")
-
 
 
 CDS_GROUP = ["StopGained", "Missense", "Splice", "Frameshift", "Synonymous", "StartLost", "StopRetained"]
@@ -1112,7 +781,6 @@ query GetVariantsWithHits ($cds_group: [String!]) {
   }
 }
 """
-
 
 
 def plot_hits_consequences(variants_with_hits: list[dict], guide_type: str, hits_threshold: int = 85):
@@ -1221,7 +889,6 @@ logging.info(f"✅ Filtered to {len(variants_with_mature_mrna)} variants with ma
 
 for p in [85,90,95,100]:
     plot_hits_consequences(variants_with_mature_mrna, guide_type="mature_mRNA", hits_threshold=p)
-
 
 
 # ── Fetch good variants with bystander details ──

@@ -451,6 +451,7 @@ figures/**/*.pdf
 
 # pytest writes its own .gitignore inside this dir, which hides it from git status
 .pytest_cache/
+/.typecheck/
 
 # Local test-stack config: carries machine-specific paths and uid/gid, so it is
 # not published. .env.example is the template a reader needs.

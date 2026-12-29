@@ -217,8 +217,10 @@ def add_genome_ref_column(
     df[genome_version] = results  # type: ignore[list-item]
 
 
-def calculate_psl_percent_identity(matches, misMatches, repMatches, qNumInsert, tNumInsert, 
-                                   qStart, qEnd, tStart, tEnd, sizeMul=1):
+def calculate_psl_percent_identity(
+    matches: int, misMatches: int, repMatches: int, qNumInsert: int, tNumInsert: int,
+    qStart: int, qEnd: int, tStart: int, tEnd: int, sizeMul: int = 1,
+) -> float:
     """
     Calculate percent identity exactly as UCSC BLAT web interface does.
     Based on pslCalcMilliBad from UCSC's `https://raw.githubusercontent.com/ucscGenomeBrowser/kent/master/src/utils/pslScore/pslScore.pl` file.
