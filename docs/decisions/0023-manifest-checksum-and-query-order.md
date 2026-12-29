@@ -71,7 +71,7 @@ No count changes, and no query in `queries/queries.txt`. `df_cds.csv` keeps its 
   `df_cds.csv` with its pinned checksum, and a manifest that differs in the query's checksum
   alone.
 
-The builds are kept in the verification folder, under `_figures/`.
+The builds are kept in the [verification archive](0032-verification-archive.md).
 
 ## Cost
 

@@ -91,7 +91,7 @@ No count changes and no query changes. `scripts/verify_counts.py` lists the new 
   of the same code before the split: 111 files, 21 under the output directory and 90 under the
   work directory, none missing. Every PNG and every CSV is identical; the PDFs differ in their
   creation date and the plot objects in what R stores beside a plot. The builds and the
-  comparison scripts are kept on the lab server, in the verification folder under `_figures/`.
+  comparison scripts are kept in the [verification archive](0032-verification-archive.md).
 - The reset script and the runner were run with and without a work directory, against a
   stand-in for `docker` (the tests above).
 - The offline suite passes.
@@ -134,7 +134,7 @@ Nothing is deleted. In the main checkout:
    - The two files of the next section are put back under `Work/Intermediate_tables/`.
    - `Rscript figures/run_all_figures.R`, which stops at the first step that fails, and then
      the gnomAD figure's own script.
-   - The result is compared with the build of this commit kept in the verification folder:
+   - The result is compared with the archived build of this commit:
      every PNG and every CSV identical.
 5. **The full oracle** is run on the database host.
 
