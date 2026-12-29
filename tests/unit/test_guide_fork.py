@@ -1,84 +1,64 @@
-"""Guide building exists twice, on purpose. This pins where the copies agree and where not.
-
-`pipeline/phase3_guides.py` builds the Fix and Rescue guides; the Improve path in
-`pipeline/neighbor_drill/improve_guides_pipeline.py` carries its own condensed copy of
-the same steps. They were left forked (docs/decisions/0007) because merging them would
-change how Improve bystanders are scored, which is a decision about the analysis, not a
-refactor. These tests make either copy drifting from the recorded state fail loudly.
-
-Phase 3 is a script that queries the database at import, so its functions are lifted out
-of the source and executed alone rather than imported.
-"""
+"""Both study paths share the guide builder and retain distinct annotation policies."""
 import ast
-import random
-import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
+
+import guide_building as guides
 
 ROOT = Path(__file__).resolve().parents[2]
 PHASE3 = ROOT / "pipeline" / "phase3_guides.py"
 IMPROVE = ROOT / "pipeline" / "neighbor_drill" / "improve_guides_pipeline.py"
 
 
-def _lift(path, *names):
-    src = path.read_text()
-    fns = [n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name in names]
-    assert {f.name for f in fns} == set(names), f"{path.name} no longer defines {names}"
-    ns = {"Tuple": tuple}
-    exec(compile(ast.Module(fns, []), str(path), "exec"), ns)
-    return ns
-
-
-p3 = _lift(PHASE3, "_find_bystanders", "_make_guide_obj", "_pick_tc")
-ig = _lift(IMPROVE, "find_bystanders", "make_guide_obj", "_pick_tc")
-
-
-def test_bystander_finders_agree_on_every_valid_input():
-    rng = random.Random(1234)
-    for _ in range(20000):
-        guide = "".join(rng.choice("ACGTacgtN") for _ in range(rng.randint(1, 41)))
-        idx = rng.randrange(len(guide))
-        args = (guide, idx, rng.randint(1, 10**8), rng.choice("+-"), rng.choice([0, 1, 5, 10, 20]))
-        assert ig["find_bystanders"](*args) == p3["_find_bystanders"](*args), args
-
-
-def test_only_phase3_rejects_an_out_of_range_variant_index():
-    """Known difference: Improve returns a wrong answer for an index phase 3 refuses."""
-    with pytest.raises(ValueError):
-        p3["_find_bystanders"]("ACGTACGT", 99, 100)
-    assert ig["find_bystanders"]("ACGTACGT", 99, 100) == []
-
-
-def test_guide_objects_agree_when_there_is_no_rescue_score():
-    args = ("pre_mRNA", 7, "ACGTA", 2, "Improve")
-    assert ig["make_guide_obj"](*args) == p3["_make_guide_obj"](*args)
-
-
-def test_neither_copy_falls_back_to_another_transcript():
-    """Asked for a transcript the Ensembl response does not contain, both copies return
-    nothing. Improve used to return the first transcript it was given, which is another
-    transcript's annotation; docs/decisions/0007 recorded that difference and
-    docs/decisions/0013 removed it."""
-    entry = {"transcript_consequences": [{"transcript_id": "ENST1", "sift_score": 0.01}]}
-    ig["TRANSCRIPT_MISSES"] = 0   # the lifted function counts its misses in a module global
-    assert p3["_pick_tc"](entry, "ENST9") == {}
-    assert ig["_pick_tc"](entry, "ENST9") == {}
-    assert ig["TRANSCRIPT_MISSES"] == 1
-    assert p3["_pick_tc"](entry, "ENST1") == ig["_pick_tc"](entry, "ENST1")
-
-
-def test_both_copies_run_blat_with_the_same_parameters():
-    flags = ["-out=psl", "-stepSize=5", "-repMatch=2253", "-minScore=20", "-minIdentity=0"]
+def test_both_paths_use_the_shared_builder() -> None:
     for path in (PHASE3, IMPROVE):
-        text = path.read_text()
-        assert all(f"'{f}'" in text or f'"{f}"' in text for f in flags), path.name
-        assert "IDENTITY_THRESHOLDS = [100, 95, 90, 85]" in text, path.name
+        tree = ast.parse(path.read_text())
+        calls = {ast.unparse(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)}
+        assert {"guides.build_guide", "guides.count_hits", "guides.prepare_guide"} <= calls, path
 
 
-def test_improve_scores_bystanders_without_alphamissense():
-    """Known difference, deliberate ("per spec" in the source): Improve stores no
-    AlphaMissense for its bystanders. The offline annotation both copies now share computes
-    it, and only phase 3 reads it."""
+def test_out_of_range_variant_index_is_rejected() -> None:
+    with pytest.raises(ValueError, match="out of bounds"):
+        guides.find_bystanders("ACGTACGT", 99, 100)
+
+
+@pytest.mark.parametrize("kind", ["pre_mRNA", "mature_mRNA"])
+@pytest.mark.parametrize("edit_type", ["Fix", "Rescue", "Improve"])
+def test_guide_insert_keeps_the_variant_link_and_all_counts(kind: str, edit_type: str) -> None:
+    score = 0.07 if edit_type == "Rescue" else None
+    guide, positions = guides.build_guide({"1": "ACGTA"}, "1", 3, "+", kind, 17, edit_type)
+    assert [b["position"] for b in positions] == [1, 5]
+    assert guide["rescue_sift"] is None
+    guide["rescue_sift"] = score
+    guide.update({"hits_85": 4, "hits_90": 3, "hits_95": 2, "hits_100": 1})
+    assert guides.prepare_guide(guide) == {
+        "sequence": "ACGTA", "type": kind,
+        "hits_85": 4, "hits_90": 3, "hits_95": 2, "hits_100": 1,
+        "variants_guides": {
+            "data": [{"variant_id": 17, "variant_idx": 3, "edit_type": edit_type, "rescue_sift": score}],
+            "on_conflict": {
+                "constraint": "variants_guides_pkey",
+                "update_columns": ["variant_idx", "edit_type", "rescue_sift"],
+            },
+        },
+    }
+
+
+def test_alignment_parameters_and_cleanup(tmp_path: Path) -> None:
+    config = guides.Blat("blat", tmp_path, 1, "study", ThreadPoolExecutor)
+    with patch("guide_building.subprocess.run", side_effect=RuntimeError("failed")) as run:
+        with pytest.raises(RuntimeError, match="failed"):
+            guides.run_blat_chunk([], "reference", 0, "test", config)
+    assert run.call_args.args[0][4:] == [
+        "-out=psl", "-stepSize=5", "-repMatch=2253", "-minScore=20", "-minIdentity=0",
+    ]
+    assert guides.IDENTITY_THRESHOLDS == [100, 95, 90, 85]
+    assert not list(tmp_path.iterdir())
+
+
+def test_improve_scores_bystanders_without_alphamissense() -> None:
     assert "am_pathogenicity" not in IMPROVE.read_text()
     assert "am_pathogenicity" in PHASE3.read_text()

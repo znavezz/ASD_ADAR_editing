@@ -1,34 +1,8 @@
-"""The guide of a variant and the adenosines beside it, on both strands.
-
-`_extract_guide` cuts the 41 nucleotides around a variant out of the genome and, for a gene
-on the minus strand, turns them into the transcript's sense. `_find_bystanders` then lists the
-adenosines within ten nucleotides of the variant and gives each its position. Every bystander
-count of the manuscript passes through both. `_extract_guide` ran in no test, and
-`_find_bystanders` was only compared with its twin in the Improve path.
-
-Phase 3 is a script that queries the database at import, so its functions are lifted out of
-the source and executed alone rather than imported.
-"""
-import ast
-from pathlib import Path
-
+"""Window and bystander behaviour on both strands in the shared implementation."""
 import pytest
 from Bio.Seq import Seq
 
-ROOT = Path(__file__).resolve().parents[2]
-PHASE3 = ROOT / "pipeline" / "phase3_guides.py"
-
-
-def _lift(*names: str) -> dict:
-    functions = [node for node in ast.parse(PHASE3.read_text()).body if isinstance(node, ast.FunctionDef) and node.name in names]
-    assert {function.name for function in functions} == set(names), f"phase 3 no longer defines {names}"
-    namespace: dict = {"Tuple": tuple, "Fasta": dict, "Seq": Seq}
-    exec(compile(ast.Module(functions, []), str(PHASE3), "exec"), namespace)
-    return namespace
-
-
-phase3 = _lift("_extract_guide", "_find_bystanders")
-extract, bystanders = phase3["_extract_guide"], phase3["_find_bystanders"]
+from guide_building import extract_guide as extract, find_bystanders as bystanders
 
 # 100 nucleotides in which every position can be told from its neighbours' pattern.
 CHROMOSOME = "".join("ACGT"[(index * 7 + index // 4) % 4] for index in range(100))

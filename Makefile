@@ -2,14 +2,18 @@
 # docs/decisions/0015 explains the gate; scripts/verify/_common.sh says where paths come from.
 
 PYTHON ?= python
+MYPY ?= .typecheck/bin/mypy
 V := scripts/verify
 
-.PHONY: test lock gate verify-rebuild verify-compare verify-post
+.PHONY: test typecheck lock gate verify-rebuild verify-compare verify-post
 
 # The offline suite: everything that needs no database, no Docker and no network. Run it inside
 # the project's environment, or name that environment's interpreter: make test PYTHON=<env>/bin/python
-test:
+test: typecheck
 	$(PYTHON) -m pytest
+
+typecheck:
+	$(MYPY) --python-executable "$(PYTHON)"
 
 # Rewrite environment.lock.txt from the environment PYTHON runs in. The file is an input of every
 # run, so read the difference before committing it.

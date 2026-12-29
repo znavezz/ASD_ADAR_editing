@@ -231,10 +231,15 @@ fresh clone and run the offline suite, which needs no database and no network:
 conda create -n adar_asd_project --override-channels -c conda-forge -c bioconda --file environment.lock.txt
 conda activate adar_asd_project
 grep '^# pip: ' environment.lock.txt | sed 's/^# pip: //' | xargs python -m pip install --no-deps
+python3.12 -m venv .typecheck
+.typecheck/bin/python -m pip install --require-hashes -r typecheck.lock.txt
 make test
 ```
 
-Without activating the environment, name its interpreter: `make test PYTHON=<environment>/bin/python`.
+The offline suite starts with strict type checks of the shared guide code and its tests.
+The checker uses a separate Python 3.12 environment (Linux x86-64). The analysis
+keeps its published environment. To use an existing checker, set `MYPY=/path/to/mypy`.
+Without activating the analysis environment, use `make test PYTHON=<environment>/bin/python`.
 `make lock` rewrites the lock file from the environment that interpreter runs in. The tests of
 the figure code run only where R is installed, and are skipped elsewhere. Restoring the
 environment was tried in a fresh clone on 2026-12-24: with conda 4.14, which solves slowly, it

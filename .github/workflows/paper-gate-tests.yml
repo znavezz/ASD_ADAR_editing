@@ -39,6 +39,10 @@ jobs:
         shell: micromamba-shell {0}
         run: |
           grep '^# pip: ' environment.lock.txt | sed 's/^# pip: //' | xargs python -m pip install --no-deps
+      - name: Install the separate type checker
+        run: |
+          python3.12 -m venv .typecheck
+          .typecheck/bin/python -m pip install --require-hashes -r typecheck.lock.txt
       - name: Offline suite
         shell: micromamba-shell {0}
-        run: python -m pytest -rs
+        run: PYTEST_ADDOPTS=-rs make test
