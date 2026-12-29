@@ -1,13 +1,13 @@
 # Provenance of the published analysis
 
-Exact versions, digests and file identities behind the numbers in `tests/golden/oracle/`.
-Captured 2026-08-01 from the artifacts of the run itself, not from memory or documentation.
+The corrected results in [the oracle](../tests/golden/oracle/) correspond to
+**`v1.0-publication`**. See [the release record](decisions/0030-publication-reference.md)
+for the relationship between the submitted manuscript, the published database and the tag.
 
-The frozen tree that produced these results is tagged **`paper-2026.0`**.
-
-Most of this was recoverable only because VEP writes its own version block into its output.
-Nothing in the pipeline recorded it deliberately - which is the gap the run manifest and the
-generated Methods section are meant to close.
+The original run dates from 2026-05-07. Its versions were recovered on 2026-08-01 from
+the run artifacts, including VEP's output header. Later comparisons and changes to the
+pipeline are dated below. [The input manifest](../Resources/manifest.tsv) records the
+releases, sources and available checksums.
 
 ---
 
@@ -48,7 +48,7 @@ is conventional; the column on the right notes where the *release* is also worth
 
 **Only ClinVar is worth adding to the Methods.** ClinVar reclassifies variants substantially
 between releases, and the manuscript makes counting claims about pathogenic / likely-pathogenic
-variants (Figure 2B, and item 5 of the audit). Those counts are pinned to the June 2023
+variants (Figure 2B). Those counts are pinned to the June 2023
 snapshot frozen into the Ensembl 113 cache, not to ClinVar at the time of writing. Tool
 versions for SIFT and dbSNP are cited by method paper in the normal way and need no change.
 
@@ -57,24 +57,37 @@ written.
 
 ### Container
 
+The original run used the image on disk on 2026-05-07.
+
 | Item | Value |
 |---|---|
-| Image | `ensemblorg/ensembl-vep` - **invoked untagged** (`phase1_preprocess.py:138`), i.e. `:latest` |
+| Image | `ensemblorg/ensembl-vep` - **invoked untagged**, i.e. `:latest` |
 | Digest as cached locally | `sha256:f864f0a9ea30d77ea50f1a570fbf7ed7bd037bdd7da8637e0ba6228027639ecf` |
 | Image created | 2024-11-25 |
 | Local image id | `sha256:1d2b74402bf762db911b537c16df1307fd7fc70dcb5935090e54f582b6e65ef7` |
 
-The image on disk predates the 2026-05-07 VEP run and `docker run` does not re-pull when an
-image is present, so **the cached digest is the one that produced the published output** and
-the link is sound. It is nonetheless recoverable only by inference. Pin it explicitly:
+The cached digest is inferred from the image date and Docker's default pull policy.
+The May run recorded the VEP version but omitted the digest. On 2026-09-18 Docker
+pulled VEP 116, which failed against the 113 cache on disk.
+
+**The image is pinned since then** (`pipeline/phase1_preprocess.py`): the pipeline runs
+`ensemblorg/ensembl-vep:release_113.0`, whose digest is
+`sha256:c6631c029cf87919b1d60391a3895efa977b55281197b0811b6b1f43e7d27b36` (created
+2024-10-18). `VEP_IMAGE` overrides it, and the digest form pins immutably:
 
 ```
-ensemblorg/ensembl-vep@sha256:f864f0a9ea30d77ea50f1a570fbf7ed7bd037bdd7da8637e0ba6228027639ecf
+ensemblorg/ensembl-vep@sha256:c6631c029cf87919b1d60391a3895efa977b55281197b0811b6b1f43e7d27b36
 ```
+
+A tag is a mutable pointer, so the digest above is what a re-run should be checked against.
+The two VEP 113 builds produced identical annotation rows for this cohort.
+See [the rebuild comparison](#the-published-database-is-a-rebuild).
+
+## Scores and allele frequencies
 
 **The CADD version is properly cited, and now independently verified.** The manuscript states
 "CADD v1.7" and cites the CADD v1.7 paper (ref 31, Schubach 2024). What was missing was the
-*evidence trail*: CADD came from the Ensembl REST API (`?CADD=1`, `phase2_db.py:2400`), which
+*evidence trail*: CADD came from the Ensembl REST API (`?CADD=1`), which
 returns no version string, and nothing stored one - so the pipeline could not confirm which
 build was served.
 
@@ -89,9 +102,13 @@ the local `whole_genome_SNVs.tsv.gz` (CADD v1.7 GRCh37) and compared:
 | differing | **0** |
 
 So the REST endpoint was serving CADD v1.7 GRCh37. The published claim is correct, and the
-values are now reproducible from a checksummed local file instead of a live endpoint whose
-build is unrecorded and will eventually change. Switching the pipeline to the local file
-changes no number; it only makes the claim checkable.
+values are reproducible from a checksummed local file instead of a live endpoint whose build
+is unrecorded and will eventually change.
+
+The publication pipeline reads the local file through `pipeline/cadd_local.py`
+(path from `CADD_FILE`, size checked against `Resources/manifest.tsv`) for variants
+and bystanders. [Decision 0028](decisions/0028-published-database-is-the-rebuild-of-main.md)
+records the differences in individual scores and the agreement of all pinned counts.
 
 The local file that was compared against is identified exactly:
 
@@ -112,17 +129,18 @@ directory - irrelevant here, since this analysis is SNV-only and never reads the
 > BGZF end-of-file marker. It stops mid-record at chr1:46,933,893, about 1.5% of the genome.
 > Nothing in this repository reads it, and the VEP invocation loads AlphaMissense, Blosum62,
 > LoFtool, MaveDB, NMD and pLI but **not** CADD - so no published number is affected.
-> It matters for the rewrite: a tabix query against a truncated file returns *no rows* rather
+> It matters for any re-run: a tabix query against a truncated file returns *no rows* rather
 > than failing, so pointing at it yields a complete-looking run whose scores are silently
-> absent past that point, biased by genomic position. Pin the path *and* the checksum.
+> absent past that point, biased by genomic position. This is why the path is given by
+> `CADD_FILE` and the file's size is checked against `Resources/manifest.tsv`.
 
 **Allele frequencies do not come from CADD or from gnomAD directly.** They arrive in VEP's
-`Extra` column via `--af_gnomade`/`--af_gnomadg`/`--max_af` (`allele_freq_common.py:13`). On
+`Extra` column via `--af_gnomade`/`--af_gnomadg`/`--max_af` (`pipeline/allele_freq_common.py`). On
 the GRCh37 cache the gnomAD side is **exomes r2.1 only** - every `gnomadg_*` (genomes) column
 is structurally NULL - and `MAX_AF` is a **VEP-computed** maximum across 1000G/ESP/gnomAD,
 not a gnomAD-provided value.
 
-### The rescue SIFT is the only score that needed the network
+### Rescue SIFT in the original run and the offline rebuild
 
 Two different SIFT numbers appear in this analysis, and only one of them came from REST:
 
@@ -130,8 +148,7 @@ Two different SIFT numbers appear in this analysis, and only one of them came fr
   other score. Never queried over the network.
 * **the rescue SIFT** - the score of the read-through substitution (reference codon → `TGG`),
   which is a variant that does not exist in the input and therefore has no row in the VEP
-  output. `_build_rescue_sift_query` (`phase3_guides.py:324`) builds a coding-HGVS string and
-  queries `/vep/human/hgvs`.
+  output. The original pipeline sent a coding-HGVS string to `/vep/human/hgvs`.
 
 **Why REST, and not the local cache.** Offline VEP refuses HGVS input outright - `ERROR:
 Cannot use HGVS format in offline mode` - because resolving a transcript-relative coordinate
@@ -174,19 +191,21 @@ published values.
 |---|---|
 | Version | **Standalone BLAT v. 36x2** (matches the Methods) |
 | Binary | resolved from `$BLAT_PATH` |
-| Flags | `-out=psl -stepSize=5 -repMatch=2253 -minScore=20 -minIdentity=0` (`phase3_guides.py:854-858`) |
+| Flags | `-out=psl -stepSize=5 -repMatch=2253 -minScore=20 -minIdentity=0` (`pipeline/phase3_guides.py`) |
 | Identity thresholds | 85 / 90 / 95 / 100 %, computed by a Python port of UCSC `pslCalcMilliBad` |
 
 `-minIdentity=0` means BLAT applies no identity filter itself; the 85/90/95/100 % cuts are
-applied afterwards in pandas (`phase3_guides.py:918`). Identity is measured **over the aligned
+applied afterwards in `pipeline/phase3_guides.py`. Identity is measured **over the aligned
 block** - `pslCalcMilliBad` normalises by `matches + repMatches + misMatches`, not by guide
 length - so a 20-nt perfectly-matching stretch of a 41-nt guide registers as a 100 %-identity
 hit. This makes the off-target screen more permissive than a whole-guide identity cut would
 be, and therefore conservative with respect to the "no off-target" counts.
 
 The binary is not vendored: `$BLAT_PATH` points at a conda environment outside this
-repository, so a fresh checkout must install BLAT 36x2 and set that variable. Pinning it as a
-declared, checksummed dependency is an open reproducibility item.
+repository, so a fresh checkout must install BLAT 36x2 and set that variable. It is pinned as
+a declared, checksummed dependency: `Resources/manifest.tsv` carries a row for it (bioconda
+`ucsc-blat` 377, which reports itself as v36x2) with its sha256, and phase 3 refuses a binary
+whose checksum differs (`pipeline/helpers.py`).
 
 ---
 
@@ -206,7 +225,7 @@ Versions are encoded in filenames only; no checksums were recorded at the time o
 Checksums recovered since are collected in `Resources/checksums/`, alongside the URL each was
 published at - a digest without a source proves a file is unchanged, not which release it is.
 
-### Published checksums for every pinned input
+### Publisher checksums and their limits
 
 *Added 2026-08-09.* A digest computed here proves a file has not changed since we looked at
 it; only the **publisher's** digest proves which release it is. Everything upstream publishes
@@ -239,14 +258,10 @@ Both guide types are **extracted from GRCh37**. They are searched against differ
 | `pre_mRNA` | `all.fa` (hg19 = GRCh37) | `all.fa` (GRCh37) | ✅ |
 | `mature_mRNA` | `Homo_sapiens.GRCh37.cds.all.fa` (GRCh37) | `MANE.GRCh38.v1.5.ensembl_rna.fna` (**GRCh38**) | ❌ |
 
-**The mismatch does not reach any published number.** Every query in `queries.txt` filters
-`guide: {type: {_eq: "pre_mRNA"}}` - ten occurrences, and `mature_mRNA` appears in none of
-them. The only figure code reading `mature_mRNA` hits is
-`figures/prep/Figure_1/03_panel_D_offtargets.rmd`, the **v1** panel, superseded by
-`panels_D_E_offtargets.R`, which bins `dna_hits_85` (pre-mRNA).
-
-So the affected quantity - `mature_mRNA` `hits_*` - is computed, stored, and never used in a
-published count or figure. It is a defect in a dead branch, not in a result.
+The four explicit guide-type filters in `queries/queries.txt` all select `pre_mRNA`.
+The figure build reads both sets of hits in `figures/prep/Figure_1/03_panel_D_offtargets.rmd`,
+including the RNA hits for a separate panel table. The manuscript panels in
+`figures/Figures_1_2/panels_D_E_offtargets.R` use the pre-mRNA results.
 
 > An earlier version of this file said the mismatch was "carried into the published numbers".
 > That was wrong: it was inferred from the mismatch existing, without checking which guide
@@ -271,13 +286,13 @@ them, before the staging load. The manuscript correctly reports the VariCarta fi
 
 **1-based throughout, inclusive.** VCF `POS`, `coordinates.start`/`end`, VEP `cds_position`,
 and `variants_guides.variant_idx` (the target sits at index 21 of a 41-nt guide) are all
-1-based. 0-based indexing appears only inside pyfaidx slice expressions, always via an
-explicit `-1` (`helpers.py:385`, `phase3_guides.py:182`). No BED, no pysam.
+1-based. The pipeline converts to zero-based offsets for Python sequence slices.
 
 **Strand:** VEP reports alleles on the chromosome (+) strand. "Directly correctable by ADAR"
 means G>A **on the coding strand**, i.e. `(G>A on + genes) OR (C>T on − genes)` in genomic
-coordinates. Getting this wrong in one direction or the other is the cause of the 218-vs-138
-discrepancy documented in `manuscript_number_audit.md`.
+coordinates. Getting this wrong in one direction or the other is what produced the 218-vs-138
+discrepancy of an early draft. Two fixture variants pin the rule in both directions
+(`tests/data/fixtures/README.md`: `1:8418724:C:T` and `1:8418972:G:A`).
 
 ---
 
@@ -289,9 +304,35 @@ discrepancy documented in `manuscript_number_audit.md`.
 
 ---
 
+## The published database is a rebuild
+
+The database promoted on 2026-12-28 came from a clean rebuild of `1c55c7f`.
+[Decision 0028](decisions/0028-published-database-is-the-rebuild-of-main.md) lists the
+differences from its predecessor. A separate rebuild of the publication tree passed
+the checks for the counts, supplementary tables and pinned figure inputs.
+
+The annotation step is the part of a rebuild most exposed to drift, so it is worth stating
+what a rebuild's own VEP output shows. Comparing the header of the 2026-05-07 run with the
+header of the rebuild behind the current database:
+
+| | |
+|---|---|
+| Rows (every annotation of every variant) | **byte-identical** |
+| Header lines that differ | 4 of 122 |
+| What differs | Run time, command line, `ensembl-compara` (`113.9cf749d` to `113.d7a53c5`) and `ensembl-variation` (`113.ebfce74` to `113.cef2add`) |
+
+After the 122 metadata lines, both files have SHA-256
+`e1c60c79287289a03153ebea0b01830bee0460772baf52dd7caa9e7d2edec6c5`.
+
+---
+
 ## Reproducing
 
 ```bash
-python scripts/verify_counts.py verify    # 18 operations vs the committed baseline
-python -m pytest                         # unit + golden tests, no network or database
+python scripts/verify_counts.py verify    # 18 operations, 48 values, vs the committed baseline
+python -m pytest                          # the offline suite: no network and no database
 ```
+
+See [verification prerequisites](../README.md#reproducing-the-published-numbers) for
+the database, Table S1 and archived files. [The gate](../README.md#the-gate-on-main)
+describes how to rebuild a commit in a disposable stack.

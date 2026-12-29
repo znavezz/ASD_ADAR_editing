@@ -42,8 +42,10 @@ amino acid-level class contains a variant above 1%.
 
 Of the 17 Direct Repair variants at >= 0.01, two are at >= 0.05.
 
-Regenerate with `Rscript figures/Figure_gnomAD/00_af_distribution.R`; the per-band counts are
-written alongside the figure as `Figure_gnomAD_AF_distribution_data.csv`.
+From the repository root, run
+`ASD_PAPER_ROOT="$PWD" Rscript figures/Figure_gnomAD/00_af_distribution.R`.
+The per-band counts are written alongside the figure in `Output/Supporting_figures/`
+as `Figure_gnomAD_AF_distribution_data.csv`.
 
 ## If this becomes a manuscript figure
 

@@ -9,8 +9,9 @@ database; everything here reads results and draws.
 Rscript figures/run_all_figures.R
 ```
 
-That rebuilds every figure end to end - panels first, then composites, then the supplement -
-and needs no environment set: it derives the repository root from its own location. A run
+The driver builds Figures 1 to 4 and S1 from the study database. It derives the repository
+root from its own location. Supply the Hasura credentials described below and check the R
+environment with `Rscript figures/lock_r_packages.R check`. A run
 prints what it rebuilt, and stops at the first step that fails: the composites read whatever
 panel files are on disk, so carrying on would draw them from an earlier run's files. It reports
 `[inherited]` where a panel file is absent and the recovered one is used instead. It does not
@@ -45,7 +46,7 @@ cached intermediate. Read this table, not the filenames.
 | `Figure_3/` | **Figure 3** - nonsense rescue and missense optimization |
 | `Figure_4/` | **Figure 4** - brain expression, treatability, CHD8 domains - and **Figure S1** |
 | `prep/` | The data-preparation layer, and required. `00_prep_data.rmd` is the bootstrap that pulls the master variant table every other script reads, and four panels here have no later replacement: the filtering funnel, the G>A consequence bar, the ClinVar donut plotdata and the brain-expression heatmap. Named `ver1/` until 2026-11-23, which made it look like an archive; see `docs/decisions/0005` |
-| `Lit_Search/` | The literature-audit pipeline behind Table 1 |
+| `Lit_Search/` | Historical evidence for Table 1, kept outside the build. See [decision 0027](../docs/decisions/0027-literature-search-is-kept-as-it-was-run.md) for the limits of the original description. |
 
 Two files are shared by everything. `_paths.R` resolves where things live; `_theme.R` holds the
 colours, the publication theme, the panel saver and the SIFT boundary. `_theme.R` is the merge of
@@ -70,8 +71,8 @@ Work/
   Intermediate_tables/             the database snapshot, cached panel data, source-data CSVs
 ```
 
-The figure build writes one file per manuscript figure into `Output/Figures/`, and everything
-on the way to them under `Work/` (docs/decisions/0022). Nothing under `Work/` is needed to
+The figure build writes a PDF, PNG and RDS for each manuscript figure into `Output/Figures/`
+and intermediates under `Work/` (docs/decisions/0022). Nothing under `Work/` is needed to
 start a build. The oracle pins three of the files a build writes there (the snapshot, its
 manifest and the missense table), so after emptying `Work/`, build before
 `scripts/verify_counts.py verify`.
@@ -84,8 +85,8 @@ Two things the figures draw come from pinned files and not from the database:
   the build fetches a gene the table does not hold from UniProt, names it in its output, and
   gives the command that pins it (`Figure_4/00_fetch_uniprot_domains.R GENE`; look at the
   diff). That is the only request a figure script makes (docs/decisions/0024).
-- **The gnomAD supporting figure**: `Figure_gnomAD/00_af_distribution.R` reads the oracle's
-  pinned counts (`tests/golden/oracle/counts.json`), so it needs no database at all.
+- **The gnomAD supporting figure** runs [separately](Figure_gnomAD/FIGURE_LEGEND.md)
+  and reads the pinned counts in `tests/golden/oracle/counts.json`.
 
 ## Reproducibility
 
