@@ -5,8 +5,25 @@ Autism Spectrum Disorder"*.
 
 Variants from the [VariCarta](https://varicarta.msl.ubc.ca/) database are annotated, classified
 by whether an ADAR A-to-I edit could correct or improve them, and assessed for off-target and
-bystander editing risk. The repository holds the pipeline that produced every published number,
-the queries that define each one, and the R code that draws every figure.
+bystander editing risk. This repository contains the study pipeline, queries, supplementary
+table exports and R code for the figures.
+
+**Use [`v1.0-publication`](https://github.com/znavezz/ASD_ADAR_editing/tree/v1.0-publication)
+to reproduce the corrected results.** A rebuild from an empty database reproduced all 48
+recorded values, the three supplementary CSVs and the three pinned figure inputs.
+
+Five values changed after submission when the analysis began keeping bystanders for each
+variant that shares a guide. The earlier state is on `reference/before-shared-guide-correction`.
+See [the correction](docs/decisions/0010-shared-guide-bystanders.md) and
+[the release record](docs/decisions/0030-publication-reference.md).
+
+| Measure | As submitted | Publication tag |
+|---|---:|---:|
+| Direct repair, no deleterious bystander | 891 | 889 |
+| Nonsense rescue, no deleterious bystander | 404 | 403 |
+| Of those, zero off-targets | 315 | 314 |
+| Adenosines per directly correctable variant, SD | 2.30 | 2.29 |
+| Deleterious bystanders per directly correctable variant, SD | 1.47 | 1.46 |
 
 ## Layout
 
@@ -15,60 +32,68 @@ the queries that define each one, and the R code that draws every figure.
 | `pipeline/` | the analysis: three stages, plus `helpers.py` and the `neighbor_drill/` missense-optimization class |
 | `scripts/` | the things you run - `run_pipeline.py`, `export_tables.py`, `verify_counts.py` |
 | `scripts/verify/`, `scripts/gate/` | rebuild a commit into a throwaway database and judge it; the rules a pull request to `main` must meet |
-| `queries/queries.txt` | **every published count, as a runnable query annotated with its verified value** |
+| `queries/queries.txt` | database queries and their expected counts |
 | `figures/` | R sources for all figures - see `figures/README.md` |
 | `db/schema.sql` | the database schema |
-| `tests/` | the oracle baseline, a value-level subsample, and the query-parser tests |
-| `Resources/manifest.tsv` | **every external input: release, size, checksum, source URL, and what attests it** |
+| `tests/` | the offline suite: the oracle's baseline and its parser, a value-level subsample, the gate's own rules, and unit tests for the pipeline, the export and the figure helpers |
+| `Resources/manifest.tsv` | external inputs, releases, sources, available checksums and verification limits |
 | `Resources/checksums/` | the publishers' own checksum files, verbatim |
 | `docs/provenance.md` | tool versions and data releases, recovered from the run's own artifacts |
-| `docs/decisions/` | why the two conventions were chosen, with both readings costed |
-
-Root holds only what has to live there: licence, environment and deployment config, and
-pytest's own files. Everything else is a library (`pipeline/`), an entry point (`scripts/`),
-data (`queries/`, `db/`, `Resources/`), or tests.
+| `docs/decisions/` | rationale, evidence, alternatives and limitations for each decision |
 
 Three directories hold what is generated or kept, and none is tracked
 (docs/decisions/0022):
 
 | | |
 |---|---|
-| `Output/` | what the paper delivers: the figures and the supplementary tables |
+| `Output/` | Tables S1 to S3 at the top level, manuscript figures in `Figures/`, panel tables in `Supp_Tables/` and the separate gnomAD figure in `Supporting_figures/` |
 | `Work/` | what a run writes on the way there: the pipeline's working files (`WORK_DIR` in the environment file) and the figures' snapshot, caches and single panels |
 | `Archive/` | what earlier runs left and nothing regenerates: the baseline of the first figures, the superseded tables |
 
-`Work/` holds nothing by hand: a run or the figure build writes every file in it again. Two
-things to know before emptying it in the main checkout. The oracle pins three files the figure
-build writes there, so build the figures again before `verify_counts.py verify`, or pass
-`--skip-artifacts`. And the working files of the run that filled the published database are
-there (its VEP output and its logs, which `docs/provenance.md` cites): no run writes those
-again while that database stands, since a run into it is refused.
+The main checkout's `Work/` also holds VEP output and logs from the original run cited in
+[the provenance record](docs/provenance.md). Preserve them when starting a fresh build.
 
 ## Reproducing the published numbers
 
-The analysis reads from a PostgreSQL database exposed through Hasura. With that stack running:
+The analysis reads from PostgreSQL through Hasura. Configure the endpoint and credentials
+in `.env` (see `.env.example`). With the database running and the study files in place,
+use the full check.
 
 ```bash
 python scripts/verify_counts.py verify
 ```
 
-This re-runs every annotated count and fails loudly if any disagrees with the committed
-baseline: 48 values across 18 operations. 25 belong to the twelve operations behind numbers the
-manuscript reports, 21 to the three allele-frequency distributions, and 2 to three operations
-that support them (one of which takes variables and records none). It never updates the
-baseline as a side effect; re-baselining is a separate, explicit command.
+The baseline covers 18 operations. The verifier checks 48 values from 17 of them and
+skips one operation that requires variables. It also recomputes six statistics from
+Table S1 and verifies the 16 files in
+[`artifacts.sha256`](tests/golden/oracle/artifacts.sha256). These include three exported
+CSVs, three files from the figure build and ten historical files in `Archive/`.
+For the snapshot manifest, the verifier [excludes run-specific metadata](docs/decisions/0023-manifest-checksum-and-query-order.md)
+before hashing.
+
+In a fresh checkout with access to the database, these commands export Tables S1 to S3
+and check the counts and statistics without verifying file checksums.
+
+```bash
+python scripts/export_tables.py --format merged
+python scripts/verify_counts.py verify --skip-artifacts
+```
+
+The export writes to `Output/` and can replace existing files. Even with
+`--skip-artifacts`, the verifier reads `Output/TableS1_Fixable_variants.csv`.
+For full verification, also build the figures and supply the archived files.
 
 The counts it checks are the paper's funnel and its three editing classes:
 
 ```
 329,279 → 281,812 → 190,709 → 34,292 → 9,962      variant filtering
 2,421 directly correctable; 889 bystander-clean; 1,923 (79%) with no off-target
-1,092 → 894 nonsense → 681 no off-target → 403 no deleterious bystander
+1,092 → 894 nonsense → 681 no off-target, 403 no deleterious bystander, 314 both
 4,879 → 1,963 → 360 → 158 missense optimization
 ```
 
-`queries/queries.txt` is the authority for what each number means. Every operation carries its verified
-count as an annotation, so the file self-checks.
+[`queries/queries.txt`](queries/queries.txt) defines the counts. The verifier compares
+the annotated values with the query results and the committed baseline.
 
 ## The gate on `main`
 
@@ -93,8 +118,9 @@ The rebuild tools live in `scripts/verify/` and take their paths from `verify.lo
 Rscript figures/run_all_figures.R
 ```
 
-Rebuilds all five figures from the database. Output lands in `Output/Figures/`, one file per
-manuscript figure. See `figures/README.md`.
+This builds Figures 1 to 4 and S1 from the database. Find the PDF, PNG and RDS files in
+`Output/Figures/`, panel tables in `Output/Supp_Tables/` and source data in
+`Work/Intermediate_tables/`. See the [figure instructions](figures/README.md).
 
 ## What a full run needs, and how long it takes
 
@@ -105,11 +131,12 @@ different proposition, and these are the real costs.
 **Tools, pinned like data.** BLAT has a row in `Resources/manifest.tsv` (bioconda
 `ucsc-blat` 377, which reports itself as v36x2), and phase 3 refuses a binary whose
 checksum differs. The R packages behind the figures are pinned in `figures/R-packages.lock`:
-`Rscript figures/lock_r_packages.R check` compares what is installed, and `restore` installs
-the locked versions.
+`Rscript figures/lock_r_packages.R check` compares installed versions with the lock.
+The `restore` command installs the directly used packages with `remotes` and checks the
+versions of their dependencies.
 
-**External data** (none of it is in this repository; `Resources/manifest.tsv` records each
-one's release, checksum and source):
+**External data** (see [the manifest](Resources/manifest.tsv) for releases, sources and
+available checksums):
 
 | | size |
 |---|---|
@@ -127,6 +154,9 @@ one's release, checksum and source):
 `tabix` on `$PATH`, and the conda environment in `environment.yml`. A run needs no network
 access once the data and the Docker images are in place: CADD is read from the local file and
 every SIFT from the pinned VEP image (docs/decisions/0021), and no stage asks a web service.
+The figure build asks none either for the figures as published; the one case where it would
+is a gene outside the pinned table of protein domains, which it names in its output
+(docs/decisions/0024, `figures/README.md`).
 
 **Disk for outputs**: about 4 GB, measured on a full run: the PostgreSQL data directory
 (2.3 GB), the two staging files phase 2 writes beside it (0.7 GB), `Work/` (0.8 GB, most of it
@@ -178,18 +208,13 @@ November 2026 (`docs/decisions/0006`).
 
 ## Choosing which database a run writes to
 
-`scripts/run_pipeline.py` and `reset_db.sh` both write, and both take `--env-file`
-(default `.env.test`, or `$ASD_ENV_FILE`). The env file names the target database, so a
-verification run can be pointed at a scratch stack without editing any source:
-
-Both default to `.env.test`, the scratch stack, because both destroy or overwrite
-data. Writing to the database named in `.env` is refused unless asked for by name:
+Keep the published database read-only. Both commands below write to the stack named by
+`--env-file` (default `$ASD_ENV_FILE`, falling back to `.env.test`). Use a disposable
+scratch stack with its own data and work directories.
 
 ```bash
-./reset_db.sh --before 1            # resets the scratch stack
-python scripts/run_pipeline.py      # rebuilds it
-
-ASD_ALLOW_PUBLISHED_RESET=yes ./reset_db.sh --before 1 --env-file .env   # the real one
+./reset_db.sh --before 1 --env-file .env.test
+python scripts/run_pipeline.py --env-file .env.test
 ```
 
 `--before 1` is a full teardown: it truncates the guide tables, deletes the PostgreSQL
@@ -229,4 +254,5 @@ See `AUTHORS.md`.
 
 ## Citation
 
-See the manuscript. `LICENSE` covers the code in this repository.
+See the manuscript. Cite the corrected analysis as `v1.0-publication`.
+[`LICENSE`](LICENSE) covers the code in this repository.
