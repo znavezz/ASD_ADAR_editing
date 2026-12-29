@@ -24,3 +24,14 @@ be lost. Preserve any needed evidence elsewhere first. The command checks the
 host, ownership paths, project, verdict, worktree and references from other runs.
 It stops if teardown fails. Runs reusing another stack require separate review.
 The historical archive is outside the configured run root.
+
+## Verification on 2026-12-30
+
+All 3,723 regular files matched the SHA-256 manifest recorded before the move.
+All 53 symbolic links were accounted for. Four internal environment links were
+made relative so that they still resolve within the archive. Git recognizes all
+four archived worktrees at their original commits.
+
+The full rebuild of `76c1830` passed the publication comparison. The default
+command removed its two disposable containers and network. The local database
+and run evidence remained in place. Purging was tested only on temporary data.
