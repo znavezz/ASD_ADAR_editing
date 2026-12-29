@@ -92,10 +92,6 @@ b_fill <- c(
 # Bin 0 = safe / desirable → teal-green.
 # Bin 5+ = many hits / dangerous → red.
 # Uses 6 of the 8 palette colours evenly (skips FDAE61 and 3288BD).
-#
-# NOTE 2026-07-08 (per the collaborators): the low end reads a bit off - the two green shades
-# (0/1) and the pale-yellow (2) feel too close in luminance.  Leaving as-is
-# for now; may swap in FDAE61 or reshuffle the bins later.
 bin_gradient_spectral <- c(
   "0"  = unname(fig_palette["teal_green"]),  # safest  #66C2A5
   "1"  = unname(fig_palette["light_green"]), #         #ABDDA4
