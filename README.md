@@ -107,10 +107,17 @@ make gate                                    # what the gate would say about thi
 make verify-rebuild NAME=x REF=my/branch PG_PORT=5451 HASURA_PORT=8801   # on the database host
 make verify-compare NAME=x                   # judge the finished run
 make verify-post NAME=x                      # report a passed run to GitHub
+python -m scripts.verify.retire_run x        # on the database host, release the stack and network
 ```
 
 The rebuild tools live in `scripts/verify/` and take their paths from `verify.local.env`
 (template: `scripts/verify/verify.local.env.example`).
+Once a full run has a verdict and you have investigated any differences, stop its
+stack even if the comparison failed. This keeps the files and local database.
+Only after saving any evidence you want to keep, run
+`python -m scripts.verify.retire_run x --purge` to permanently remove that run,
+its worktree and its local database. The command refuses shared stacks. See
+[decision 0032](docs/decisions/0032-verification-archive.md).
 
 ## Reproducing the figures
 

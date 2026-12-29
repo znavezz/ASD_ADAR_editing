@@ -151,7 +151,7 @@ listed with `scripts/verify/natural_diff.py`, and the neighbor edits with a read
 comparison keyed on the variant and the edited positions, which is the table's own key: its
 serial ids shift after the first new row, so its two child tables differ as whole tables in
 the comparison's fingerprint while their content is the same. The outputs are kept with the
-run, in the verification folder.
+run in the [verification archive](0032-verification-archive.md).
 
 ## The published database
 

@@ -77,8 +77,8 @@ Two scripts that the figure build does not run write a table in the snapshot's r
 snapshot's rows in id order (the first writes its repair rows and then its rescue rows, each
 group in id order).
 
-The builds and the scripts that compared them are kept on the lab server, in the verification
-folder under `_figures/`. They are not in the repository.
+The [verification archive](0032-verification-archive.md) holds the builds and the
+scripts that compared them.
 
 ## Added after the author accepted this record
 

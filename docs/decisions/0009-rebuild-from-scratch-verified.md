@@ -61,5 +61,6 @@ Matched on content rather than on serial ids, three things differ. None reaches 
 
 ## Cost
 
-The comparison scripts live outside the repository, in the verification folder on the lab server, and
-carry machine-specific paths. Bringing them in is in TODO.md.
+At the time of this comparison the scripts used machine-specific paths. The current
+tools are in `scripts/verify/`. The [verification archive](0032-verification-archive.md)
+preserves the original scripts and run records.
